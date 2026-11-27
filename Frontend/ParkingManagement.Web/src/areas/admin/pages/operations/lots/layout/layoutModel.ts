@@ -22,10 +22,21 @@ export const PAINT_TYPES = ['slot', 'road', 'entry', 'exit', 'ramp', 'pillar', '
 export type PaintType = (typeof PAINT_TYPES)[number];
 
 export const SLOT_TYPES = ['Standard', 'Oversized', 'EvCharging', 'Disabled', 'Motorbike', 'Vip'] as const;
-export const VEHICLE_TYPES = ['Motorbike', 'CompactCar', 'Sedan', 'Suv', 'Van', 'Truck'] as const;
+/** Đúng enum VehicleType của backend: giá trị khác làm lưu / xuất bản bị từ chối. */
+export const VEHICLE_TYPES = ['Motorbike', 'Sedan', 'Suv', 'Pickup', 'Van', 'Oversized'] as const;
 
 /** Ô xe đi được: ô đỗ phải kề ít nhất một ô loại này. */
 export const DRIVABLE = new Set(['road', 'entry', 'exit', 'ramp']);
+
+export type Direction = 'n' | 'e' | 's' | 'w';
+/** Thứ tự xoay: E → S → W → N. */
+export const DIRECTIONS: Direction[] = ['e', 's', 'w', 'n'];
+export const DIRECTION_STEP: Record<Direction, [number, number]> = { e: [1, 0], s: [0, 1], w: [-1, 0], n: [0, -1] };
+export const DIRECTION_NAMES: Record<Direction, string> = { n: 'north', e: 'east', s: 'south', w: 'west' };
+export const DIRECTION_ARROWS: Record<Direction, string> = { n: '↑', e: '→', s: '↓', w: '←' };
+export const directionOf = (c: LayoutCellDto): Direction | null =>
+  DIRECTIONS.includes(c.direction as Direction) ? (c.direction as Direction) : null;
+export const rampTargetOf = (c: LayoutCellDto): 'up' | 'down' => (c.rampTo === 'down' ? 'down' : 'up');
 
 /** Màu dùng chung cho sơ đồ 2D và mô hình 3D. */
 export const LAYOUT_COLORS = {
@@ -103,6 +114,7 @@ export const paint = (model: LayoutModel, tool: PaintType | 'eraser', x: number,
   const rest: LayoutModel = { ...model, cells: model.cells.filter((c) => !covers(c, x, y)) };
   const cell: LayoutCellDto = { x, y, type: tool, widthCells: 1, heightCells: 1 };
   if (tool === 'slot') Object.assign(cell, { code: nextSlotCode(rest, prefix), slotType: 'Standard', maxVehicleType: 'Suv' });
+  if (tool === 'ramp') Object.assign(cell, { direction: 'e', rampTo: 'up' });
   return { ...rest, cells: [...rest.cells, cell] };
 };
 
@@ -110,6 +122,78 @@ export const replaceCell = (model: LayoutModel, old: LayoutCellDto, next: Layout
   ...model,
   cells: model.cells.map((c) => (c === old ? next : c)),
 });
+
+/** Xoay hướng ô xe chạy: đường / cổng đi hai chiều → E → S → W → N → hai chiều; ramp luôn có hướng. Ô khác giữ nguyên. */
+export const rotateCell = (c: LayoutCellDto): LayoutCellDto => {
+  if (!DRIVABLE.has(c.type)) return c;
+  const current = directionOf(c);
+  const next = current === null ? DIRECTIONS[0] : DIRECTIONS[DIRECTIONS.indexOf(current) + 1];
+  return { ...c, direction: next ?? (c.type === 'ramp' ? DIRECTIONS[0] : null) };
+};
+
+export const rotateAt = (model: LayoutModel, at: Point): LayoutModel => {
+  const cell = cellAt(model, at.x, at.y);
+  return cell && DRIVABLE.has(cell.type) ? replaceCell(model, cell, rotateCell(cell)) : model;
+};
+
+/** Kéo công cụ Arrow qua các ô: mỗi ô xe chạy nhận hướng của bước kéo đi ra khỏi (hoặc đi vào) ô đó. */
+export const directAlong = (model: LayoutModel, path: Point[]): LayoutModel =>
+  path.slice(1).reduce((next, to, i) => {
+    const from = path[i];
+    const direction = DIRECTIONS.find((d) => DIRECTION_STEP[d][0] === Math.sign(to.x - from.x) && DIRECTION_STEP[d][1] === Math.sign(to.y - from.y));
+    if (!direction) return next;
+    return [from, to].reduce((m, p) => {
+      const cell = cellAt(m, p.x, p.y);
+      return cell && DRIVABLE.has(cell.type) && cell.direction !== direction ? replaceCell(m, cell, { ...cell, direction }) : m;
+    }, next);
+  }, model);
+
+/** Số bước từ cổng vào đến từng ô xe chạy được ("x,y" → bước). */
+export const distanceFromEntry = (model: LayoutModel): Map<string, number> => {
+  const drivable = new Set<string>();
+  const queue: Point[] = [];
+  const distance = new Map<string, number>();
+  for (const c of model.cells.filter((c) => DRIVABLE.has(c.type))) {
+    for (let x = c.x; x < c.x + c.widthCells; x += 1) {
+      for (let y = c.y; y < c.y + c.heightCells; y += 1) {
+        drivable.add(`${x},${y}`);
+        if (c.type === 'entry') {
+          distance.set(`${x},${y}`, 0);
+          queue.push({ x, y });
+        }
+      }
+    }
+  }
+  for (let i = 0; i < queue.length; i += 1) {
+    const { x, y } = queue[i];
+    for (const [dx, dy] of Object.values(DIRECTION_STEP)) {
+      const next = `${x + dx},${y + dy}`;
+      if (!drivable.has(next) || distance.has(next)) continue;
+      distance.set(next, distance.get(`${x},${y}`)! + 1);
+      queue.push({ x: x + dx, y: y + dy });
+    }
+  }
+  return distance;
+};
+
+/** "Auto one-way": đường và cổng đi xa dần khỏi cổng vào, ưu tiên đi thẳng. Ô không tới được từ cổng giữ nguyên; ramp không đổi. */
+export const autoDirections = (model: LayoutModel): LayoutModel => {
+  const distance = distanceFromEntry(model);
+  return {
+    ...model,
+    cells: model.cells.map((c) => {
+      const here = distance.get(`${c.x},${c.y}`);
+      if (c.type === 'ramp' || here === undefined) return c;
+      const at = (d: Direction) => distance.get(`${c.x + DIRECTION_STEP[d][0]},${c.y + DIRECTION_STEP[d][1]}`);
+      const opposite = (d: Direction) => DIRECTIONS[(DIRECTIONS.indexOf(d) + 2) % 4];
+      const behind = DIRECTIONS.find((d) => at(d) === here - 1);
+      const ahead = DIRECTIONS.filter((d) => at(d) === here + 1);
+      const straight = behind ? opposite(behind) : undefined;
+      const direction = straight && ahead.includes(straight) ? straight : (ahead[0] ?? straight);
+      return direction ? { ...c, direction } : c;
+    }),
+  };
+};
 
 export const removeCells = (model: LayoutModel, cells: LayoutCellDto[]): LayoutModel =>
   cells.length ? { ...model, cells: model.cells.filter((c) => !cells.includes(c)) } : model;
@@ -316,7 +400,12 @@ export const diffSlots = (published: LayoutModel, draft: LayoutModel): LayoutDif
 const listed = (items: string[]) => (items.length > 5 ? `${items.slice(0, 5).join(', ')} and ${items.length - 5} more` : items.join(', '));
 
 /** errors chặn lưu / xuất bản (cùng quy tắc ParkingService); warnings chỉ nhắc. */
-export const validateLayout = (model: LayoutModel, published: LayoutModel): { errors: string[]; warnings: string[] } => {
+export const validateLayout = (
+  model: LayoutModel,
+  published: LayoutModel,
+  /** Tầng đang vẽ và mọi tầng của bãi – để kiểm ramp nối tầng. */
+  building?: { floorId: number; level: number; floors: FloorModel[] }
+): { errors: string[]; warnings: string[] } => {
   const errors: string[] = [];
   const warnings: string[] = [];
   const name = (c: LayoutCellDto) => slotCode(c) || `${c.type} at column ${c.x + 1}, row ${c.y + 1}`;
@@ -366,8 +455,41 @@ export const validateLayout = (model: LayoutModel, published: LayoutModel): { er
   });
   if (unreachable.length) warnings.push(`${unreachable.length} slot(s) do not touch a road: ${listed(unreachable.map(name))}.`);
   if (!model.cells.some((c) => c.type === 'entry' || c.type === 'ramp')) warnings.push('No entry or ramp on this floor.');
+
+  const deadEnds = model.cells.filter((c) => {
+    const d = c.type === 'road' ? directionOf(c) : null;
+    return d !== null && !drivable(c.x + DIRECTION_STEP[d][0], c.y + DIRECTION_STEP[d][1]);
+  });
+  if (deadEnds.length) warnings.push(`${deadEnds.length} arrow(s) point into a wall, slot or edge: ${listed(deadEnds.map(name))}.`);
+  if (building) warnings.push(...rampWarnings(model, building));
   return { errors, warnings };
 };
+
+/** Tầng gần nhất phía trên / dưới (nhiều khu cùng level đều tính). */
+const adjacentFloors = (building: { floorId: number; level: number; floors: FloorModel[] }, target: 'up' | 'down') => {
+  const others = building.floors.filter((f) => f.floorId !== building.floorId && (target === 'up' ? f.level > building.level : f.level < building.level));
+  const nearest = target === 'up' ? Math.min(...others.map((f) => f.level)) : Math.max(...others.map((f) => f.level));
+  return others.filter((f) => f.level === nearest);
+};
+
+const rampWarnings = (model: LayoutModel, building: { floorId: number; level: number; floors: FloorModel[] }): string[] =>
+  model.cells
+    .filter((c) => c.type === 'ramp')
+    .flatMap((c) => {
+      const where = `Ramp at column ${c.x + 1}, row ${c.y + 1}`;
+      const target = rampTargetOf(c);
+      const floors = adjacentFloors(building, target);
+      if (!floors.length) return [`${where} goes ${target} but there is no floor ${target === 'up' ? 'above' : 'below'}.`];
+      const d = directionOf(c);
+      if (!d) return [`${where} has no uphill direction.`];
+      // Đầu ramp ở tầng đích: ramp lên đáp ở phía hướng lên dốc, ramp xuống đáp ở phía ngược lại.
+      const [dx, dy] = DIRECTION_STEP[d];
+      const sign = target === 'up' ? 1 : -1;
+      const x = sign * dx > 0 ? c.x + c.widthCells : sign * dx < 0 ? c.x - 1 : c.x;
+      const y = sign * dy > 0 ? c.y + c.heightCells : sign * dy < 0 ? c.y - 1 : c.y;
+      const lands = floors.some((f) => DRIVABLE.has(cellAt(f.model, x, y)?.type ?? ''));
+      return lands ? [] : [`${where} does not end on a road on ${floors.map((f) => f.floorName).join(' / ')} (column ${x + 1}, row ${y + 1}).`];
+    });
 
 /**
  * Payload gửi ParkingService: đủ mọi ô lưới theo thứ tự từng hàng, ô trống ghi "empty".
@@ -389,6 +511,8 @@ export const toCells = (model: LayoutModel): LayoutCellInputDto[] => {
           maxVehicleType: isSlot(c) ? (c.maxVehicleType ?? null) : null,
           widthCells: c.widthCells,
           heightCells: c.heightCells,
+          direction: DRIVABLE.has(c.type) ? directionOf(c) : null,
+          rampTo: c.type === 'ramp' ? rampTargetOf(c) : null,
         });
       }
     }

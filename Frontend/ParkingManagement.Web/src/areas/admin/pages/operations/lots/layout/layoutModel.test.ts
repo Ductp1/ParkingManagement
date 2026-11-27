@@ -3,6 +3,7 @@ import type { FloorLayoutDto } from '@/types/ownerLayout';
 import {
   canRemoveEdge, cellAt, commit, detectPrefix, diffSlots, fillRect, fromDto, lineBetween, moveCells, nextSlotCode, openSide, paint,
   redo, renumberSlots, resizeEdge, standardLayout, startHistory, toCells, undo, validateLayout,
+  VEHICLE_TYPES, autoDirections, directAlong, rotateAt, type LayoutModel,
 } from './layoutModel';
 
 const slot = (x: number, y: number, code: string, state = 'Available') => ({
@@ -131,5 +132,57 @@ describe('layoutModel', () => {
     ]);
     expect(cells[0]).toMatchObject({ code: 'A-01', slotType: 'Standard' });
     expect(cells[3]).toMatchObject({ code: null, slotType: null });
+  });
+});
+
+describe('driving directions and ramps', () => {
+  const cell = (x: number, y: number, type: string, extra: object = {}) => ({ x, y, type, widthCells: 1, heightCells: 1, ...extra });
+  const roads: LayoutModel = { columns: 4, rows: 3, cells: [cell(0, 0, 'entry'), cell(1, 0, 'road'), cell(2, 0, 'road'), cell(2, 1, 'road'), cell(0, 2, 'wall')] };
+  const directions = (m: LayoutModel) => m.cells.map((c) => c.direction ?? '-').join('');
+
+  it('offers only vehicle types the backend accepts', () => {
+    expect([...VEHICLE_TYPES]).toEqual(['Motorbike', 'Sedan', 'Suv', 'Pickup', 'Van', 'Oversized']);
+  });
+
+  it('turns a road two-way → E → S → W → N → two-way, keeps a ramp directed and ignores walls', () => {
+    let model = roads;
+    const seen = Array.from({ length: 5 }, () => (model = rotateAt(model, { x: 1, y: 0 })).cells.find((c) => c.x === 1)!.direction ?? '-');
+    expect(seen).toEqual(['e', 's', 'w', 'n', '-']);
+    const ramp = paint({ columns: 1, rows: 1, cells: [] }, 'ramp', 0, 0, 'A-');
+    expect(ramp.cells[0]).toMatchObject({ direction: 'e', rampTo: 'up' });
+    expect(rotateAt({ ...ramp, cells: [{ ...ramp.cells[0], direction: 'n' }] }, { x: 0, y: 0 }).cells[0].direction).toBe('e');
+    expect(rotateAt(roads, { x: 0, y: 2 })).toBe(roads);
+  });
+
+  it('sets directions along a dragged path', () => {
+    const dragged = directAlong(roads, [{ x: 1, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }, { x: 3, y: 1 }]);
+    // (1,0)→(2,0) đi đông; (2,0)→(2,1) đổi thành nam; (2,1)→(3,1) đi đông, ô (3,1) trống nên bỏ qua.
+    expect(directions(dragged)).toBe('-ese-');
+  });
+
+  it('points one-way roads away from the entry, going straight where it can', () => {
+    expect(directions(autoDirections(roads))).toBe('eess-');
+  });
+
+  it('warns about arrows into walls and ramps that do not connect two floors', () => {
+    const ground: LayoutModel = { columns: 3, rows: 1, cells: [cell(0, 0, 'road', { direction: 'w' }), cell(1, 0, 'ramp', { direction: 'e', rampTo: 'up' })] };
+    const upper: LayoutModel = { columns: 3, rows: 1, cells: [cell(2, 0, 'road')] };
+    const building = (level: number, floors: Array<[number, number, LayoutModel]>) => ({
+      floorId: 1, level, floors: floors.map(([floorId, l, model]) => ({ floorId, floorName: `F${floorId}`, level: l, model })),
+    });
+    const warnings = (model: LayoutModel, b: ReturnType<typeof building>) => validateLayout(model, model, b).warnings.join(' ');
+
+    expect(warnings(ground, building(0, [[1, 0, ground], [2, 1, upper]]))).toContain('1 arrow(s) point into');
+    expect(warnings(ground, building(0, [[1, 0, ground], [2, 1, upper]]))).not.toContain('Ramp at');
+    expect(warnings(ground, building(0, [[1, 0, ground]]))).toContain('no floor above');
+    expect(warnings(ground, building(0, [[1, 0, ground], [2, 1, { ...upper, cells: [] }]]))).toContain('does not end on a road on F2');
+    const down: LayoutModel = { ...ground, cells: [cell(1, 0, 'ramp', { direction: 'w', rampTo: 'down' })] };
+    // Ramp xuống đáp ở phía ngược hướng lên dốc (cột 3).
+    expect(warnings(down, building(1, [[1, 1, down], [2, 0, upper]]))).not.toContain('Ramp at');
+  });
+
+  it('sends direction and ramp target only for drivable cells', () => {
+    const cells = toCells({ columns: 3, rows: 1, cells: [cell(0, 0, 'road', { direction: 's' }), cell(1, 0, 'ramp'), cell(2, 0, 'wall', { direction: 'e' })] });
+    expect(cells.map((c) => [c.direction, c.rampTo])).toEqual([['s', null], [null, 'up'], [null, null]]);
   });
 });

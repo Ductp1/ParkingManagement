@@ -116,6 +116,14 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(10);
             })
             .AddHttpMessageHandler<BearerTokenForwardingHandler>();
+        // US-059: vật trang trí 3D – kiểm tầng thuộc bãi qua ParkingService.
+        services.AddHttpClient<AdminService.Application.Features.Decorations.ILotFloorDirectory, ParkingLotDirectoryClient>(client =>
+            {
+                client.BaseAddress = new Uri(gatewayUri.AbsoluteUri.TrimEnd('/') + "/");
+                client.Timeout = TimeSpan.FromSeconds(10);
+            })
+            .AddHttpMessageHandler<BearerTokenForwardingHandler>();
+        services.AddScoped<AdminService.Application.Features.Decorations.ILotDecorationRepository, AdminService.Infrastructure.Persistence.Repositories.LotDecorationRepository>();
         // US-097: thi hành chế tài – ParkingService (hạ hạng / tạm ngừng niêm yết, JWT Admin chuyển tiếp) và thông báo cho chủ bãi.
         services.AddHttpClient<IParkingSanctionClient, ParkingSanctionClient>(client =>
             {

@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using MassTransit;
 using AdminService.API.Controllers;
+using AdminService.Application.Features.Decorations;
+using AdminService.Application.Features.PartnerOnboarding;
 using AdminService.Application.Features.Users;
 using AdminService.Domain.Entities;
 using AdminService.Domain.Enums;
@@ -127,6 +129,9 @@ public sealed class AdminApiFixture : IAsyncLifetime
             builder.ConfigureServices(services =>
             {
                 services.UseIsolatedDatabase<AdminDbContext>(adminCs);
+                // US-059: không có ParkingService trong host này; file vật trang trí giữ trong bộ nhớ.
+                services.AddSingleton<ILotFloorDirectory, StubLotFloors>();
+                services.AddSingleton<IFileStorage, InMemoryFileStorage>();
                 services.AddScoped<IUserServiceClient>(sp =>
                 {
                     var accessor = sp.GetRequiredService<IHttpContextAccessor>();
@@ -170,6 +175,21 @@ public sealed class AdminApiFixture : IAsyncLifetime
     }
 }
 
+/// <summary>Bãi 1 có đúng một tầng Id 1.</summary>
+public sealed class StubLotFloors : ILotFloorDirectory
+{
+    public Task<IReadOnlyList<int>?> GetFloorIdsAsync(int parkingLotId, CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<int>?>(parkingLotId == 1 ? [1] : null);
+}
+
+public sealed class InMemoryFileStorage : IFileStorage
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _files = new();
+    public Task SaveAsync(string key, byte[] content, CancellationToken cancellationToken) { _files[key] = content; return Task.CompletedTask; }
+    public Task<byte[]?> ReadAsync(string key, CancellationToken cancellationToken) => Task.FromResult(_files.GetValueOrDefault(key));
+    public Task DeleteAsync(string key, CancellationToken cancellationToken) { _files.TryRemove(key, out _); return Task.CompletedTask; }
+}
+
 /// <summary>Collection: AdminService (+ UserService thật làm phụ thuộc) trên database pm_it_* riêng.</summary>
 [CollectionDefinition("Admin API")]
 public sealed class AdminApiCollection : ICollectionFixture<AdminApiFixture>;
@@ -198,6 +218,50 @@ public class AdminServiceApiTests(AdminApiFixture fixture)
         Assert.Equal("Công ty TNHH Vincom Parking", detail.OwnerProfile.BusinessName);
 
         await Asserts.NotFoundAsync(await fixture.AdminClient.GetAsync("/api/v1/admin/users/999"));
+    }
+
+    [Fact] // US-059: vật trang trí – Admin tải .glb lên, ai cũng xem / tải được, người khác không sửa được.
+    public async Task Lot_decorations_upload_list_move_download_and_delete()
+    {
+        var glb = new byte[24];
+        "glTF"u8.CopyTo(glb);
+        BitConverter.TryWriteBytes(glb.AsSpan(4), 2u);
+        BitConverter.TryWriteBytes(glb.AsSpan(8), (uint)glb.Length);
+        MultipartFormDataContent Form(int floorId = 1) => new()
+        {
+            { new ByteArrayContent(glb), "file", "tree.glb" },
+            { new StringContent($"{floorId}"), "floorId" }, { new StringContent("2"), "x" }, { new StringContent("3"), "y" },
+            { new StringContent("90"), "rotationDeg" }, { new StringContent("1.5"), "scale" },
+        };
+        const string url = "/api/v1/admin/parking-lots/1/decorations";
+
+        using var anonymous = fixture.AdminFactory.CreateClient();
+        using var owner = fixture.CreateClientWithRole(2, "LotOwner");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsync(url, Form())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsync(url, Form())).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await fixture.AdminClient.PostAsync(url, Form(floorId: 7))).StatusCode);
+
+        var response = await fixture.AdminClient.PostAsync(url, Form());
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = (await response.Content.ReadFromJsonAsync<LotDecorationDto>())!;
+        Assert.Equal((2, 3, 90, 1.5), (created.X, created.Y, created.RotationDeg, created.Scale));
+
+        var listed = await anonymous.GetFromJsonAsync<List<LotDecorationDto>>(url);
+        Assert.Equal(created.Id, Assert.Single(listed!).Id);
+        var model = await anonymous.GetAsync(created.ModelPath);
+        Assert.Equal("model/gltf-binary", model.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(glb, await model.Content.ReadAsByteArrayAsync());
+
+        var item = $"/api/v1/admin/decorations/{created.Id}";
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.DeleteAsync(item)).StatusCode);
+        var moved = await fixture.AdminClient.PutAsJsonAsync(item, new { x = 4, y = 5, rotationDeg = 180, scale = 2 });
+        Assert.Equal(4, (await moved.Content.ReadFromJsonAsync<LotDecorationDto>())!.X);
+        Assert.Equal(HttpStatusCode.NoContent, (await fixture.AdminClient.DeleteAsync(item)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(created.ModelPath)).StatusCode);
+
+        using var scope = fixture.AdminServices.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AdminDbContext>();
+        Assert.Equal(3, await db.AuditLogs.CountAsync(a => a.EntityName == "LotDecoration"));
     }
 
     [Fact] // Không mang token → 401 từ middleware xác thực JWT.

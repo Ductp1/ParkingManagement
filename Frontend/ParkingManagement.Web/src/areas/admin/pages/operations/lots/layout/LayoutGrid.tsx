@@ -1,7 +1,19 @@
 import React, { useRef } from 'react';
 import type { LayoutCellDto } from '@/types/ownerLayout';
 import { humanizeEnum } from '../../../../utils/enumLabels';
-import { LAYOUT_COLORS, cellAt, colorKeyOf, isSlot, type LayoutColorKey, type LayoutModel, type Point } from './layoutModel';
+import {
+  DIRECTION_ARROWS,
+  DIRECTION_NAMES,
+  LAYOUT_COLORS,
+  cellAt,
+  colorKeyOf,
+  directionOf,
+  isSlot,
+  rampTargetOf,
+  type LayoutColorKey,
+  type LayoutModel,
+  type Point,
+} from './layoutModel';
 
 const CELL_WIDTH = 40;
 const CELL_HEIGHT = 28;
@@ -13,8 +25,22 @@ const CELL_LABEL: Record<string, string> = { entry: 'IN', exit: 'OUT', ramp: 'RA
 
 const describe = (cell: LayoutCellDto | undefined, showState: boolean) => {
   if (!cell) return 'empty';
-  if (!isSlot(cell)) return cell.type;
+  if (!isSlot(cell)) {
+    const direction = directionOf(cell);
+    if (cell.type === 'ramp') return `ramp ${rampTargetOf(cell)}${direction ? `, uphill ${DIRECTION_NAMES[direction]}` : ''}`;
+    return direction ? `${cell.type}, one-way ${DIRECTION_NAMES[direction]}` : cell.type;
+  }
   return ['slot', cell.code, showState ? cell.state : cell.slotType].filter(Boolean).join(' ');
+};
+
+/** Chữ trong ô: mã ô đỗ, cổng, mũi tên chiều chạy; ramp ghi tầng đích kèm hướng lên dốc. */
+const cellText = (cell: LayoutCellDto) => {
+  if (isSlot(cell)) return cell.code;
+  const direction = directionOf(cell);
+  const arrow = direction ? DIRECTION_ARROWS[direction] : '';
+  if (cell.type === 'ramp') return `${arrow}${rampTargetOf(cell) === 'down' ? 'DOWN' : 'UP'}`;
+  if (cell.type === 'road') return arrow;
+  return `${CELL_LABEL[cell.type] ?? ''}${arrow}` || null;
 };
 
 type Area = Pick<LayoutCellDto, 'x' | 'y' | 'widthCells' | 'heightCells'>;
@@ -42,6 +68,8 @@ interface LayoutGridProps {
   selected?: LayoutCellDto[];
   /** Có giá trị = chế độ sửa: mỗi ô là một nút, chuột / cảm ứng kéo được trên lưới. */
   edit?: GridEditHandlers;
+  /** Dấu vị trí vật trang trí 3D đã đặt trên tầng. */
+  markers?: Array<Point & { id: number; label: string }>;
 }
 
 const placed = (x: number, y: number, width: number, height: number): React.CSSProperties => ({
@@ -50,7 +78,7 @@ const placed = (x: number, y: number, width: number, height: number): React.CSSP
 });
 
 /** Sơ đồ 2D vẽ đúng vị trí x / y và kích thước ô, như tài xế nhìn bãi từ trên xuống. */
-export const LayoutGrid: React.FC<LayoutGridProps> = ({ model, showState, selected = [], edit }) => {
+export const LayoutGrid: React.FC<LayoutGridProps> = ({ model, showState, selected = [], edit, markers = [] }) => {
   const gridRef = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
 
@@ -74,11 +102,12 @@ export const LayoutGrid: React.FC<LayoutGridProps> = ({ model, showState, select
       background: cell ? LAYOUT_COLORS[colorKeyOf(cell, showState)] : undefined,
     };
     const dark = !cell || cell.type === 'road';
+    const arrowSize = cell?.type === 'road' ? 'text-[14px]' : 'text-[9px]';
     const isSelected = !!cell && selected.includes(cell);
-    const className = `flex min-h-0 min-w-0 items-center justify-center overflow-hidden rounded-[2px] text-[9px] leading-none font-bold ${
+    const className = `flex min-h-0 min-w-0 items-center justify-center overflow-hidden rounded-[2px] ${arrowSize} leading-none font-bold ${
       dark ? 'border border-dashed border-(--admin-border-default) text-(--admin-text-primary)' : 'text-white'
     } ${isSelected ? 'outline-2 outline-offset-1 outline-(--admin-brand-navy-900)' : ''}`;
-    const text = cell ? (isSlot(cell) ? cell.code : CELL_LABEL[cell.type]) : null;
+    const text = cell ? cellText(cell) : null;
     const label = `Column ${x + 1}, row ${y + 1}: ${describe(cell, showState)}`;
     if (!edit) {
       return (
@@ -158,6 +187,20 @@ export const LayoutGrid: React.FC<LayoutGridProps> = ({ model, showState, select
       >
         {emptyPositions.map((p) => tile(p.x, p.y, 1, 1))}
         {model.cells.map((c) => tile(c.x, c.y, c.widthCells, c.heightCells, c))}
+        {markers
+          .filter((m) => m.x < model.columns && m.y < model.rows)
+          .map((m) => (
+            <div
+              key={`marker-${m.id}`}
+              role="img"
+              aria-label={m.label}
+              title={m.label}
+              className="pointer-events-none z-10 flex items-start justify-end text-[12px] leading-none text-(--admin-brand-navy-900)"
+              style={placed(m.x, m.y, 1, 1)}
+            >
+              ◆
+            </div>
+          ))}
         {edit?.ghost?.cells
           .filter((c) => c.x >= 0 && c.y >= 0 && c.x + c.widthCells <= model.columns && c.y + c.heightCells <= model.rows)
           .map((c) => (

@@ -1,5 +1,17 @@
 import type { LayoutCellDto } from '@/types/ownerLayout';
-import { DRIVABLE, LAYOUT_COLORS, colorKeyOf, isSlot, openSide, slotCode, type LayoutModel, type Side } from './layoutModel';
+import {
+  DIRECTION_STEP,
+  DRIVABLE,
+  LAYOUT_COLORS,
+  colorKeyOf,
+  directionOf,
+  isSlot,
+  openSide,
+  slotCode,
+  type Direction,
+  type LayoutModel,
+  type Side,
+} from './layoutModel';
 
 /** Mặt sàn vẽ bằng canvas: nhựa đường, vạch ô đỗ, mã ô, vạch lối đi, mũi tên chiều chạy, cổng. */
 const MAX_TEXTURE = 4096;
@@ -9,35 +21,6 @@ const PAINT = '#f1f5f9';
 const LANE_PAINT = '#fbbf24';
 
 const key = (x: number, y: number) => `${x},${y}`;
-const STEPS: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-
-/** Số bước từ cổng vào đến từng ô xe chạy được – mũi tên chỉ theo hướng xa cổng dần. */
-export const distanceFromEntry = (model: LayoutModel): Map<string, number> => {
-  const drivable = new Set<string>();
-  const queue: Array<[number, number]> = [];
-  const distance = new Map<string, number>();
-  for (const c of model.cells.filter((c) => DRIVABLE.has(c.type))) {
-    for (let x = c.x; x < c.x + c.widthCells; x += 1) {
-      for (let y = c.y; y < c.y + c.heightCells; y += 1) {
-        drivable.add(key(x, y));
-        if (c.type === 'entry') {
-          distance.set(key(x, y), 0);
-          queue.push([x, y]);
-        }
-      }
-    }
-  }
-  for (let i = 0; i < queue.length; i += 1) {
-    const [x, y] = queue[i];
-    for (const [dx, dy] of STEPS) {
-      const next = key(x + dx, y + dy);
-      if (!drivable.has(next) || distance.has(next)) continue;
-      distance.set(next, distance.get(key(x, y))! + 1);
-      queue.push([x + dx, y + dy]);
-    }
-  }
-  return distance;
-};
 
 const TINT: Partial<Record<string, string>> = {
   Occupied: 'rgba(220,38,38,0.30)',
@@ -115,12 +98,36 @@ const slotPaint = (ctx: CanvasRenderingContext2D, c: LayoutCellDto, side: Side, 
   }
 };
 
+const ARROW_ANGLE: Record<Direction, number> = { e: 0, s: Math.PI / 2, w: Math.PI, n: -Math.PI / 2 };
+
+const arrow = (ctx: CanvasRenderingContext2D, px: number) => {
+  ctx.fillStyle = PAINT;
+  ctx.beginPath();
+  ctx.moveTo(px * 0.28, 0);
+  ctx.lineTo(px * 0.04, -px * 0.17);
+  ctx.lineTo(px * 0.04, -px * 0.06);
+  ctx.lineTo(-px * 0.28, -px * 0.06);
+  ctx.lineTo(-px * 0.28, px * 0.06);
+  ctx.lineTo(px * 0.04, px * 0.06);
+  ctx.lineTo(px * 0.04, px * 0.17);
+  ctx.closePath();
+  ctx.fill();
+};
+
+const dash = (ctx: CanvasRenderingContext2D, px: number) => {
+  ctx.fillStyle = LANE_PAINT;
+  ctx.fillRect(-px * 0.25, -px * 0.025, px * 0.5, px * 0.05);
+};
+
+/** Đường một chiều: mũi tên ở ô đầu đoạn rồi cách một ô; đường hai chiều: vạch giữa trên đoạn thẳng. */
 const lanePaint = (ctx: CanvasRenderingContext2D, model: LayoutModel, px: number) => {
   const drivable = new Set(
     model.cells.filter((c) => DRIVABLE.has(c.type)).map((c) => key(c.x, c.y))
   );
-  const distance = distanceFromEntry(model);
-  for (const c of model.cells.filter((cell) => cell.type === 'road')) {
+  const roads = model.cells.filter((cell) => cell.type === 'road');
+  const directions = new Map(roads.map((c) => [key(c.x, c.y), directionOf(c)]));
+  for (const c of roads) {
+    const direction = directionOf(c);
     const [left, right, up, down] = [
       drivable.has(key(c.x - 1, c.y)),
       drivable.has(key(c.x + 1, c.y)),
@@ -129,42 +136,27 @@ const lanePaint = (ctx: CanvasRenderingContext2D, model: LayoutModel, px: number
     ];
     const horizontal = (left || right) && !up && !down;
     const vertical = (up || down) && !left && !right;
-    if (!horizontal && !vertical) continue;
-    const cx = (c.x + 0.5) * px;
-    const cy = (c.y + 0.5) * px;
-    ctx.save();
-    ctx.translate(cx, cy);
-    if (vertical) ctx.rotate(Math.PI / 2);
+    if (!direction && !horizontal && !vertical) continue;
 
-    // Cứ ba ô có một mũi tên, quay theo hướng đi xa cổng vào; các ô còn lại là vạch đứt.
-    const here = distance.get(key(c.x, c.y));
-    const ahead = distance.get(vertical ? key(c.x, c.y + 1) : key(c.x + 1, c.y));
-    const behind = distance.get(vertical ? key(c.x, c.y - 1) : key(c.x - 1, c.y));
-    const forward = here !== undefined && ((ahead ?? -1) > here || (behind ?? Infinity) < here);
-    const backward = here !== undefined && ((behind ?? -1) > here || (ahead ?? Infinity) < here);
-    if ((c.x + c.y) % 3 === 0 && forward !== backward) {
-      if (backward) ctx.rotate(Math.PI);
-      ctx.fillStyle = PAINT;
-      ctx.beginPath();
-      ctx.moveTo(px * 0.28, 0);
-      ctx.lineTo(px * 0.04, -px * 0.17);
-      ctx.lineTo(px * 0.04, -px * 0.06);
-      ctx.lineTo(-px * 0.28, -px * 0.06);
-      ctx.lineTo(-px * 0.28, px * 0.06);
-      ctx.lineTo(px * 0.04, px * 0.06);
-      ctx.lineTo(px * 0.04, px * 0.17);
-      ctx.closePath();
-      ctx.fill();
+    ctx.save();
+    ctx.translate((c.x + 0.5) * px, (c.y + 0.5) * px);
+    if (direction) {
+      const [dx, dy] = DIRECTION_STEP[direction];
+      let behind = 0;
+      while (directions.get(key(c.x - dx * (behind + 1), c.y - dy * (behind + 1))) === direction) behind += 1;
+      ctx.rotate(ARROW_ANGLE[direction]);
+      if (behind % 2 === 0) arrow(ctx, px);
+      else dash(ctx, px);
     } else {
-      ctx.fillStyle = LANE_PAINT;
-      ctx.fillRect(-px * 0.25, -px * 0.025, px * 0.5, px * 0.05);
+      if (vertical) ctx.rotate(Math.PI / 2);
+      dash(ctx, px);
     }
     ctx.restore();
   }
 };
 
 /** null khi trình duyệt không vẽ được canvas 2D. */
-export const paintFloor = (model: LayoutModel, showState: boolean): HTMLCanvasElement | null => {
+export const paintFloor = (model: LayoutModel, showState: boolean, openings: LayoutCellDto[] = []): HTMLCanvasElement | null => {
   const px = Math.min(MAX_CELL_PIXELS, Math.floor(MAX_TEXTURE / Math.max(model.columns, model.rows)));
   const canvas = document.createElement('canvas');
   canvas.width = model.columns * px;
@@ -193,5 +185,7 @@ export const paintFloor = (model: LayoutModel, showState: boolean): HTMLCanvasEl
       ctx.fillText(c.type === 'entry' ? 'IN' : 'OUT', (c.x + c.widthCells / 2) * px, (c.y + c.heightCells / 2) * px);
     }
   }
+  // Lỗ thông tầng chỗ ramp xuyên qua sàn (vật liệu dùng alphaTest nên phần trong suốt không vẽ).
+  for (const c of openings) ctx.clearRect(c.x * px, c.y * px, c.widthCells * px, c.heightCells * px);
   return canvas;
 };

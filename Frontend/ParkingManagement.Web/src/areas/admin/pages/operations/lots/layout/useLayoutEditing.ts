@@ -4,6 +4,7 @@ import {
   cellAt,
   cellsInRect,
   commit,
+  directAlong,
   fillRect,
   lineBetween,
   moveCells,
@@ -12,6 +13,8 @@ import {
   redo,
   removeCells,
   replaceCell,
+  rotateAt,
+  rotateCell,
   startHistory,
   undo,
   type LayoutModel,
@@ -20,10 +23,11 @@ import {
 } from './layoutModel';
 import type { GridEditHandlers } from './LayoutGrid';
 
-export type Tool = PaintType | 'eraser' | 'select';
+export type Tool = PaintType | 'eraser' | 'select' | 'arrow';
 
 type Drag =
   | { kind: 'paint'; tool: PaintType | 'eraser'; last: Point; stroke: string }
+  | { kind: 'arrow'; from: Point; last: Point; moved: boolean; stroke: string }
   | { kind: 'fill'; tool: PaintType | 'eraser'; from: Point; to: Point }
   | { kind: 'marquee'; from: Point; to: Point; keep: LayoutCellDto[] }
   | { kind: 'move'; from: Point; to: Point; cells: LayoutCellDto[] };
@@ -56,6 +60,10 @@ export const useLayoutEditing = (draft: LayoutModel, prefix: string) => {
     setSelection(selected.includes(cell) ? selected.filter((c) => c !== cell) : [...selected, cell]);
 
   const start = (at: Point, shift: boolean) => {
+    if (tool === 'arrow') {
+      strokes.current += 1;
+      return setDrag({ kind: 'arrow', from: at, last: at, moved: false, stroke: `arrow-${strokes.current}` });
+    }
     if (tool !== 'select') {
       if (shift) return setDrag({ kind: 'fill', tool, from: at, to: at });
       strokes.current += 1;
@@ -78,9 +86,13 @@ export const useLayoutEditing = (draft: LayoutModel, prefix: string) => {
   const move = (to: Point) => {
     const d = dragRef.current;
     if (!d) return;
-    if (d.kind !== 'paint') return setDrag({ ...d, to });
+    if (d.kind !== 'paint' && d.kind !== 'arrow') return setDrag({ ...d, to });
     if (to.x === d.last.x && to.y === d.last.y) return;
     const path = lineBetween(d.last, to);
+    if (d.kind === 'arrow') {
+      setDrag({ ...d, last: to, moved: true });
+      return change((m) => directAlong(m, path), d.stroke);
+    }
     setDrag({ ...d, last: to });
     change(
       (m) => path.reduce((next, p) => (p.x < next.columns && p.y < next.rows ? paint(next, d.tool, p.x, p.y, prefix) : next), m),
@@ -100,6 +112,8 @@ export const useLayoutEditing = (draft: LayoutModel, prefix: string) => {
     const d = dragRef.current;
     if (!d) return;
     setDrag(null);
+    // Bấm không kéo: xoay hướng ô đó.
+    if (d.kind === 'arrow' && !d.moved) change((m) => rotateAt(m, d.from));
     if (d.kind === 'fill') change((m) => fillRect(m, d.tool, d.from, d.to, prefix));
     if (d.kind === 'marquee') setSelection([...new Set([...d.keep, ...cellsInRect(model, d.from, d.to)])]);
     if (d.kind === 'move') moveSelection(d.cells, d.to.x - d.from.x, d.to.y - d.from.y);
@@ -107,6 +121,7 @@ export const useLayoutEditing = (draft: LayoutModel, prefix: string) => {
 
   /** Enter / Space trên một ô (bàn phím): chọn ô, hoặc tô bằng công cụ đang chọn. */
   const activate = (at: Point, shift: boolean) => {
+    if (tool === 'arrow') return change((m) => rotateAt(m, at));
     if (tool !== 'select') return change((m) => paint(m, tool, at.x, at.y, prefix));
     const cell = cellAt(model, at.x, at.y);
     if (!cell) return setSelection([]);
@@ -116,6 +131,7 @@ export const useLayoutEditing = (draft: LayoutModel, prefix: string) => {
 
   const drop = (dropped: Tool, at: Point) => {
     setPaletteHover(null);
+    if (dropped === 'arrow') return change((m) => rotateAt(m, at));
     if (dropped !== 'select') change((m) => paint(m, dropped, at.x, at.y, prefix));
   };
 
@@ -162,6 +178,13 @@ export const useLayoutEditing = (draft: LayoutModel, prefix: string) => {
       if (selected.length) change((m) => removeCells(m, selected));
     },
     clearSelection: () => setSelection([]),
+    /** Phím R: xoay hướng mọi ô xe chạy đang chọn (một bước undo). */
+    rotateSelection: () => {
+      const turned = new Map(selected.map((c) => [c, rotateCell(c)]));
+      if (![...turned].some(([before, after]) => before !== after)) return;
+      change((m) => ({ ...m, cells: m.cells.map((c) => turned.get(c) ?? c) }));
+      setSelection([...turned.values()]);
+    },
     /** Sửa ô đang chọn; các lần gõ liên tiếp cùng một trường gộp thành một bước undo. */
     patchSelected: (patch: Partial<LayoutCellDto>) => {
       const cell = selected[0];

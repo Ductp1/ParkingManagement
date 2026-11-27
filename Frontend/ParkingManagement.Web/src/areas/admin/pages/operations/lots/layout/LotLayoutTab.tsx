@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useState } from 'react';
+import { adminDecorationsApi } from '@/api/adminDecorationsApi';
 import { adminLayoutApi } from '@/api/adminLayoutApi';
 import { adminOperationsApi } from '@/api/adminOperationsApi';
 import type { FloorLayoutDto } from '@/types/ownerLayout';
@@ -10,6 +11,7 @@ import { StateBlock } from '../../../../components/StateBlock';
 import { useAdminQuery } from '../../../../hooks/useAdminQuery';
 import { useAdminToast } from '../../../../hooks/useAdminToast';
 import { formatDateTimeIct } from '../../../../utils/format';
+import { DecorationsPanel } from './DecorationsPanel';
 import { AddFloorDialog, VersionsDialog } from './LayoutDialogs';
 import { LayoutEditor } from './LayoutEditor';
 import { LayoutGrid, LayoutLegend } from './LayoutGrid';
@@ -34,7 +36,11 @@ const summary = (dto: FloorLayoutDto) => {
  * Operations / Parking Lots / Detail – tab Layout: sơ đồ đang áp dụng của từng tầng (2D như tài xế thấy, hoặc 3D dựng từ 2D);
  * Admin thiết kế lại, thêm tầng, khôi phục phiên bản cũ. Dữ liệu và việc đồng bộ ô đỗ thuộc ParkingService (US-059 / US-060).
  */
-export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
+export const LayoutTab: React.FC<{
+  lotId: number;
+  /** Màn chủ bãi: thêm tầng và phiên bản dùng màn riêng của chủ bãi, vật trang trí chỉ Admin sửa. */
+  ownerMode?: boolean;
+}> = ({ lotId, ownerMode = false }) => {
   const toast = useAdminToast();
   const tree = useAdminQuery(() => adminOperationsApi.getParkingLotHierarchy(lotId), [lotId]);
   const floorRefs = (tree.data?.zones ?? []).flatMap((zone) => zone.floors.map((floor) => ({ zone, floor })));
@@ -47,6 +53,8 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
   const [view, setView] = useState<'2d' | '3d'>('2d');
   const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState<'floor' | 'versions' | null>(null);
+  // Vật trang trí chỉ tải khi xem 3D.
+  const decorations = useAdminQuery(view === '3d' ? () => adminDecorationsApi.list(lotId) : null, [lotId, view]);
 
   if (!tree.data || tree.status !== 'ready') {
     return (
@@ -77,10 +85,16 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
   if (floorRefs.length === 0) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <StateBlock type="empty" title="No layout yet" message="This lot has no floors. Add one to design its layout." />
-        <AdminButton icon="plus" onClick={() => setDialog('floor')}>
-          Add floor
-        </AdminButton>
+        <StateBlock
+          type="empty"
+          title="No layout yet"
+          message={ownerMode ? 'This lot has no floors. Add a zone and a floor first.' : 'This lot has no floors. Add one to design its layout.'}
+        />
+        {!ownerMode && (
+          <AdminButton icon="plus" onClick={() => setDialog('floor')}>
+            Add floor
+          </AdminButton>
+        )}
         {addFloor}
       </div>
     );
@@ -150,12 +164,16 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
             </AdminButton>
           ))}
         </div>
-        <AdminButton variant="ghost" icon="clock" onClick={() => setDialog('versions')}>
-          Versions
-        </AdminButton>
-        <AdminButton variant="secondary" icon="plus" onClick={() => setDialog('floor')}>
-          Add floor
-        </AdminButton>
+        {!ownerMode && (
+          <>
+            <AdminButton variant="ghost" icon="clock" onClick={() => setDialog('versions')}>
+              Versions
+            </AdminButton>
+            <AdminButton variant="secondary" icon="plus" onClick={() => setDialog('floor')}>
+              Add floor
+            </AdminButton>
+          </>
+        )}
         <AdminButton icon="edit" onClick={() => setEditing(true)}>
           Edit layout
         </AdminButton>
@@ -171,12 +189,16 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
             )
           ) : (
             <Suspense fallback={<StateBlock type="loading" />}>
-              <Layout3DView floors={floors} activeFloorId={current.floorId} showState />
+              <Layout3DView floors={floors} activeFloorId={current.floorId} showState decorations={decorations.data ?? undefined} />
             </Suspense>
           )}
           <LayoutLegend showState />
         </div>
       </Panel>
+      {view === '3d' && decorations.status === 'error' && <Banner tone="warning">{`Could not load decorations: ${decorations.error?.message ?? ''}`}</Banner>}
+      {view === '3d' && !ownerMode && decorations.data && (
+        <DecorationsPanel key={floor.floorId} lotId={lotId} floor={floor} decorations={decorations.data} onChanged={decorations.refetch} />
+      )}
       <Banner tone="info">
         Publishing updates the parking slots. The lot’s total and available counters shown to drivers are not recalculated by ParkingService
         yet.

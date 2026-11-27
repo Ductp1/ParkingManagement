@@ -14,17 +14,22 @@ import { useAdminToast } from '../../../../hooks/useAdminToast';
 import { humanizeEnum } from '../../../../utils/enumLabels';
 import { LayoutGrid, LayoutLegend, TOOL_DRAG_TYPE } from './LayoutGrid';
 import {
+  DIRECTIONS,
+  DIRECTION_NAMES,
+  DRIVABLE,
   MAX_CELL_SPAN,
   MAX_GRID,
   MIN_STANDARD_SIZE,
   PAINT_TYPES,
   SLOT_TYPES,
   VEHICLE_TYPES,
+  autoDirections,
   canRemoveEdge,
   detectPrefix,
   diffSlots,
   fromDto,
   isSlot,
+  rampTargetOf,
   renumberSlots,
   resizeEdge,
   slotCode,
@@ -39,13 +44,15 @@ import { useLayoutEditing, type Tool } from './useLayoutEditing';
 
 const Layout3DView = lazy(() => import('./Layout3DView'));
 
-const TOOLS: Tool[] = ['select', ...PAINT_TYPES, 'eraser'];
+const TOOLS: Tool[] = ['select', ...PAINT_TYPES, 'arrow', 'eraser'];
 const SIDES: Side[] = ['top', 'bottom', 'left', 'right'];
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const options = (values: readonly string[]) => values.map((v) => ({ value: v, label: humanizeEnum(v) }));
 const snapshot = (m: LayoutModel) => JSON.stringify([m.columns, m.rows, toCells(m)]);
+const SIZE_OPTIONS = Array.from({ length: MAX_CELL_SPAN }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
+const directionOptions = DIRECTIONS.map((d) => ({ value: d, label: humanizeEnum(DIRECTION_NAMES[d].charAt(0).toUpperCase() + DIRECTION_NAMES[d].slice(1)) }));
 
 interface LayoutEditorProps {
   /** Tầng đang sửa với sơ đồ đang áp dụng (để so thay đổi). */
@@ -89,7 +96,7 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
   const { model, tool, selected } = editing;
 
   const published = floor.model;
-  const { errors, warnings } = validateLayout(model, published);
+  const { errors, warnings } = validateLayout(model, published, { floorId: floor.floorId, level: floor.level, floors });
   const diff = diffSlots(published, model);
   const dirty = snapshot(model) !== saved;
   const single = selected.length === 1 ? selected[0] : null;
@@ -118,6 +125,7 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
       }
       if (e.key === 'Escape') current.clearSelection();
       if (!current.selected.length) return;
+      if (key === 'r' && !command) return current.rotateSelection();
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         current.deleteSelection();
@@ -196,13 +204,23 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
             <AdminButton variant="secondary" onClick={() => setDialog('standard')}>
               Generate standard layout
             </AdminButton>
+            <AdminButton
+              variant="secondary"
+              onClick={() => editing.apply(autoDirections)}
+              disabled={!model.cells.some((c) => c.type === 'entry')}
+              title="Needs an entry. You can undo this."
+            >
+              Auto one-way from entry
+            </AdminButton>
             <AdminButton variant="ghost" aria-pressed={preview3d} onClick={() => setPreview3d((v) => !v)}>
               {preview3d ? 'Hide 3D preview' : 'Show 3D preview'}
             </AdminButton>
           </div>
           <span className="adm-type-body-small text-(--admin-text-secondary)">
             Select: drag cells to move them, drag on empty space to select an area, Shift+click to add. Arrows move, Delete removes. Paint
-            tools: click or drag to paint, Shift+drag to fill an area, or drag a tool onto the grid. Renaming a slot code creates a new slot.
+            tools: click or drag to paint, Shift+drag to fill an area, or drag a tool onto the grid. Arrow: click a road to turn it, drag
+            along roads to set the driving direction; R turns the selected cells. Roads without an arrow are two-way. Renaming a slot code
+            creates a new slot.
           </span>
           <LayoutGrid model={model} showState={false} selected={selected} edit={editing.grid} />
           <LayoutLegend showState={false} />
@@ -230,9 +248,42 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
                 label={key === 'widthCells' ? 'Width (cells)' : 'Length (cells)'}
                 value={String(single[key])}
                 onChange={(v) => v && editing.patchSelected({ [key]: Number(v) })}
-                options={Array.from({ length: MAX_CELL_SPAN }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
+                options={SIZE_OPTIONS}
               />
             ))}
+          </div>
+        </Panel>
+      ) : single && DRIVABLE.has(single.type) ? (
+        <Panel title={`Selected ${single.type}`}>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {single.type === 'ramp' && (
+              <SelectField
+                label="Goes to"
+                value={rampTargetOf(single)}
+                onChange={(v) => v && editing.patchSelected({ rampTo: v })}
+                options={[
+                  { value: 'up', label: 'Floor above' },
+                  { value: 'down', label: 'Floor below' },
+                ]}
+              />
+            )}
+            <SelectField
+              label={single.type === 'ramp' ? 'Uphill direction' : 'Driving direction'}
+              value={single.direction ?? ''}
+              onChange={(v) => (v || single.type !== 'ramp') && editing.patchSelected({ direction: v || null })}
+              options={directionOptions}
+              placeholder={single.type === 'ramp' ? 'Select…' : 'Two-way'}
+            />
+            {single.type === 'ramp' &&
+              (['widthCells', 'heightCells'] as const).map((key) => (
+                <SelectField
+                  key={key}
+                  label={key === 'widthCells' ? 'Width (cells)' : 'Length (cells)'}
+                  value={String(single[key])}
+                  onChange={(v) => v && editing.patchSelected({ [key]: Number(v) })}
+                  options={SIZE_OPTIONS}
+                />
+              ))}
           </div>
         </Panel>
       ) : (

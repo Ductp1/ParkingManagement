@@ -117,6 +117,7 @@ public static class DependencyInjection
         // US-077: cảnh báo Staff hủy No-show bất thường (GateService đẩy sang qua endpoint nội bộ).
         services.AddScoped<AdminAlerts>();
         services.AddScoped<IRaiseStaffCancellationAlertUseCase, RaiseStaffCancellationAlertUseCase>();
+        services.AddScoped<Features.Decorations.ILotDecorationUseCase, Features.Decorations.LotDecorationUseCase>();   // US-059
         return services;
     }
 }

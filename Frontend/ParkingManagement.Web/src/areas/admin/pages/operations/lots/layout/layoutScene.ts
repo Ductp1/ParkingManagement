@@ -2,7 +2,19 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { LayoutCellDto } from '@/types/ownerLayout';
 import { paintFloor } from './floorTexture';
-import { DRIVABLE, cellAt, isSlot, openSide, slotCode, type FloorModel, type LayoutModel, type Side } from './layoutModel';
+import {
+  DRIVABLE,
+  cellAt,
+  directionOf,
+  isSlot,
+  openSide,
+  rampTargetOf,
+  slotCode,
+  type Direction,
+  type FloorModel,
+  type LayoutModel,
+  type Side,
+} from './layoutModel';
 
 /**
  * Dựng bãi đỗ 3D từ sơ đồ 2D (không cần file mô hình): mỗi tầng một sàn theo level với mặt sàn sơn vạch, xe ở ô đang đỗ,
@@ -96,19 +108,56 @@ const box = (x: number, y: number, z: number, width: number, height: number, dep
 });
 const unitBox = () => new THREE.BoxGeometry(1, 1, 1);
 
-const buildFloor = (placement: Placement, isActive: boolean, showState: boolean): THREE.Group => {
+/** Cạnh phía thấp của ramp (ngược hướng lên dốc). */
+const LOW_SIDE: Record<Direction, Side> = { e: 'left', w: 'right', n: 'bottom', s: 'top' };
+
+/** Lỗ thông tầng trên sàn: ramp đi xuống của tầng này và ramp đi lên từ tầng ngay dưới (cùng vị trí khu). */
+const openingsOf = (placement: Placement, all: Placement[]): LayoutCellDto[] => {
+  const below = all.filter((p) => p.offsetX === placement.offsetX && p.floor.level < placement.floor.level);
+  const nearest = Math.max(...below.map((p) => p.floor.level));
+  const ramps = (p: Placement, target: 'up' | 'down') => p.floor.model.cells.filter((c) => c.type === 'ramp' && rampTargetOf(c) === target);
+  const cells = [
+    ...(below.length ? ramps(placement, 'down') : []),
+    ...below.filter((p) => p.floor.level === nearest).flatMap((p) => ramps(p, 'up')),
+  ];
+  const { columns, rows } = placement.floor.model;
+  const inside = cells.filter((c) => c.x + c.widthCells <= columns && c.y + c.heightCells <= rows);
+  return [...new Map(inside.map((c) => [`${c.x},${c.y}`, c])).values()];
+};
+
+/** Sàn bê tông; có lỗ thông tầng thì đùn từ hình phẳng khoét lỗ. */
+const slabOf = (width: number, depth: number, openings: LayoutCellDto[]): THREE.BufferGeometry => {
+  if (!openings.length) return new THREE.BoxGeometry(width + 0.5, 0.3, depth + 0.5);
+  const rect = (target: THREE.Path, x: number, z: number, w: number, d: number) =>
+    target.moveTo(x, z).lineTo(x + w, z).lineTo(x + w, z + d).lineTo(x, z + d).lineTo(x, z);
+  const shape = new THREE.Shape();
+  rect(shape, -width / 2 - 0.25, -depth / 2 - 0.25, width + 0.5, depth + 0.5);
+  for (const c of openings) {
+    const hole = new THREE.Path();
+    // Co 1 cm để hai lỗ kề nhau không chung cạnh.
+    rect(hole, c.x * CELL_SIZE - width / 2 + 0.01, c.y * CELL_SIZE - depth / 2 + 0.01, c.widthCells * CELL_SIZE - 0.02, c.heightCells * CELL_SIZE - 0.02);
+    shape.holes.push(hole);
+  }
+  // Hình vẽ trên mặt XY, quay để Y của hình thành Z của cảnh và độ dày nằm dọc trục Y.
+  return new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, 0.15, 0);
+};
+
+const buildFloor = (placement: Placement, openings: LayoutCellDto[], isActive: boolean, showState: boolean): THREE.Group => {
   const { floor, offsetX, elevation } = placement;
   const model: LayoutModel = floor.model;
   const width = model.columns * CELL_SIZE;
   const depth = model.rows * CELL_SIZE;
   const level = new THREE.Group();
   level.name = `floor-${floor.floorId}`;
+  level.userData = { offsetX, elevation };
   const opacity = isActive ? 1 : 0.4;
   const add = createBatches(level, opacity);
 
-  add('slab', unitBox(), [box(offsetX + width / 2, elevation - 0.16, depth / 2, width + 0.5, 0.3, depth + 0.5)], { color: '#aab2bd' });
+  add('slab', slabOf(width, depth, openings), [{ position: new THREE.Vector3(offsetX + width / 2, elevation - 0.16, depth / 2) }], {
+    color: '#aab2bd',
+  });
 
-  const canvas = paintFloor(model, showState);
+  const canvas = paintFloor(model, showState, openings);
   const texture = canvas ? new THREE.CanvasTexture(canvas) : null;
   if (texture) {
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -116,7 +165,14 @@ const buildFloor = (placement: Placement, isActive: boolean, showState: boolean)
   }
   const surface = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
-    new THREE.MeshStandardMaterial({ map: texture, color: texture ? '#ffffff' : '#454b55', roughness: 0.95, transparent: opacity < 1, opacity })
+    new THREE.MeshStandardMaterial({
+      map: texture,
+      color: texture ? '#ffffff' : '#454b55',
+      roughness: 0.95,
+      transparent: opacity < 1,
+      opacity,
+      alphaTest: openings.length ? 0.1 : 0,
+    })
   );
   surface.name = 'surface';
   surface.rotation.x = -Math.PI / 2;
@@ -222,20 +278,21 @@ const buildFloor = (placement: Placement, isActive: boolean, showState: boolean)
       }
       (c.type === 'entry' ? entryLights : exitLights).push({ position: new THREE.Vector3(start.x, elevation + 1.22, start.z) });
     } else if (c.type === 'ramp') {
-      // Dốc cao dần về phía đối diện lối đi.
-      const side = openSide(model, c);
-      const sideways = side === 'left' || side === 'right';
+      // Dốc nối tầng này với tầng kề theo hướng lên dốc; sơ đồ cũ chưa có hướng thì dốc lên về phía đối diện lối đi.
+      const direction = directionOf(c);
+      const low = direction ? LOW_SIDE[direction] : openSide(model, c);
+      const sideways = low === 'left' || low === 'right';
       const run = (sideways ? c.widthCells : c.heightCells) * CELL_SIZE;
       const span = (sideways ? c.heightCells : c.widthCells) * CELL_SIZE * 0.92;
-      const rise = Math.min(FLOOR_HEIGHT * 0.5, run * 0.6);
-      const heading = HEADING[side];
-      const tilt = Math.atan2(rise, run);
-      const length = Math.hypot(run, rise);
-      ramps.push({ position: new THREE.Vector3(x, elevation + rise / 2, z), scale: new THREE.Vector3(span, 0.16, length), heading, tilt });
+      const middle = elevation + (rampTargetOf(c) === 'down' ? -FLOOR_HEIGHT : FLOOR_HEIGHT) / 2;
+      const heading = HEADING[low];
+      const tilt = Math.atan2(FLOOR_HEIGHT, run);
+      const length = Math.hypot(run, FLOOR_HEIGHT);
+      ramps.push({ position: new THREE.Vector3(x, middle, z), scale: new THREE.Vector3(span, 0.16, length), heading, tilt });
       for (const s of [-1, 1]) {
         const dx = Math.cos(heading) * (s * span) * 0.5;
         const dz = -Math.sin(heading) * (s * span) * 0.5;
-        rampEdges.push({ position: new THREE.Vector3(x + dx, elevation + rise / 2 + 0.12, z + dz), scale: new THREE.Vector3(0.12, 0.1, length), heading, tilt });
+        rampEdges.push({ position: new THREE.Vector3(x + dx, middle + 0.12, z + dz), scale: new THREE.Vector3(0.12, 0.1, length), heading, tilt });
       }
     }
   }
@@ -307,9 +364,10 @@ export const buildLayoutGroup = (
   const area = new THREE.Box3();
   const active = floors.find((f) => f.floorId === activeFloorId) ?? floors[0];
 
-  for (const placement of place(floors, activeFloorId)) {
+  const placements = place(floors, activeFloorId);
+  for (const placement of placements) {
     const { floor, offsetX, elevation } = placement;
-    group.add(buildFloor(placement, floor.floorId === active?.floorId, showState));
+    group.add(buildFloor(placement, openingsOf(placement, placements), floor.floorId === active?.floorId, showState));
     area.expandByPoint(new THREE.Vector3(offsetX, elevation, 0));
     area.expandByPoint(
       new THREE.Vector3(offsetX + floor.model.columns * CELL_SIZE, elevation + 1.2, floor.model.rows * CELL_SIZE)
@@ -319,6 +377,28 @@ export const buildLayoutGroup = (
   const center = area.isEmpty() ? new THREE.Vector3() : area.getCenter(new THREE.Vector3());
   const extent = area.isEmpty() ? new THREE.Vector3(10, 3, 10) : area.getSize(new THREE.Vector3());
   return { group, bounds: { center, size: Math.max(extent.x, extent.z, extent.y, 10) } };
+};
+
+/** Chỗ đặt một vật trang trí: vừa khung một ô × tỉ lệ, đáy chạm sàn, xoay theo chiều kim đồng hồ nhìn từ trên. */
+export const placeDecoration = (
+  model: THREE.Object3D,
+  floor: THREE.Object3D,
+  at: { x: number; y: number; rotationDeg: number; scale: number }
+): THREE.Group => {
+  const bounds = new THREE.Box3().setFromObject(model);
+  const size = bounds.getSize(new THREE.Vector3());
+  const center = bounds.getCenter(new THREE.Vector3());
+  const inner = new THREE.Group();
+  inner.add(model);
+  inner.position.set(-center.x, -bounds.min.y, -center.z);
+  const holder = new THREE.Group();
+  holder.add(inner);
+  const footprint = Math.max(size.x, size.z) || size.y || 1;
+  holder.scale.setScalar(((CELL_SIZE * 0.9) / footprint) * at.scale);
+  holder.rotation.y = -THREE.MathUtils.degToRad(at.rotationDeg);
+  const { offsetX, elevation } = floor.userData as { offsetX: number; elevation: number };
+  holder.position.set(offsetX + (at.x + 0.5) * CELL_SIZE, elevation + 0.01, (at.y + 0.5) * CELL_SIZE);
+  return holder;
 };
 
 export const disposeGroup = (group: THREE.Object3D) => {

@@ -1,12 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { adminDecorationsApi } from '@/api/adminDecorationsApi';
+import type { LotDecorationDto } from '@/types/adminDecorations';
 import type { LayoutCellDto } from '@/types/ownerLayout';
 import { AdminButton } from '../../../../components/AdminButton';
+import { Banner } from '../../../../components/Banner';
 import { StateBlock } from '../../../../components/StateBlock';
 import { humanizeEnum } from '../../../../utils/enumLabels';
-import { buildLayoutGroup, disposeGroup, type SceneBounds } from './layoutScene';
+import { buildLayoutGroup, disposeGroup, placeDecoration, type SceneBounds } from './layoutScene';
 import type { FloorModel } from './layoutModel';
 
 interface Layout3DViewProps {
@@ -14,7 +18,11 @@ interface Layout3DViewProps {
   activeFloorId: number;
   /** Màu theo trạng thái ô đỗ (bản đang áp dụng) hay chỉ theo loại ô (đang thiết kế). */
   showState: boolean;
+  /** Vật trang trí của bãi; chỉ vật nằm trên tầng đang hiện mới được tải. */
+  decorations?: LotDecorationDto[];
 }
+
+const NO_DECORATIONS: LotDecorationDto[] = [];
 
 const VIEWS = { front: [0, 0.62, 0.72], isometric: [0.95, 1.07, 0.95], top: [0, 1.15, 0.001] } as const;
 type ViewName = keyof typeof VIEWS;
@@ -40,12 +48,15 @@ interface Hover {
 }
 
 /** Mô hình 3D của bãi dựng từ sơ đồ: kéo để xoay, cuộn để phóng to, chuột phải để di chuyển. Tải lazy (three.js). */
-const Layout3DView: React.FC<Layout3DViewProps> = ({ floors, activeFloorId, showState }) => {
+const Layout3DView: React.FC<Layout3DViewProps> = ({ floors, activeFloorId, showState, decorations = NO_DECORATIONS }) => {
   const hostRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const framedFloor = useRef<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [hover, setHover] = useState<Hover | null>(null);
+  const [broken, setBroken] = useState<string[]>([]);
+  // Mô hình đã tải, theo URL (nội dung không đổi); bản đặt vào cảnh là bản sao dùng chung geometry / material.
+  const models = useRef(new Map<string, Promise<THREE.Object3D>>());
 
   // Một renderer cho cả vòng đời; sơ đồ đổi chỉ dựng lại khối (effect dưới), giữ nguyên góc nhìn.
   useEffect(() => {
@@ -179,12 +190,38 @@ const Layout3DView: React.FC<Layout3DViewProps> = ({ floors, activeFloorId, show
       stage.frame('front');
     }
     stage.schedule();
+
+    let active = true;
+    for (const decoration of decorations) {
+      const floorGroup = group.getObjectByName(`floor-${decoration.floorId}`);
+      if (!floorGroup) continue;
+      const url = adminDecorationsApi.modelUrl(decoration);
+      let model = models.current.get(url);
+      if (!model) {
+        model = new GLTFLoader().loadAsync(url).then((gltf) => gltf.scene);
+        models.current.set(url, model);
+      }
+      model.then(
+        (source) => {
+          if (!active) return;
+          floorGroup.add(placeDecoration(source.clone(true), floorGroup, decoration));
+          stage.schedule();
+        },
+        () => {
+          models.current.delete(url);
+          if (!active) return;
+          setBroken((names) => [...new Set([...names, decoration.fileName])]);
+        }
+      );
+    }
+
     return () => {
+      active = false;
       stage.scene.remove(group);
       disposeGroup(group);
       stage.group = null;
     };
-  }, [floors, activeFloorId, showState]);
+  }, [floors, activeFloorId, showState, decorations]);
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const stage = stageRef.current;
@@ -201,11 +238,14 @@ const Layout3DView: React.FC<Layout3DViewProps> = ({ floors, activeFloorId, show
     setHover(cell ? { cell, left: e.clientX - rect.left, top: e.clientY - rect.top } : null);
   };
 
+  const missing = broken.filter((name) => decorations.some((d) => d.fileName === name));
+
   if (failed) {
     return <StateBlock type="error" title="3D view unavailable" message="This browser cannot draw 3D graphics (WebGL). Use the 2D view." />;
   }
   return (
     <div className="flex flex-col gap-2">
+      {missing.length > 0 && <Banner tone="warning">{`Could not load: ${missing.join(', ')}. The rest of the lot is shown.`}</Banner>}
       <div role="group" aria-label="Camera" className="flex flex-wrap items-center gap-1">
         {(Object.keys(VIEWS) as ViewName[]).map((view) => (
           <AdminButton key={view} variant="secondary" onClick={() => stageRef.current?.frame(view)}>
