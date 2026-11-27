@@ -11,7 +11,7 @@ builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true).AddE
 // ===== Composition Root: lắp ráp các layer của ParkingService =====
 builder.AddServiceDefaults("ParkingService");                                   // Controller, OpenAPI, /health, CORS, xử lý lỗi
 // JWT do UserService phát hành (RS256): kiểm tra chữ ký bằng public key + policy RBAC dùng chung (T-102).
-// Chỉ controller admin (US-055) gắn [Authorize]; endpoint của US-053/US-054 giữ nguyên, không yêu cầu token.
+// Controller admin (US-055) và API ghi sơ đồ / cấu trúc bãi gắn [Authorize]; endpoint còn lại của US-053/US-054 không yêu cầu token.
 builder.Services.AddJwtAuth(Path.GetFullPath(
     builder.Configuration["Jwt:PublicKeyPath"] ?? "Keys/public.key", builder.Environment.ContentRootPath));
 // state-override và danh sách bãi theo chủ bãi nhận khóa nội bộ của GateService / SupportService.

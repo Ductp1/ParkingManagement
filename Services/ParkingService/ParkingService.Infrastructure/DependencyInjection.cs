@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IZoneRepository, ZoneRepository>();
         services.AddScoped<IFloorRepository, FloorRepository>();
         services.AddScoped<ISlotRepository, SlotRepository>();
+        services.AddScoped<ILotOwnershipQueries, LotOwnershipQueries>(); // quyền sở hữu cho API sơ đồ / cấu trúc bãi
         services.AddScoped<ISlotStateRepository, SlotStateRepository>(); // US-039/US-049: trạng thái vận hành slot + SlotStateLogs
         // US-052: kết nối PMS (xác thực API key, đẩy booking qua webhook ký HMAC).
         services.AddScoped<ILotIntegrationRepository, LotIntegrationRepository>();

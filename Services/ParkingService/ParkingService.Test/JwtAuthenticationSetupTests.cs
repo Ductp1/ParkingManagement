@@ -5,15 +5,17 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using ParkingManagement.ServiceDefaults;
+using ParkingService.API.Authorization;
 using ParkingService.API.Controllers;
 
 namespace ParkingService.Test;
 
 /// <summary>
 /// US-055: ParkingService bật JWT (RS256, public key của UserService) để controller admin dùng policy RequireAdmin.
-/// Endpoint hiện có của US-053/US-054 phải giữ nguyên, không yêu cầu token (tương thích ngược).
+/// Endpoint hiện có của US-053/US-054 giữ nguyên, không yêu cầu token (tương thích ngược), trừ API ghi sơ đồ / cấu trúc bãi (H16).
 /// </summary>
 public class JwtAuthenticationSetupTests
 {
@@ -54,11 +56,11 @@ public class JwtAuthenticationSetupTests
                      && !t.IsAbstract
                      && !t.Name.StartsWith("Admin", StringComparison.Ordinal)
                      && t != typeof(FloorLayoutsController)
+                     && t != typeof(ParkingLotStructureController)
                      && t != typeof(KybApplicationsController))
             .ToList();
 
         Assert.Contains(typeof(ParkingLotsController), controllers);
-        Assert.Contains(typeof(ParkingLotStructureController), controllers);
         foreach (var controller in controllers)
         {
             Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
@@ -67,6 +69,34 @@ public class JwtAuthenticationSetupTests
                 .Select(m => m.Name);
             Assert.Empty(protectedActions);
         }
+    }
+
+    /// <summary>H16: xem cấu trúc bãi vẫn công khai; tạo / sửa / xóa khu, tầng, ô chỉ cho Admin hoặc đúng chủ bãi.</summary>
+    [Fact]
+    public void ParkingLotStructureController_ReadsArePublic_AndWritesRequireTheLotOwner()
+    {
+        var controller = typeof(ParkingLotStructureController);
+        Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+
+        var actions = controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttribute<HttpMethodAttribute>() is not null)
+            .ToList();
+        foreach (var action in actions)
+        {
+            var authorize = action.GetCustomAttribute<AuthorizeAttribute>(inherit: true);
+            var ownerCheck = action.GetCustomAttribute<RequireLotOwnerAttribute>(inherit: true);
+            if (action.GetCustomAttribute<HttpGetAttribute>() is not null)
+            {
+                Assert.Null(authorize);
+                Assert.Null(ownerCheck);
+            }
+            else
+            {
+                Assert.Equal("LotOwner,Admin", authorize?.Roles);
+                Assert.NotNull(ownerCheck);
+            }
+        }
+        Assert.Equal(10, actions.Count(a => a.GetCustomAttribute<HttpGetAttribute>() is null));
     }
 
     [Fact]

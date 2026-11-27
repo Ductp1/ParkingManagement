@@ -41,6 +41,7 @@ public sealed class PublishFloorLayoutUseCase(
         // 1. Kiểm tra tính hợp lệ của tọa độ các cell trên lưới
         foreach (var cell in cells)
         {
+            LayoutCellRules.Validate(cell);
             var width = cell.WidthCells > 0 ? cell.WidthCells : 1;
             var height = cell.HeightCells > 0 ? cell.HeightCells : 1;
             if (cell.X < 0 || cell.X + width > command.Columns || cell.Y < 0 || cell.Y + height > command.Rows)
@@ -179,7 +180,9 @@ public sealed class PublishFloorLayoutUseCase(
                 slotType = c.SlotType?.ToString(),
                 maxVehicleType = c.MaxVehicleType?.ToString(),
                 widthCells = c.WidthCells > 0 ? c.WidthCells : 1,
-                heightCells = c.HeightCells > 0 ? c.HeightCells : 1
+                heightCells = c.HeightCells > 0 ? c.HeightCells : 1,
+                direction = LayoutCellRules.Direction(c),
+                rampTo = LayoutCellRules.RampTo(c)
             })
             .ToList();
 
@@ -256,7 +259,9 @@ public sealed class PublishFloorLayoutUseCase(
                     MaxVehicleType: c.MaxVehicleType?.ToString(),
                     State: state,
                     WidthCells: c.WidthCells > 0 ? c.WidthCells : 1,
-                    HeightCells: c.HeightCells > 0 ? c.HeightCells : 1);
+                    HeightCells: c.HeightCells > 0 ? c.HeightCells : 1,
+                    Direction: LayoutCellRules.Direction(c),
+                    RampTo: LayoutCellRules.RampTo(c));
             })
             .ToList();
 
