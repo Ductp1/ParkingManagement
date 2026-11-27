@@ -19,5 +19,7 @@ public sealed class BookingDbContext(DbContextOptions<BookingDbContext> options)
         base.OnModelCreating(modelBuilder);
         // US-083: consumer PaymentSucceeded/Failed cần bảng InboxReceipts (idempotency theo EventId).
         modelBuilder.ConfigureInbox();
+        // OutboxDispatcher (BookingCreated/Confirmed…) cần cột hẹn giờ thử lại.
+        modelBuilder.Entity<ParkingManagement.SharedKernel.Domain.OutboxMessage>().Property(x => x.NextAttemptAtUtc);
     }
 }
