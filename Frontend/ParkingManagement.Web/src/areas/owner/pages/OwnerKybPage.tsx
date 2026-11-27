@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Building2,
   Plus,
@@ -634,6 +634,16 @@ export const OwnerKybPage: React.FC = () => {
               });
             }}
           />
+
+          {/* Bãi chỉ được duyệt khi sơ đồ có ít nhất một ô đỗ đang hoạt động */}
+          {selectedLot.status !== 'Active' && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-slate-700">
+              <span>Bãi cần có sơ đồ với ít nhất một ô đỗ đang hoạt động thì mới được duyệt.</span>
+              <Link to={`/owner/lots/${selectedLot.id}/layout`} className="font-bold text-blue-700 hover:underline">
+                Thiết kế sơ đồ bãi →
+              </Link>
+            </div>
+          )}
 
           {/* Stepper Thanh Tiến Trình 4 Bước */}
           <KybStepIndicator

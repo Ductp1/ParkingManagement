@@ -18,6 +18,7 @@ import { LotDetailPage } from '@/areas/driver/pages/LotDetailPage';
 import { OwnerHomePage } from '@/areas/owner/pages/OwnerHomePage';
 import { OwnerLotsPage } from '@/areas/owner/pages/OwnerLotsPage';
 import { OwnerKybPage } from '@/areas/owner/pages/OwnerKybPage';
+import { OwnerLayoutDesignerPage } from '@/areas/owner/pages/OwnerLayoutDesignerPage';
 import { OwnerFeedbackPage } from '@/areas/owner/pages/OwnerFeedbackPage';
 import { OwnerStaffPage } from '@/areas/owner/pages/OwnerStaffPage';
 import { OwnerShiftSchedulePage } from '@/areas/owner/pages/OwnerShiftSchedulePage';
@@ -80,6 +81,7 @@ export const AppRoutes: React.FC = () => {
         <Route element={<ProtectedRoute allowedRoles={['Owner', 'Admin']} />}>
           <Route path="/owner" element={<OwnerHomePage />} />
           <Route path="/owner/lots" element={<OwnerLotsPage />} />
+          <Route path="/owner/lots/:lotId/layout" element={<OwnerLayoutDesignerPage />} />
           <Route path="/owner/kyb" element={<OwnerKybPage />} />
           <Route path="/owner/feedback" element={<OwnerFeedbackPage />} />
           <Route path="/owner/staff" element={<OwnerStaffPage />} />

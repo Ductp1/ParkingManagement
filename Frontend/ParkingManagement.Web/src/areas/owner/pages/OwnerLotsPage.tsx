@@ -1046,6 +1046,15 @@ export const OwnerLotsPage: React.FC = () => {
             </button>
           </div>
 
+          <button
+            type="button"
+            onClick={() => navigate(`/owner/lots/${selectedLot.id}/layout`)}
+            className="h-11 px-5 rounded-xl bg-white text-blue-600 border border-blue-200 hover:bg-blue-50 hover:border-blue-300 transition-all shadow-xs font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer shrink-0 self-start sm:self-auto"
+          >
+            <Layers size={18} className="text-blue-600" />
+            <span>Thiết kế sơ đồ</span>
+          </button>
+
           {/* Nút Thẩm định cơ sở (KYB) nằm riêng bên phải, thẳng cột với nút Đăng ký bãi */}
           <button
             type="button"
