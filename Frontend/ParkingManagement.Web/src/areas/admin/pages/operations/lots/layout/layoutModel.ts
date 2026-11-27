@@ -148,8 +148,8 @@ export const directAlong = (model: LayoutModel, path: Point[]): LayoutModel =>
     }, next);
   }, model);
 
-/** Số bước từ cổng vào đến từng ô xe chạy được ("x,y" → bước). */
-export const distanceFromEntry = (model: LayoutModel): Map<string, number> => {
+/** Số bước từ cổng vào (hoặc cổng ra) đến từng ô xe chạy được ("x,y" → bước). */
+const stepsFrom = (model: LayoutModel, gate: 'entry' | 'exit'): Map<string, number> => {
   const drivable = new Set<string>();
   const queue: Point[] = [];
   const distance = new Map<string, number>();
@@ -157,7 +157,7 @@ export const distanceFromEntry = (model: LayoutModel): Map<string, number> => {
     for (let x = c.x; x < c.x + c.widthCells; x += 1) {
       for (let y = c.y; y < c.y + c.heightCells; y += 1) {
         drivable.add(`${x},${y}`);
-        if (c.type === 'entry') {
+        if (c.type === gate) {
           distance.set(`${x},${y}`, 0);
           queue.push({ x, y });
         }
@@ -176,18 +176,29 @@ export const distanceFromEntry = (model: LayoutModel): Map<string, number> => {
   return distance;
 };
 
-/** "Auto one-way": đường và cổng đi xa dần khỏi cổng vào, ưu tiên đi thẳng. Ô không tới được từ cổng giữ nguyên; ramp không đổi. */
+export const distanceFromEntry = (model: LayoutModel): Map<string, number> => stepsFrom(model, 'entry');
+
+/**
+ * "Auto one-way": phần gần cổng vào đi xa dần cổng vào, phần gần cổng ra đi về phía cổng ra (không có cổng ra thì chỉ đi xa
+ * dần cổng vào), ưu tiên đi thẳng. Ô không tới được từ cổng vào giữ nguyên; ramp không đổi.
+ */
 export const autoDirections = (model: LayoutModel): LayoutModel => {
-  const distance = distanceFromEntry(model);
+  const fromEntry = distanceFromEntry(model);
+  const toExit = stepsFrom(model, 'exit');
   return {
     ...model,
     cells: model.cells.map((c) => {
-      const here = distance.get(`${c.x},${c.y}`);
-      if (c.type === 'ramp' || here === undefined) return c;
+      const key = `${c.x},${c.y}`;
+      const entered = fromEntry.get(key);
+      if (c.type === 'ramp' || entered === undefined) return c;
+      const leaving = (toExit.get(key) ?? Infinity) < entered;
+      // Đi tới ô có số bước lớn hơn (tính từ cổng vào) hoặc nhỏ hơn (tính tới cổng ra).
+      const [distance, step] = leaving ? [toExit, -1] : [fromEntry, 1];
+      const here = distance.get(key)!;
       const at = (d: Direction) => distance.get(`${c.x + DIRECTION_STEP[d][0]},${c.y + DIRECTION_STEP[d][1]}`);
       const opposite = (d: Direction) => DIRECTIONS[(DIRECTIONS.indexOf(d) + 2) % 4];
-      const behind = DIRECTIONS.find((d) => at(d) === here - 1);
-      const ahead = DIRECTIONS.filter((d) => at(d) === here + 1);
+      const behind = DIRECTIONS.find((d) => at(d) === here - step);
+      const ahead = DIRECTIONS.filter((d) => at(d) === here + step);
       const straight = behind ? opposite(behind) : undefined;
       const direction = straight && ahead.includes(straight) ? straight : (ahead[0] ?? straight);
       return direction ? { ...c, direction } : c;

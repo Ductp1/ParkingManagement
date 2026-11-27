@@ -164,6 +164,23 @@ describe('driving directions and ramps', () => {
     expect(directions(autoDirections(roads))).toBe('eess-');
   });
 
+  it('circulates from the entry to the exit without dead ends', () => {
+    // Như bãi 9: cổng vào trên phải, cổng ra dưới phải, hai lối ngang nối bằng các lối dọc.
+    let lot: LayoutModel = { columns: 8, rows: 4, cells: [] };
+    for (let x = 0; x < 7; x += 1) for (const y of [0, 3]) lot = paint(lot, 'road', x, y, 'A-');
+    for (const x of [0, 3, 6]) for (const y of [1, 2]) lot = paint(lot, 'road', x, y, 'A-');
+    lot = paint(paint(lot, 'entry', 7, 0, 'A-'), 'exit', 7, 3, 'A-');
+
+    const routed = autoDirections(lot);
+    const row = (y: number) => Array.from({ length: 7 }, (_, x) => cellAt(routed, x, y)!.direction).join('');
+
+    expect(row(0)).toBe('swwwwww');
+    expect(row(3)).toBe('eeeeeee');
+    for (const x of [0, 3, 6]) expect([1, 2].map((y) => cellAt(routed, x, y)!.direction)).toEqual(['s', 's']);
+    expect(validateLayout(routed, routed).warnings.join(' ')).not.toContain('arrow(s) point into');
+    expect(validateLayout(autoDirections(standardLayout(14, 8, 'A-')!), routed).warnings.join(' ')).not.toContain('arrow(s) point into');
+  });
+
   it('warns about arrows into walls and ramps that do not connect two floors', () => {
     const ground: LayoutModel = { columns: 3, rows: 1, cells: [cell(0, 0, 'road', { direction: 'w' }), cell(1, 0, 'ramp', { direction: 'e', rampTo: 'up' })] };
     const upper: LayoutModel = { columns: 3, rows: 1, cells: [cell(2, 0, 'road')] };
