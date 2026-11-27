@@ -1,4 +1,5 @@
-import { ParkingLotStatus } from '@/types/adminEnums';
+import { KybStatus, ParkingLotStatus } from '@/types/adminEnums';
+import type { AdminKybApplicationSummaryDto } from '@/types/adminKyb';
 import type { AdminLotSummaryRow } from '@/types/adminLots';
 
 /** US-081: bộ lọc màn Parking Lots (lọc phía client – lots-summary trả toàn bộ bãi, không phân trang). */
@@ -12,7 +13,18 @@ export interface LotListFilters {
 
 export type LotFilterGroup = 'status' | 'flag' | 'city' | 'tier' | 'search';
 
-export const LOT_STATUSES: string[] = Object.values(ParkingLotStatus);
+/** Trạng thái hiển thị: bãi chờ duyệt có hồ sơ KYB bị từ chối (ParkingService vẫn để PendingApproval). */
+export const KYB_REJECTED = 'KybRejected';
+export const LOT_STATUSES: string[] = [...Object.values(ParkingLotStatus), KYB_REJECTED];
+
+/** Trạng thái KYB mới nhất (id lớn nhất) của từng bãi. */
+export const latestKybByLot = (applications: AdminKybApplicationSummaryDto[]): Map<number, string> =>
+  new Map([...applications].sort((a, b) => a.id - b.id).map((a) => [a.parkingLotId, String(a.status)]));
+
+export const withKybStatus = (lots: AdminLotSummaryRow[], kyb: Map<number, string>): AdminLotSummaryRow[] =>
+  lots.map((l) =>
+    l.status === ParkingLotStatus.PendingApproval && kyb.get(l.parkingLotId) === KybStatus.Rejected ? { ...l, status: KYB_REJECTED } : l
+  );
 
 export const LOT_FLAGS = [
   { value: 'emergency', label: 'Emergency stopped' },

@@ -1,19 +1,33 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { adminKybApi } from '@/api/adminKybApi';
 import { adminLotsApi } from '@/api/adminLotsApi';
+import { KybStatus, ParkingLotStatus } from '@/types/adminEnums';
+import type { AdminKybApplicationSummaryDto } from '@/types/adminKyb';
 import type { AdminLotOccupancyRow, AdminLotSummaryRow } from '@/types/adminLots';
 import { Banner } from '../../../components/Banner';
 import { FilterColumn, FilterPanel } from '../../../components/FilterColumn';
 import { SearchBox, ToolbarRow, ToolbarSelect } from '../../../components/Toolbar';
 import { CellLink, CellText, CellTwoLine, DataTable, type DataTableColumn } from '../../../components/DataTable';
 import { StatusIndicator } from '../../../components/StatusIndicator';
+import type { StatusTone } from '../../../utils/enumLabels';
 import { StateBlock } from '../../../components/StateBlock';
 import { Pagination } from '../../../components/Pagination';
 import { useAdminQuery } from '../../../hooks/useAdminQuery';
 import { DEFAULT_PAGE_SIZE, useListParams } from '../../../hooks/useListParams';
 import { humanizeEnum } from '../../../utils/enumLabels';
 import { formatNumber, formatPercent, formatTimeIct } from '../../../utils/format';
-import { LOT_FLAGS, LOT_STATUSES, countBy, distinct, filterLots, type LotListFilters } from './lotListFilters';
+import {
+  KYB_REJECTED,
+  LOT_FLAGS,
+  LOT_STATUSES,
+  countBy,
+  distinct,
+  filterLots,
+  latestKybByLot,
+  withKybStatus,
+  type LotListFilters,
+} from './lotListFilters';
 import { ListScreen, QueryIssueState } from '../../../components/PageLayout';
 
 const BASE = '/admin/operations/parking-lots';
@@ -37,6 +51,37 @@ const FlagsCell: React.FC<{ lot: AdminLotSummaryRow }> = ({ lot }) => (
   </span>
 );
 
+/** pageSize tối đa của API danh sách KYB. */
+const KYB_PAGE_SIZE = 100;
+
+const loadAllKyb = async () => {
+  const items: AdminKybApplicationSummaryDto[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await adminKybApi.list({ page, pageSize: KYB_PAGE_SIZE });
+    items.push(...result.items);
+    if (result.items.length === 0 || items.length >= result.totalCount) return items;
+  }
+};
+
+/** Bãi chờ duyệt đang ở bước nào của hồ sơ KYB. */
+const KYB_STEP: Record<string, { label: string; tone: StatusTone }> = {
+  [KybStatus.Draft]: { label: 'No KYB yet', tone: 'neutral' },
+  [KybStatus.Submitted]: { label: 'KYB submitted', tone: 'info' },
+  [KybStatus.UnderReview]: { label: 'Under review', tone: 'info' },
+  [KybStatus.NeedsMoreInfo]: { label: 'Needs more info', tone: 'warning' },
+};
+
+const statusLabel = (status: string) => (status === KYB_REJECTED ? 'KYB rejected' : humanizeEnum(status));
+
+const LotStatusCell: React.FC<{ lot: AdminLotSummaryRow; kyb: Map<number, string> | null }> = ({ lot, kyb }) => {
+  if (lot.status === KYB_REJECTED) return <StatusIndicator tone="danger" label="KYB rejected" />;
+  if (lot.status !== ParkingLotStatus.PendingApproval || !kyb) return <StatusIndicator value={String(lot.status)} />;
+  const state = kyb.get(lot.parkingLotId);
+  if (!state) return <StatusIndicator tone="neutral" label="No KYB yet" />;
+  const step = KYB_STEP[state];
+  return step ? <StatusIndicator tone={step.tone} label={step.label} /> : <StatusIndicator value={String(lot.status)} />;
+};
+
 /**
  * Operations / Parking Lots / List (US-081): mọi bãi từ lots-summary (ParkingService) + xe đang đỗ (GateService occupancy).
  * Lọc, tìm, phân trang phía client; bộ lọc giữ trên URL. Nguồn occupancy lỗi → ẩn cột, không hiện số 0.
@@ -55,8 +100,11 @@ export const ParkingLotsListPage: React.FC = () => {
 
   const summary = useAdminQuery(() => adminLotsApi.lotsSummary(), [], (d) => d.lots.length === 0);
   const occupancy = useAdminQuery(() => adminLotsApi.occupancy(), []);
+  const kyb = useAdminQuery(() => loadAllKyb(), []);
 
-  const lots = useMemo(() => summary.data?.lots ?? [], [summary.data]);
+  const kybByLot = useMemo(() => (kyb.data ? latestKybByLot(kyb.data) : null), [kyb.data]);
+  const lots = useMemo(() => withKybStatus(summary.data?.lots ?? [], kybByLot ?? new Map()), [summary.data, kybByLot]);
+  const kybFailed = ['error', 'forbidden', 'unavailable', 'offline'].includes(kyb.status);
   const occupancyById = useMemo(() => new Map((occupancy.data?.lots ?? []).map((r) => [r.parkingLotId, r])), [occupancy.data]);
   const occupancyFailed = ['error', 'forbidden', 'unavailable'].includes(occupancy.status);
 
@@ -94,7 +142,7 @@ export const ParkingLotsListPage: React.FC = () => {
         ]),
     { key: 'slots', header: 'Total slots', align: 'right', render: (r) => <CellText>{formatNumber(r.totalSlots)}</CellText> },
     { key: 'tier', header: 'Integration', render: (r) => <CellText>{humanizeEnum(String(r.integrationTier))}</CellText> },
-    { key: 'status', header: 'Status', render: (r) => <StatusIndicator value={String(r.status)} /> },
+    { key: 'status', header: 'Status', render: (r) => <LotStatusCell lot={r} kyb={kybByLot} /> },
     { key: 'flags', header: 'Flags', render: (r) => <FlagsCell lot={r} /> },
   ];
 
@@ -139,8 +187,11 @@ export const ParkingLotsListPage: React.FC = () => {
           : undefined
       }
       top={
-        ready && occupancyFailed ? (
-          <Banner tone="warning">Live occupancy could not be loaded, so the parked / capacity column is hidden.</Banner>
+        ready && (occupancyFailed || kybFailed) ? (
+          <>
+            {occupancyFailed && <Banner tone="warning">Live occupancy could not be loaded, so the parked / capacity column is hidden.</Banner>}
+            {kybFailed && <Banner tone="warning">KYB applications could not be loaded, so rejected lots still show as pending approval.</Banner>}
+          </>
         ) : undefined
       }
       filters={
@@ -151,7 +202,7 @@ export const ParkingLotsListPage: React.FC = () => {
             onChange={(v) => params.set({ status: v || null })}
             options={[
               { value: '', label: 'All', count: ready ? filterLots(lots, filters, 'status').length : null },
-              ...LOT_STATUSES.map((s) => ({ value: s, label: humanizeEnum(s), count: ready ? statusCounts[s] : null })),
+              ...LOT_STATUSES.map((s) => ({ value: s, label: statusLabel(s), count: ready ? statusCounts[s] : null })),
             ]}
           />
           <FilterPanel

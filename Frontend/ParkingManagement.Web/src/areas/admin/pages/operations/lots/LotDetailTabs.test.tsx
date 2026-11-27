@@ -91,11 +91,18 @@ describe('CapacityTab', () => {
     expect(valueOf('Free for subscribers')).toBe('3');
   });
 
-  it('says capacity is not set up instead of showing zeros', async () => {
+  it('offers to set capacity and shows the layout slots instead of zeros', async () => {
     h.capacity.mockResolvedValue(capacity({ configured: false, capacity: 0, totalParked: 0 }));
-    renderTab(<CapacityTab lotId={1} />);
+    const slot = (isActive: boolean, state: string) => ({ isActive, state });
+    h.getParkingLotHierarchy.mockResolvedValue({
+      zones: [{ floors: [{ slots: [slot(true, 'Available'), slot(true, 'Occupied'), slot(false, 'Available')] }] }],
+    });
+    renderTab(<CapacityTab lotId={7} />);
 
-    expect(await screen.findByText('Capacity not set up')).toBeTruthy();
+    expect(await screen.findByText('Gate capacity is not set up')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Set capacity' }).getAttribute('href')).toBe('/admin/operations/capacity-config?lotId=7');
+    await screen.findByText('From the layout');
+    expect([valueOf('Slots drawn'), valueOf('Active slots'), valueOf('Free right now')]).toEqual(['3', '2', '1']);
     expect(screen.queryByText('0 of 0')).toBeNull();
   });
 

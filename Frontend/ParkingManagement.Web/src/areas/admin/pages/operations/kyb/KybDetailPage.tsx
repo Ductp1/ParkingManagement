@@ -26,6 +26,8 @@ import { AuditTrailLink } from '../../../components/AuditTrailLink';
 import { auditLogListLink } from '../../access/auditLogFormat';
 import { LotContractPanel } from '../lot-contracts/LotContractPanel';
 import { MisdeclarationPanel } from './MisdeclarationPanel';
+import { LayoutReviewPanel } from './LayoutReviewPanel';
+import { LayoutTab } from '../lots/layout/LotLayoutTab';
 
 const adminLabel = (id: number | null) => (id ? `Admin #${id}` : '—');
 
@@ -85,7 +87,9 @@ const KybDetailBody: React.FC<{
   onContractChanged: () => void;
   /** Gọi sau thao tác khai báo sai (US-056) – trạng thái bãi đổi nên tải lại hồ sơ. */
   onLotChanged: () => void;
-}> = ({ kyb, lotContract, onAction, onContractChanged, onLotChanged }) => {
+  /** Mở trình thiết kế sơ đồ ngay trong hồ sơ. */
+  onDesignLayout: () => void;
+}> = ({ kyb, lotContract, onAction, onContractChanged, onLotChanged, onDesignLayout }) => {
   const navigate = useNavigate();
   const lot = kyb.parkingLot;
   const lotPath = `/admin/operations/parking-lots/${lot.id}`;
@@ -125,7 +129,17 @@ const KybDetailBody: React.FC<{
       />
 
       {underReview && blockers.length > 0 && (
-        <Banner tone="warning">Not ready to approve: {blockers.join(' ')} Approve by uploading the signed lot contract below.</Banner>
+        <Banner tone="warning">
+          Not ready to approve: {blockers.join(' ')} Approve by uploading the signed lot contract below.
+          {lot.activeSlotCount === 0 && (
+            <>
+              {' '}
+              <button type="button" onClick={onDesignLayout} className="cursor-pointer font-bold underline">
+                Design the parking layout
+              </button>
+            </>
+          )}
+        </Banner>
       )}
       {kyb.status === KybStatus.NeedsMoreInfo && (
         <Banner tone="warning">
@@ -177,6 +191,8 @@ const KybDetailBody: React.FC<{
             {kyb.status !== KybStatus.Draft && <LotContractPanel kyb={kyb} summary={lotContract} onChanged={onContractChanged} />}
 
             {kyb.status === KybStatus.Approved && <MisdeclarationPanel lotId={lot.id} onChanged={onLotChanged} />}
+
+            <LayoutReviewPanel lotId={lot.id} activeSlotCount={lot.activeSlotCount} onDesign={onDesignLayout} />
 
             <Panel title="Documents" description="Business licence, fire safety certificate and site photos">
               <DetailList>
@@ -263,6 +279,7 @@ export const KybDetailPage: React.FC = () => {
   const kybId = Number(id);
   const toast = useAdminToast();
   const [dialog, setDialog] = useState<KybDialogType | null>(null);
+  const [designing, setDesigning] = useState(false);
 
   const query = useAdminQuery(Number.isInteger(kybId) && kybId > 0 ? () => adminKybApi.getById(kybId) : null, [kybId]);
   const lotId = query.data?.parkingLot.id ?? null;
@@ -309,6 +326,30 @@ export const KybDetailPage: React.FC = () => {
       ? { ...query.data, approvalBlockers: [...query.data.approvalBlockers, 'Bãi chưa có bảng giá đang hiệu lực.'] }
       : query.data;
 
+  // Hiện trong trang (không phải hộp thoại) để phím tắt và hộp thoại của trình thiết kế hoạt động bình thường.
+  if (designing) {
+    return (
+      <>
+        <AdminTitleBar
+          title={`Parking layout – ${kyb.parkingLot.name}`}
+          subtitle={`${kybCode(kyb.id)} · Lot #${kyb.parkingLot.id}`}
+          actions={
+            <AdminButton
+              variant="onNavy"
+              onClick={() => {
+                setDesigning(false);
+                query.refetch();
+              }}
+            >
+              Back to the KYB application
+            </AdminButton>
+          }
+        />
+        <LayoutTab lotId={kyb.parkingLot.id} />
+      </>
+    );
+  }
+
   return (
     <>
       <KybDetailBody
@@ -320,6 +361,7 @@ export const KybDetailPage: React.FC = () => {
           contracts.refetch();
         }}
         onLotChanged={query.refetch}
+        onDesignLayout={() => setDesigning(true)}
       />
       <KybDialogs
         kyb={query.data}

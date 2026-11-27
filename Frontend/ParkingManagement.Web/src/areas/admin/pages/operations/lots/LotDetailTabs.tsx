@@ -1,5 +1,7 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { adminLotsApi } from '@/api/adminLotsApi';
+import { adminOperationsApi } from '@/api/adminOperationsApi';
 import type { AdminApiError } from '@/api/adminClientApi';
 import type { AdminQueryStatus } from '@/types/adminCommon';
 import type { RateCardDto } from '@/types/adminLots';
@@ -26,15 +28,17 @@ interface TabStateProps {
   emptyTitle: string;
   emptyMessage: string;
   errorTitle: string;
+  /** Nút / liên kết dưới thông báo "rỗng". */
+  emptyAction?: React.ReactNode;
 }
 
 /** Trạng thái chung của một tab: loading / empty / không có quyền / lỗi (hiện nguyên văn ProblemDetails của server). */
-const TabState: React.FC<TabStateProps> = ({ status, error, onRetry, emptyTitle, emptyMessage, errorTitle }) => {
+const TabState: React.FC<TabStateProps> = ({ status, error, onRetry, emptyTitle, emptyMessage, errorTitle, emptyAction }) => {
   switch (status) {
     case 'loading':
       return <StateBlock type="loading" />;
     case 'empty':
-      return <StateBlock type="empty" title={emptyTitle} message={emptyMessage} />;
+      return <StateBlock type="empty" title={emptyTitle} message={emptyMessage} action={emptyAction} />;
     case 'forbidden':
       return <StateBlock type="noPermission" message="Only administrators can view this lot's settings." />;
     case 'notFound':
@@ -62,20 +66,53 @@ export { LayoutTab } from './layout/LotLayoutTab';
 
 // ===== Capacity =====
 
+/**
+ * Số ô theo sơ đồ (ParkingService hierarchy) – có ngay cả khi cổng chưa cấu hình sức chứa. Không đọc
+ * /parking-lots/{id}/capacity-config: endpoint đó tự tạo cấu hình mặc định khi đọc.
+ */
+const LayoutSlots: React.FC<{ lotId: number }> = ({ lotId }) => {
+  const tree = useAdminQuery(() => adminOperationsApi.getParkingLotHierarchy(lotId), [lotId]);
+  const slots = (tree.data?.zones ?? []).flatMap((zone) => zone.floors.flatMap((floor) => floor.slots));
+  const active = slots.filter((s) => s.isActive);
+  if (tree.status !== 'ready') return null;
+  return (
+    <Panel title="From the layout">
+      <DetailList>
+        <DetailRow label="Slots drawn">{formatNumber(slots.length)}</DetailRow>
+        <DetailRow label="Active slots">{formatNumber(active.length)}</DetailRow>
+        <DetailRow label="Free right now">{formatNumber(active.filter((s) => s.state === 'Available').length)}</DetailRow>
+      </DetailList>
+    </Panel>
+  );
+};
+
 /** Sức chứa vận hành tại cổng (GateService, chỉ đọc) + số xe đang đỗ. */
 export const CapacityTab: React.FC<{ lotId: number }> = ({ lotId }) => {
   const query = useAdminQuery(() => adminLotsApi.capacity(lotId), [lotId], (d) => !d.configured);
   const c = query.data;
   if (query.status !== 'ready' || !c) {
-    return (
+    const state = (
       <TabState
         status={query.status}
         error={query.error}
         onRetry={query.refetch}
-        emptyTitle="Capacity not set up"
-        emptyMessage="The owner has not set how many vehicles this lot takes at the gate."
+        emptyTitle="Gate capacity is not set up"
+        emptyMessage="Until an administrator sets it, the gate has no limit on how many vehicles this lot takes."
         errorTitle="Could not load capacity"
+        emptyAction={
+          <Link to={`/admin/operations/capacity-config?lotId=${lotId}`} className="adm-type-link-default text-(--admin-brand-navy-900) underline">
+            Set capacity
+          </Link>
+        }
       />
+    );
+    return query.status === 'empty' ? (
+      <div className="flex flex-col gap-4">
+        {state}
+        <LayoutSlots lotId={lotId} />
+      </div>
+    ) : (
+      state
     );
   }
   return (

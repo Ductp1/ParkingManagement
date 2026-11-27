@@ -5,8 +5,13 @@ import { ParkingLotsListPage } from './ParkingLotsListPage';
 import { countBy, filterLots, type LotListFilters } from './lotListFilters';
 import { LOTS, lot, occupancy, renderAt, summary } from './lotTestFixtures';
 
-const h = vi.hoisted(() => ({ lotsSummary: vi.fn(), occupancy: vi.fn() }));
+const h = vi.hoisted(() => ({ lotsSummary: vi.fn(), occupancy: vi.fn(), kybList: vi.fn() }));
 vi.mock('@/api/adminLotsApi', () => ({ adminLotsApi: h }));
+vi.mock('@/api/adminKybApi', () => ({ adminKybApi: { list: h.kybList } }));
+
+const kybPage = (items: Array<{ id: number; parkingLotId: number; status: string }>, totalCount = items.length) => ({
+  items, page: 1, pageSize: 100, totalCount,
+});
 
 const PATH = '/admin/operations/parking-lots';
 const location = () => screen.getByTestId('location').textContent ?? '';
@@ -17,6 +22,7 @@ beforeEach(() => {
   Object.values(h).forEach((fn) => fn.mockReset());
   h.lotsSummary.mockResolvedValue(summary());
   h.occupancy.mockResolvedValue(occupancy());
+  h.kybList.mockResolvedValue(kybPage([{ id: 1, parkingLotId: 3, status: 'Approved' }]));
 });
 
 afterEach(() => {
@@ -46,6 +52,37 @@ describe('ParkingLotsListPage (US-081)', () => {
     expect(within(yellow).getByText('PMS API')).toBeTruthy();
     expect(within(yellow).getByText('Instant booking paused')).toBeTruthy();
     expect(within(yellow).getByText('Pending approval')).toBeTruthy();
+  });
+
+  it('shows a pending lot with a rejected application as KYB rejected, from the newest application across pages', async () => {
+    h.kybList.mockImplementation(({ page }: { page: number }) =>
+      Promise.resolve(kybPage([page === 1 ? { id: 9, parkingLotId: 3, status: 'Rejected' } : { id: 2, parkingLotId: 3, status: 'Approved' }], 2)));
+    renderAt(PATH, `${PATH}?status=KybRejected`, <ParkingLotsListPage />);
+
+    await waitFor(() => expect(within(rowOf('Bãi Vàng')).getByText('KYB rejected')).toBeTruthy());
+    expect(screen.queryByRole('link', { name: 'Bãi Xanh' })).toBeNull();
+    expect(filterButton(/^KYB rejected/).textContent).toBe('KYB rejected1');
+    expect(filterButton(/^Pending approval/).textContent).toBe('Pending approval0');
+  });
+
+  it.each([
+    [[], 'No KYB yet'],
+    [[{ id: 4, parkingLotId: 3, status: 'NeedsMoreInfo' }], 'Needs more info'],
+    [[{ id: 4, parkingLotId: 3, status: 'UnderReview' }], 'Under review'],
+  ])('tells which KYB step a pending lot is at (%#)', async (applications, label) => {
+    h.kybList.mockResolvedValue(kybPage(applications));
+    renderAt(PATH, PATH, <ParkingLotsListPage />);
+
+    await screen.findByRole('link', { name: 'Bãi Vàng' });
+    await waitFor(() => expect(within(rowOf('Bãi Vàng')).getByText(label)).toBeTruthy());
+  });
+
+  it('keeps the lot status and says so when applications cannot be loaded', async () => {
+    h.kybList.mockRejectedValue(new AdminApiError(500, 'Lỗi hệ thống'));
+    renderAt(PATH, PATH, <ParkingLotsListPage />);
+
+    expect(await screen.findByText(/KYB applications could not be loaded/)).toBeTruthy();
+    expect(within(rowOf('Bãi Vàng')).getByText('Pending approval')).toBeTruthy();
   });
 
   it('shows a count for every status and flag option', async () => {
