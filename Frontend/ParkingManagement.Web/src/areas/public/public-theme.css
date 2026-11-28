@@ -7,7 +7,7 @@
     --admin-brand-navy-900: #2c5cf2; /* PM/primary */
     --admin-brand-navy-800: #2450d8; /* hover – cùng giá trị features/shifts/ui.tsx */
     --admin-text-primary: #10172a; /* PM/text */
-    --admin-text-secondary: #65738c; /* PM/muted */
+    --admin-text-secondary: #616f87; /* đậm hơn PM/muted #65738c để đạt AA 4.5:1 trên nền info / soft / redSoft */
     --admin-text-placeholder: #888b94; /* PM/placeholder */
     --admin-border-default: #ccd5e1; /* PM/inputBorder */
     --admin-surface-page: #f8fafb; /* PM/page */
