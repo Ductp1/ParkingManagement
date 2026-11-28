@@ -177,7 +177,7 @@ export function BusinessStep({ form, update, errors, disabled }: StepProps) {
     <label
       className={`flex h-9 cursor-pointer items-center justify-center rounded-md text-[13px] transition-colors has-focus-visible:ring-2 has-focus-visible:ring-(--admin-brand-navy-900) ${
         form.businessType === value
-          ? 'border border-(--admin-border-default) bg-(--admin-surface-card) font-semibold text-(--admin-text-primary) shadow-sm'
+          ? 'border border-(--public-border) bg-(--admin-surface-card) font-semibold text-(--admin-brand-navy-900) shadow-sm'
           : 'text-(--admin-text-secondary) hover:text-(--admin-text-primary)'
       }`}
     >
@@ -203,7 +203,7 @@ export function BusinessStep({ form, update, errors, disabled }: StepProps) {
             *
           </span>
         </legend>
-        <div className="grid grid-cols-2 gap-1 rounded-lg border border-(--admin-border-default) bg-(--admin-surface-row-alt) p-1">
+        <div className="grid grid-cols-2 gap-1 rounded-lg border border-(--public-border) bg-(--admin-surface-row-alt) p-1">
           {segment('Company', 'Doanh nghiệp')}
           {segment('HouseholdBusiness', 'Hộ kinh doanh')}
         </div>
@@ -427,7 +427,7 @@ export function DocumentsStep({
 
 function ReviewSection({ title, step, onEdit, locked, children }: { title: string; step: StepId; onEdit: (s: StepId) => void; locked?: boolean; children: ReactNode }) {
   return (
-    <section className="border-b border-(--admin-border-default) py-4 first:pt-0 last:border-b-0" aria-labelledby={`pr-review-${step}`}>
+    <section className="border-b border-(--public-border) py-4 first:pt-0 last:border-b-0" aria-labelledby={`pr-review-${step}`}>
       <div className="mb-2 flex items-center justify-between gap-3">
         <h3 id={`pr-review-${step}`} className="text-sm font-semibold text-(--admin-text-primary)">
           {step}. {title}
@@ -449,7 +449,7 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-wrap gap-x-1">
       <dt>{label}:</dt>
-      <dd className="min-w-0 break-words text-(--admin-text-primary)">{value || 'Chưa cung cấp'}</dd>
+      <dd className="min-w-0 break-words">{value || 'Chưa cung cấp'}</dd>
     </div>
   );
 }
@@ -502,7 +502,7 @@ export function ReviewStep({
         </ReviewSection>
       </div>
 
-      <div className="border-t border-(--admin-border-default) pt-4">
+      <div className="border-t border-(--public-border) pt-4">
         <Checkbox
           id="pr-consentAccepted"
           checked={form.consentAccepted}

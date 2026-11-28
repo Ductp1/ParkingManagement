@@ -13,7 +13,7 @@ const PREPARE = ['Giấy đăng ký kinh doanh', 'Giấy tờ pháp lý mặt b�
 const SUPPORT_PHONE = '1900 6868';
 const SUPPORT_EMAIL = 'partner@parkmaster.vn';
 
-/** Timeline dọc; `activeFirst` = màn thành công (bước 1 đang diễn ra – chấm navy). */
+/** Timeline dọc; `activeFirst` = màn thành công (bước 1 đang diễn ra – tiêu đề đậm màu). */
 export function AfterSubmitTimeline({ activeFirst, lastNote }: { activeFirst?: boolean; lastNote?: string }) {
   return (
     <ol className="flex flex-col">
@@ -22,11 +22,11 @@ export function AfterSubmitTimeline({ activeFirst, lastNote }: { activeFirst?: b
         return (
           <li key={item.title} className="relative flex gap-3 pb-4 last:pb-0" aria-current={activeFirst && i === 0 ? 'step' : undefined}>
             <span className="relative flex w-2 shrink-0 justify-center" aria-hidden="true">
-              <span className={`mt-1.5 size-2 rounded-full ${activeFirst && i === 0 ? 'bg-(--admin-brand-navy-900)' : 'bg-(--admin-chart-neutral)'}`} />
+              <span className="mt-1.5 size-2 rounded-full bg-(--admin-brand-navy-900)" />
               {!last && <span className="absolute top-4 bottom-[-14px] w-0.5 rounded-full bg-(--admin-chart-track)" />}
             </span>
             <span className="min-w-0">
-              <span className="block text-[13px] font-semibold text-(--admin-text-primary)">
+              <span className={`block text-[13px] font-semibold ${activeFirst && i === 0 ? 'text-(--admin-text-primary)' : 'text-(--admin-text-secondary)'}`}>
                 {i + 1}&nbsp;&nbsp;{item.title}
               </span>
               <span className="block text-xs text-(--admin-text-secondary)">{last && lastNote ? lastNote : item.note}</span>
@@ -38,7 +38,7 @@ export function AfterSubmitTimeline({ activeFirst, lastNote }: { activeFirst?: b
   );
 }
 
-const card = 'rounded-xl border border-(--admin-border-default) bg-(--admin-surface-card) p-5';
+const card = 'rounded-xl border border-(--public-border) bg-(--admin-surface-selected) p-5';
 
 export function AfterSubmitCard() {
   return (
@@ -60,7 +60,7 @@ export function PrepareCard() {
       <ul className="flex flex-col gap-2">
         {PREPARE.map((item) => (
           <li key={item} className="flex items-center gap-2 text-xs text-(--admin-text-secondary)">
-            <Check size={14} aria-hidden="true" className="shrink-0 text-(--admin-text-primary)" />
+            <Check size={14} aria-hidden="true" className="shrink-0 text-(--admin-text-secondary)" />
             {item}
           </li>
         ))}
@@ -72,7 +72,7 @@ export function PrepareCard() {
 /** Mobile (Figma 221:146): "Sau khi gửi hồ sơ" thu gọn thành accordion. */
 export function AfterSubmitAccordion() {
   return (
-    <details className="group rounded-xl border border-(--admin-border-default) bg-(--admin-surface-card)">
+    <details className="group rounded-xl border border-(--public-border) bg-(--admin-surface-selected)">
       <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-5 py-4 text-sm font-semibold text-(--admin-text-primary) outline-none focus-visible:ring-2 focus-visible:ring-(--admin-brand-navy-900) [&::-webkit-details-marker]:hidden">
         Sau khi gửi hồ sơ
         <ChevronDown size={18} aria-hidden="true" className="transition-transform group-open:rotate-180" />

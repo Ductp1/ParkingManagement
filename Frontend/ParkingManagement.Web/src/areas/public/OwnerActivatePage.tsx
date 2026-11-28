@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, Circle, Loader2 } from 'lucide-react';
 import '@/areas/admin/theme/admin.css';
+import './public-theme.css';
 import { activateOwnerAccount, activateStaffAccount, validateOwnerActivation, validateStaffActivation, type OwnerActivationInfo } from '@/api/ownerActivationApi';
 import { errorText } from '@/features/shifts/format';
 import { passwordProblems, takeHashParams } from './partnerApplyForm';
@@ -118,11 +119,11 @@ export function OwnerActivatePage({ staff = false }: { staff?: boolean }) {
   const goLogin = (email?: string) => navigate('/login', { state: email ? { email } : undefined });
 
   return (
-    <div className="admin-scope min-h-screen bg-(--admin-surface-page)">
+    <div className="admin-scope public-scope min-h-screen bg-(--admin-surface-page)">
       <PublicTopBar />
       <main className="mx-auto flex w-full max-w-[1120px] justify-center px-4 py-10 md:px-8 md:py-14">
         <section
-          className="w-full max-w-[440px] rounded-xl border border-(--admin-border-default) bg-(--admin-surface-card) p-6 md:p-8"
+          className="w-full max-w-[440px] rounded-xl border border-(--public-border) bg-(--admin-surface-card) p-6 md:p-8"
           aria-labelledby="activate-title"
         >
           {state.status === 'loading' && (

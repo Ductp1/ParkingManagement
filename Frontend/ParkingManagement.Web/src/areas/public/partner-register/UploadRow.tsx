@@ -20,9 +20,9 @@ function Thumbnail({ file }: { file: File }) {
     return () => URL.revokeObjectURL(url);
   }, [file, canPreview]);
   return canPreview ? (
-    <img ref={imgRef} alt="" onError={() => setBroken(true)} className="size-10 shrink-0 rounded-md border border-(--admin-border-default) bg-(--admin-surface-row-alt) object-cover" />
+    <img ref={imgRef} alt="" onError={() => setBroken(true)} className="size-10 shrink-0 rounded-md border border-(--public-border) bg-(--admin-surface-row-alt) object-cover" />
   ) : (
-    <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-(--admin-border-default) bg-(--admin-surface-row-alt)" aria-hidden="true">
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-(--public-border) bg-(--admin-surface-row-alt)" aria-hidden="true">
       <FileText size={18} className="text-(--admin-text-secondary)" />
     </span>
   );
@@ -81,7 +81,7 @@ export function UploadRow({ spec, files, error, disabled, onPick, onRemove }: Up
       id={id}
       tabIndex={-1}
       aria-labelledby={titleId}
-      className={`rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-(--admin-brand-navy-900) border p-4 ${error ? 'border-(--admin-status-danger)' : 'border-(--admin-border-default)'} bg-(--admin-surface-card)`}
+      className={`rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-(--admin-brand-navy-900) border p-4 ${error ? 'border-(--admin-status-danger)' : 'border-(--public-border)'} bg-(--admin-surface-card)`}
       {...(files.length > 0 ? dragProps : {})}
     >
       <h3 id={titleId} className="text-[13px] font-semibold text-(--admin-text-primary)">
@@ -146,12 +146,12 @@ export function UploadRow({ spec, files, error, disabled, onPick, onRemove }: Up
           onClick={() => open()}
           aria-describedby={error ? messageId(id) : undefined}
           aria-label={`${spec.label}: kéo thả hoặc chọn file`}
-          className={`mt-3 flex h-11 w-full items-center gap-2 rounded-lg border border-dashed px-3 text-[13px] font-semibold text-(--admin-text-primary) outline-none transition-colors focus-visible:ring-2 focus-visible:ring-(--admin-brand-navy-900) disabled:cursor-not-allowed disabled:opacity-50 ${
-            dragging ? 'border-(--admin-brand-navy-900) bg-(--admin-surface-selected)' : 'border-(--admin-border-default) bg-(--admin-surface-row-alt) enabled:hover:bg-(--admin-surface-selected)'
+          className={`mt-3 flex h-11 w-full items-center gap-2 rounded-lg border border-dashed px-3 text-[13px] font-semibold text-(--admin-brand-navy-900) outline-none transition-colors focus-visible:ring-2 focus-visible:ring-(--admin-brand-navy-900) disabled:cursor-not-allowed disabled:opacity-50 ${
+            dragging ? 'border-(--admin-brand-navy-900) bg-(--admin-surface-selected)' : 'border-(--public-border) bg-(--admin-surface-row-alt) enabled:hover:bg-(--admin-surface-selected)'
           }`}
           {...dragProps}
         >
-          <Upload size={16} aria-hidden="true" />
+          <Upload size={16} aria-hidden="true" className="text-(--admin-text-secondary)" />
           Kéo thả hoặc Chọn file
         </button>
       ) : (

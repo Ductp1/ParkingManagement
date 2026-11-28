@@ -1,0 +1,22 @@
+/*
+ * Bảng màu app cho trang công khai (đăng ký / bổ sung hồ sơ đối tác, kích hoạt tài khoản) – giá trị Figma PM/* (221:139).
+ * shortcut: tên biến admin mang màu app cho trang công khai; đổi sang token riêng khi tách theme public.
+ */
+@layer components {
+  .admin-scope.public-scope {
+    --admin-brand-navy-900: #2c5cf2; /* PM/primary */
+    --admin-brand-navy-800: #2450d8; /* hover – cùng giá trị features/shifts/ui.tsx */
+    --admin-text-primary: #10172a; /* PM/text */
+    --admin-text-secondary: #65738c; /* PM/muted */
+    --admin-text-placeholder: #888b94; /* PM/placeholder */
+    --admin-border-default: #ccd5e1; /* PM/inputBorder */
+    --admin-surface-page: #f8fafb; /* PM/page */
+    --admin-surface-card: #ffffff; /* PM/card */
+    --admin-surface-selected: #f0f6fe; /* PM/info */
+    --admin-surface-row-alt: #f2f5f9; /* PM/soft */
+    --admin-surface-danger: #fcf1f2; /* PM/redSoft */
+    --admin-chart-track: #e3e8f0; /* PM/border – Figma tô mọi thanh nền / đường timeline bằng màu này */
+    --public-border: #e3e8f0; /* PM/border – viền thẻ, đường kẻ */
+    --public-primary-disabled: #3966f3; /* PM/primaryDisabled, dùng kèm opacity 40% */
+  }
+}

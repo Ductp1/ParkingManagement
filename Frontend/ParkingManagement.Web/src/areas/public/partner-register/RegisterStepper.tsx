@@ -11,9 +11,9 @@ const STATUS_TEXT: Record<StepStatus, string> = {
 };
 
 const MARKER: Record<StepStatus, string> = {
-  done: 'bg-(--admin-surface-selected) text-(--admin-brand-navy-900)',
+  done: 'bg-(--admin-surface-card) text-(--admin-text-secondary)',
   current: 'bg-(--admin-brand-navy-900) text-(--admin-text-on-navy)',
-  error: 'bg-(--admin-surface-danger) text-(--admin-status-danger)',
+  error: 'bg-(--admin-surface-card) text-(--admin-status-danger)',
   todo: 'bg-(--admin-surface-row-alt) text-(--admin-text-secondary)',
 };
 

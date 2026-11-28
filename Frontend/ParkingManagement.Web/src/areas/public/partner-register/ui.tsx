@@ -4,7 +4,7 @@ import { inputClass, messageId } from './styles';
 
 /**
  * Primitive của trang Đăng ký đối tác (Figma Design System 140:2 – Input h-44 r-8, Button h-40 r-8, Card r-12).
- * Màu lấy từ token Admin Portal (--admin-*, admin.css) – trang bọc trong .admin-scope.
+ * Màu qua biến --admin-*; trang bọc .admin-scope.public-scope nên nhận bảng màu app (../public-theme.css).
  */
 
 interface FieldProps {
@@ -41,7 +41,7 @@ export function FieldMessage({ id, helper, error }: { id: string; helper?: strin
   if (error)
     return (
       <p id={messageId(id)} className="flex items-start gap-1.5 text-xs text-(--admin-status-danger)">
-        <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden="true" />
+        <AlertTriangle size={14} className="mt-px shrink-0 text-(--admin-text-secondary)" aria-hidden="true" />
         {error}
       </p>
     );
@@ -88,7 +88,7 @@ export function TextInput({ id, label, required, helper, error, compact, suffix,
   );
 }
 
-/** Checkbox gốc (bàn phím / screen reader sẵn có), màu navy. */
+/** Checkbox gốc (bàn phím / screen reader sẵn có), màu primary. */
 export function Checkbox({
   id,
   checked,
@@ -170,7 +170,7 @@ export function NumberStepper({
   disabled?: boolean;
 }) {
   const btn =
-    'flex size-11 items-center justify-center text-(--admin-text-primary) outline-none enabled:hover:bg-(--admin-surface-selected) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--admin-brand-navy-900) disabled:opacity-40';
+    'flex size-11 items-center justify-center text-(--admin-brand-navy-900) outline-none enabled:hover:bg-(--admin-surface-selected) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--admin-brand-navy-900) disabled:text-(--admin-text-placeholder)';
   return (
     <Field id={id} label={label} required={required} error={error}>
       <div
@@ -209,7 +209,7 @@ type NoticeTone = 'info' | 'warning' | 'danger' | 'success' | 'lock';
 const NOTICE_STYLE: Record<NoticeTone, string> = {
   info: 'bg-(--admin-surface-selected) text-(--admin-text-primary)',
   lock: 'bg-(--admin-surface-selected) text-(--admin-text-primary)',
-  warning: 'border-l-4 border-(--admin-status-warning) bg-[#fff7ed] text-(--admin-text-primary)',
+  warning: 'border-l-4 border-(--admin-status-warning) bg-(--admin-surface-card) text-(--admin-text-primary)',
   danger: 'bg-(--admin-surface-danger) text-(--admin-text-primary)',
   success: 'border-l-4 border-(--admin-status-success) bg-(--admin-surface-card) text-(--admin-text-primary) shadow-sm',
 };
@@ -218,7 +218,7 @@ const NOTICE_ICON: Record<NoticeTone, ReactNode> = {
   info: <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-(--admin-text-secondary)" />,
   lock: <Lock size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-(--admin-text-secondary)" />,
   warning: <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-(--admin-status-warning-text)" />,
-  danger: <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-(--admin-status-danger)" />,
+  danger: <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-(--admin-text-secondary)" />,
   success: <CheckCircle2 size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-(--admin-status-success-text)" />,
 };
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import '@/areas/admin/theme/admin.css';
+import './public-theme.css';
 import { logoutSession } from '@/api/authApi';
 import {
   partnerRegistrationApi,
@@ -34,6 +35,7 @@ import { CompactStepper, RegisterStepper, type StepStatus } from './partner-regi
 import { AfterSubmitAccordion, AfterSubmitCard, PrepareCard, SupportText } from './partner-register/SidebarCards';
 import { ApplicantStep, BusinessStep, DocumentsStep, LotStep, ReviewStep } from './partner-register/Steps';
 import { SuccessView } from './partner-register/SuccessView';
+import { BrandLink } from './partner-register/PublicTopBar';
 import { Notice } from './partner-register/ui';
 import { buttonClass } from './partner-register/styles';
 
@@ -301,12 +303,10 @@ export function PartnerRegisterPage() {
   const primaryLabel = step < 5 ? 'Tiếp tục' : submitError?.kind === 'network' ? 'Thử lại' : 'Gửi hồ sơ đăng ký';
 
   return (
-    <div className="admin-scope min-h-screen bg-(--admin-surface-page)">
-      <header className="border-b border-(--admin-border-default) bg-(--admin-surface-card)">
+    <div className="admin-scope public-scope min-h-screen bg-(--admin-surface-page)">
+      <header className="border-b border-(--public-border) bg-(--admin-surface-card)">
         <div className="mx-auto flex h-[72px] max-w-[1120px] items-center justify-between gap-4 px-4 md:px-8">
-          <Link to="/" className="rounded text-lg font-bold text-(--admin-brand-navy-900) outline-none focus-visible:ring-2 focus-visible:ring-(--admin-brand-navy-900)">
-            ParkMaster
-          </Link>
+          <BrandLink />
           <p className="flex items-center gap-3 text-[13px]">
             <span className="text-(--admin-text-secondary)">Đã là đối tác?</span>
             <Link to="/login" className="rounded font-semibold text-(--admin-brand-navy-900) outline-none hover:underline focus-visible:ring-2 focus-visible:ring-(--admin-brand-navy-900)">
@@ -353,7 +353,7 @@ export function PartnerRegisterPage() {
               )}
 
               <form onSubmit={handleSubmit} noValidate aria-labelledby="pr-step-title">
-                <section className="scroll-mt-6 rounded-xl border border-(--admin-border-default) bg-(--admin-surface-card) p-5 md:p-6">
+                <section className="scroll-mt-6 rounded-xl border border-(--public-border) bg-(--admin-surface-card) p-5 md:p-6">
                   <h2 id="pr-step-title" ref={headingRef} tabIndex={-1} className="scroll-mt-6 text-lg font-semibold text-(--admin-text-primary) outline-none">
                     Bước {step}/{STEPS.length} · {current.title}
                   </h2>
@@ -412,7 +412,7 @@ export function PartnerRegisterPage() {
                 </section>
 
                 {/* Thanh thao tác: mobile cố định đáy màn hình, từ md dính đáy cột form (Figma sticky action bar). */}
-                <div className="fixed inset-x-0 bottom-0 z-20 border-t border-(--admin-border-default) bg-(--admin-surface-card) px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgb(0_0_0/0.06)] md:sticky md:bottom-4 md:mt-4 md:rounded-xl md:border md:px-5 md:py-3">
+                <div className="fixed inset-x-0 bottom-0 z-20 border-t border-(--public-border) bg-(--admin-surface-card) px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgb(0_0_0/0.06)] md:sticky md:bottom-4 md:mt-4 md:rounded-xl md:border md:px-5 md:py-3">
                   <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
                     <button
                       type="submit"

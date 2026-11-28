@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Loader2 } from 'lucide-react';
 import '@/areas/admin/theme/admin.css';
+import './public-theme.css';
 import { getPartnerApplicationForEdit, resubmitPartnerApplication, type PartnerApplicationEditView } from '@/api/partnerApplicationsApi';
 import type { PartnerBusinessType, PartnerDocumentFiles, PartnerRegistrationFields } from '@/api/partnerRegistrationApi';
 import { takeHashParams } from './partnerApplyForm';
@@ -62,7 +63,7 @@ export function PartnerApplyEditPage() {
   }, [link]);
 
   return (
-    <div className="admin-scope min-h-screen bg-(--admin-surface-page)">
+    <div className="admin-scope public-scope min-h-screen bg-(--admin-surface-page)">
       <PublicTopBar />
       <main className="mx-auto w-full max-w-[720px] px-4 py-8 md:px-8 md:py-12">
         {state.status === 'loading' && (
@@ -72,7 +73,7 @@ export function PartnerApplyEditPage() {
           </p>
         )}
         {state.status === 'problem' && (
-          <section className="flex flex-col gap-4 rounded-xl border border-(--admin-border-default) bg-(--admin-surface-card) p-6" aria-labelledby="edit-problem">
+          <section className="flex flex-col gap-4 rounded-xl border border-(--public-border) bg-(--admin-surface-card) p-6" aria-labelledby="edit-problem">
             <h1 id="edit-problem" className="text-xl font-bold text-(--admin-text-primary)">
               {state.problem.kind === 'expired' ? 'Link bổ sung đã hết hạn' : 'Link bổ sung không hợp lệ'}
             </h1>
@@ -191,7 +192,7 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
 
   if (done)
     return (
-      <section className="flex flex-col gap-4 rounded-xl border border-(--admin-border-default) bg-(--admin-surface-card) p-6 md:p-8" aria-labelledby="edit-done">
+      <section className="flex flex-col gap-4 rounded-xl border border-(--public-border) bg-(--admin-surface-card) p-6 md:p-8" aria-labelledby="edit-done">
         <span className="flex size-12 items-center justify-center rounded-full bg-(--admin-surface-selected) text-(--admin-brand-navy-900)" aria-hidden="true">
           <Check size={22} />
         </span>
@@ -230,7 +231,7 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
         </Notice>
       </div>
 
-      <section className="flex flex-col gap-5 rounded-xl border border-(--admin-border-default) bg-(--admin-surface-card) p-5 md:p-6" aria-labelledby="edit-info">
+      <section className="flex flex-col gap-5 rounded-xl border border-(--public-border) bg-(--admin-surface-card) p-5 md:p-6" aria-labelledby="edit-info">
         <h2 id="edit-info" className="text-lg font-semibold text-(--admin-text-primary)">
           Thông tin hồ sơ
         </h2>
@@ -262,7 +263,7 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
       </section>
 
       {docSpecs.length > 0 && (
-        <section className="flex flex-col gap-4 rounded-xl border border-(--admin-border-default) bg-(--admin-surface-card) p-5 md:p-6" aria-labelledby="edit-docs">
+        <section className="flex flex-col gap-4 rounded-xl border border-(--public-border) bg-(--admin-surface-card) p-5 md:p-6" aria-labelledby="edit-docs">
           <div>
             <h2 id="edit-docs" className="text-lg font-semibold text-(--admin-text-primary)">
               Giấy tờ cần bổ sung

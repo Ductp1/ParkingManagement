@@ -28,8 +28,8 @@ export function SuccessView({ receipt, email }: { receipt: PartnerApplicationRec
   };
 
   return (
-    <section className="mx-auto w-full max-w-[720px] rounded-xl border border-(--admin-border-default) bg-(--admin-surface-card) p-6 md:p-8" aria-labelledby="pr-success-title">
-      <span className="flex size-12 items-center justify-center rounded-full bg-(--admin-surface-selected) text-(--admin-brand-navy-900)" aria-hidden="true">
+    <section className="mx-auto w-full max-w-[720px] rounded-xl border border-(--public-border) bg-(--admin-surface-card) p-6 md:p-8" aria-labelledby="pr-success-title">
+      <span className="flex size-12 items-center justify-center rounded-full bg-(--admin-surface-selected) text-(--admin-text-secondary)" aria-hidden="true">
         <Check size={22} />
       </span>
       <h1 id="pr-success-title" ref={headingRef} tabIndex={-1} className="mt-5 text-2xl font-bold text-(--admin-text-primary) outline-none md:text-[28px]">
