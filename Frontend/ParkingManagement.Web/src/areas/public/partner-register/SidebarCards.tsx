@@ -8,7 +8,7 @@ const AFTER_SUBMIT = [
   { title: 'Kích hoạt bãi và nhận đặt chỗ', note: 'Bắt đầu hợp tác cùng ParkMaster' },
 ];
 
-const PREPARE = ['Giấy đăng ký kinh doanh', 'Giấy tờ pháp lý mặt bằng', 'CCCD người đại diện (2 mặt)'];
+const PREPARE = ['Giấy đăng ký kinh doanh', 'Giấy tờ pháp lý mặt bằng', 'CCCD người đại diện (2 mặt)', 'Tài khoản ngân hàng nhận tiền'];
 
 const SUPPORT_PHONE = '1900 6868';
 const SUPPORT_EMAIL = 'partner@parkmaster.vn';

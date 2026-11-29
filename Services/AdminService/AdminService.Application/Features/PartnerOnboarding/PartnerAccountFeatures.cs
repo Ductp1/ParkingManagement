@@ -6,7 +6,7 @@ namespace AdminService.Application.Features.PartnerOnboarding;
 // ===== REQUEST =====
 
 /// <summary>A9 issue-account: tài khoản nhận thanh toán mặc định của đối tác (in vào Phụ lục 02 của hợp đồng từng bãi).</summary>
-public sealed record IssueOwnerAccountRequest(PartnerBankAccountRequest? Bank);
+public sealed record IssueOwnerAccountRequest(PartnerBankAccountRequest? Bank, string? RowVersion = null);
 
 // ===== USE CASE =====
 
@@ -32,6 +32,8 @@ public sealed class IssueOwnerAccountUseCase(IPartnerApplicationRepository repos
         var app = await PartnerApplicationSteps.LoadAsync(repository, id, cancellationToken);
         var before = PartnerApplicationAudit.Snapshot(app);
         app.EnsureCanIssueAccount();
+        // Hộp thoại điền sẵn tài khoản đối tác khai: hồ sơ đã đổi từ lúc mở trang → 409, không ghi đè bằng giá trị cũ.
+        PartnerApplicationSteps.EnsureVersion(app, request.RowVersion);
         var bank = BankAccount.Create(request.Bank?.Bin, request.Bank?.Name, request.Bank?.AccountNumber, request.Bank?.AccountName);
 
         var account = await ownerAccounts.IssueOwnerAccountAsync(new IssueOwnerAccountCommand(

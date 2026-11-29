@@ -6,7 +6,9 @@ import './public-theme.css';
 import { getPartnerApplicationForEdit, resubmitPartnerApplication, type PartnerApplicationEditView } from '@/api/partnerApplicationsApi';
 import type { PartnerBusinessType, PartnerDocumentFiles, PartnerRegistrationFields } from '@/api/partnerRegistrationApi';
 import { formatBirthDate, latestAdultBirthDate } from '@/utils/representativeIdentity';
+import { bankAccountProblems, type BankAccountValue } from '@/utils/vietnamBanks';
 import { takeHashParams } from './partnerApplyForm';
+import { BankFields } from './partner-register/BankFields';
 import { PublicTopBar } from './partner-register/PublicTopBar';
 import { Checkbox, Notice, NumberStepper, PositionSelect, TextInput } from './partner-register/ui';
 import { UploadRow } from './partner-register/UploadRow';
@@ -96,6 +98,8 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
   const all = requested.length === 0;
   const can = (key: FieldKey) => all || requested.includes(key);
   const docSpecs = DOCUMENTS.filter((d) => all || requested.includes(`doc:${d.kind}`));
+  // Tài khoản nhận tiền chỉ mở khi được yêu cầu đích danh (không chọn mục nào cũng không mở); hồ sơ không trả tài khoản cũ.
+  const bankRequested = requested.includes('payoutBankAccount');
 
   const [values, setValues] = useState({
     fullName: text(view.fullName),
@@ -115,6 +119,8 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
     car: text(view.estimatedCarSlots),
     moto: text(view.estimatedMotorbikeSlots),
   });
+  const [bank, setBank] = useState<BankAccountValue>({ bin: '', name: '', accountNumber: '', accountName: '' });
+  const [bankTried, setBankTried] = useState(false);
   const [files, setFiles] = useState<PartnerDocumentFiles>(EMPTY_FILES);
   const [docErrors, setDocErrors] = useState<Record<string, string>>({});
   const [consent, setConsent] = useState(false);
@@ -171,11 +177,17 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
   };
 
   const missingDoc = docSpecs.find((d) => (all ? false : files[d.kind].length === 0));
+  const bankProblems = bankAccountProblems(bank);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     if (!consent) return setError({ kind: 'edit', message: 'Vui lòng xác nhận thông tin để gửi bổ sung.' });
+    if (bankRequested) {
+      setBankTried(true);
+      const invalid = bankProblems.bank ? '' : bankProblems.accountNumber ? 'AccountNumber' : bankProblems.accountName ? 'AccountName' : null;
+      if (invalid !== null) return document.getElementById(`edit-bank${invalid}`)?.focus();
+    }
     if (missingDoc) return setDocErrors((prev) => ({ ...prev, [`doc-${missingDoc.kind}`]: `Vui lòng tải lên ${missingDoc.label.charAt(0).toLowerCase()}${missingDoc.label.slice(1)}` }));
     setBusy(true);
     setError(null);
@@ -198,6 +210,12 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
       estimatedMotorbikeSlots: values.moto,
       operatingHours: values.operatingHours,
       consentAccepted: true,
+      ...(bankRequested && {
+        payoutBankBin: bank.bin,
+        payoutBankName: bank.name,
+        payoutBankAccountNumber: bank.accountNumber,
+        payoutBankAccountName: bank.accountName,
+      }),
     };
     try {
       const receipt = await resubmitPartnerApplication(code, token, fields, files);
@@ -315,6 +333,24 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
         </div>
         {lockedNote}
       </section>
+
+      {bankRequested && (
+        <section className="flex flex-col gap-4 rounded-xl border border-(--public-border) bg-(--admin-surface-card) p-5 md:p-6" aria-labelledby="edit-bank-title">
+          <div>
+            <h2 id="edit-bank-title" className="text-lg font-semibold text-(--admin-text-primary)">
+              Tài khoản nhận tiền
+            </h2>
+            <p className="mt-1 text-xs text-(--admin-text-secondary)">ParkMaster chuyển tiền quyết toán vào tài khoản này và ghi vào hợp đồng bãi.</p>
+          </div>
+          <BankFields
+            id="edit-bank"
+            value={bank}
+            onChange={(patch) => setBank((prev) => ({ ...prev, ...patch }))}
+            errors={bankTried ? bankProblems : {}}
+            disabled={busy}
+          />
+        </section>
+      )}
 
       {docSpecs.length > 0 && (
         <section className="flex flex-col gap-4 rounded-xl border border-(--public-border) bg-(--admin-surface-card) p-5 md:p-6" aria-labelledby="edit-docs">

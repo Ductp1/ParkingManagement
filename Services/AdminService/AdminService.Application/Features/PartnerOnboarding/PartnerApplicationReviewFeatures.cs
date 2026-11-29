@@ -52,7 +52,8 @@ public static class PartnerApplicationAudit
         status = app.Status.ToString(),
         reviewerAdminId = app.ReviewerAdminId,
         ownerProfileId = app.CreatedOwnerProfileId,
-        payoutBankAccount = app.PayoutBankAccountNumber,
+        // Đối tác cũng tự khai được tài khoản này: chỉ ghi 4 số cuối, không lưu bản rõ trong AuditLog.
+        payoutBankAccount = app.PayoutBankAccountNumber is { } number ? OwnerPayoutAccountRules.MaskAccountNumber(number) : null,
     };
 
     /// <summary>adminUserId = null khi thao tác không do Admin (đối tác gửi bổ sung, đồng bộ trạng thái kích hoạt từ UserService).</summary>
@@ -125,6 +126,9 @@ public interface IRequestPartnerInfoUseCase
 /// <summary>Khóa và nhãn tiếng Việt của các mục Admin có thể yêu cầu bổ sung; trang sửa hồ sơ chỉ mở đúng các mục này.</summary>
 public static class PartnerInfoItems
 {
+    /// <summary>Một khóa cho cả 4 trường tài khoản nhận tiền; chỉ mở khi Admin chọn đích danh (không chọn mục nào cũng không mở).</summary>
+    public const string PayoutBankAccount = "payoutBankAccount";
+
     public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
     {
         ["fullName"] = "Họ và tên",
@@ -141,6 +145,7 @@ public static class PartnerInfoItems
         ["primaryLotAddress"] = "Địa chỉ bãi chính",
         ["operatingHours"] = "Giờ hoạt động",
         ["estimatedSlots"] = "Sức chứa ước tính",
+        [PayoutBankAccount] = "Tài khoản nhận tiền",
         ["doc:businessLicense"] = "Giấy đăng ký kinh doanh",
         ["doc:lotLegalProof"] = "Giấy tờ pháp lý mặt bằng",
         ["doc:idCardFront"] = "CCCD người đại diện – mặt trước",

@@ -119,6 +119,45 @@ describe('PartnerApplyEditPage (T4, Figma 221:157)', () => {
     expect(h.resubmit.mock.calls[0][2]).toMatchObject({ legalRepresentativeIdNumber: '', legalRepresentativeDateOfBirth: '1990-05-20' });
   });
 
+  it('asks for the payout account only when requested, fills the bank from the list and blocks invalid values', async () => {
+    const user = userEvent.setup();
+    h.getForEdit.mockResolvedValue(view({ infoRequestItems: ['payoutBankAccount'] }));
+    h.resubmit.mockResolvedValue({ code: 'PA-2026-0012', status: 'UnderReview', submittedAtUtc: '2026-11-20T03:00:00Z' });
+    open('/partner/apply/edit', '#code=PA-2026-0012&token=tok', <PartnerApplyEditPage />);
+    await screen.findByRole('heading', { name: 'Tài khoản nhận tiền' });
+    expect(input(/^Mã số thuế/).readOnly).toBe(true);
+    expect(screen.queryByText('Giấy tờ cần bổ sung')).toBeNull();
+
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Gửi bổ sung' }));
+    expect(screen.getByText('Vui lòng chọn ngân hàng nhận tiền')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Ngân hàng/));
+    expect(h.resubmit).not.toHaveBeenCalled();
+
+    await user.selectOptions(screen.getByLabelText(/^Ngân hàng/), 'Techcombank');
+    expect(screen.getByText('Mã BIN 970407')).toBeTruthy();
+    await user.type(input(/^Số tài khoản/), '19001234567');
+    await user.type(input(/^Tên chủ tài khoản/), 'TRAN VAN MINH');
+    await user.click(screen.getByRole('button', { name: 'Gửi bổ sung' }));
+    await waitFor(() => expect(h.resubmit).toHaveBeenCalledTimes(1));
+    expect(h.resubmit.mock.calls[0][2]).toMatchObject({
+      payoutBankBin: '970407', payoutBankName: 'Techcombank', payoutBankAccountNumber: '19001234567', payoutBankAccountName: 'TRAN VAN MINH',
+    });
+  });
+
+  it('does not open or send the payout account when the admin picked no item', async () => {
+    const user = userEvent.setup();
+    h.getForEdit.mockResolvedValue(view({ infoRequestItems: [] }));
+    h.resubmit.mockResolvedValue({ code: 'PA-2026-0012', status: 'UnderReview', submittedAtUtc: '2026-11-20T03:00:00Z' });
+    open('/partner/apply/edit', '#code=PA-2026-0012&token=tok', <PartnerApplyEditPage />);
+    await screen.findByText('ParkMaster cần bạn bổ sung');
+    expect(screen.queryByRole('heading', { name: 'Tài khoản nhận tiền' })).toBeNull();
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Gửi bổ sung' }));
+    await waitFor(() => expect(h.resubmit).toHaveBeenCalledTimes(1));
+    expect(Object.keys(h.resubmit.mock.calls[0][2]).filter((k) => k.startsWith('payout'))).toEqual([]);
+  });
+
   it('shows a clear screen for invalid, expired and incomplete links, and the server message verbatim on a 400', async () => {
     h.getForEdit.mockRejectedValue(apiError('Link bổ sung hồ sơ không hợp lệ, đã được dùng hoặc đã hết hạn.', 'edit_link_expired'));
     open('/partner/apply/edit', '#code=PA-2026-0012&token=old', <PartnerApplyEditPage />);

@@ -2,7 +2,7 @@ import { createEmptyForm, type RegistrationForm, type StepId } from './registrat
 
 /**
  * Bản nháp đăng ký đối tác (Figma 13 draft restored): chỉ lưu trường chữ / số của RegistrationForm + bước đang làm.
- * KHÔNG lưu file giấy tờ, ảnh CCCD, số CCCD hay ngày sinh. Hết hạn sau 7 ngày, xoá khi gửi thành công hoặc bấm "Bắt đầu lại".
+ * KHÔNG lưu file giấy tờ, ảnh CCCD, số CCCD, ngày sinh hay số tài khoản ngân hàng. Hết hạn sau 7 ngày, xoá khi gửi thành công hoặc bấm "Bắt đầu lại".
  * localStorage có thể bị chặn (chế độ riêng tư) → mọi thao tác đều nuốt lỗi, trang vẫn chạy bình thường.
  */
 export const DRAFT_KEY = 'parkmaster.partnerRegistration.draft.v1';
@@ -16,9 +16,9 @@ export interface RegistrationDraft {
 
 export const saveDraft = (form: RegistrationForm, step: StepId, now = Date.now()): number | null => {
   try {
-    // Không giữ dấu xác nhận (phải tick lại sau khi xem lại) và không giữ số CCCD / ngày sinh trên máy.
+    // Không giữ dấu xác nhận (phải tick lại sau khi xem lại) và không giữ số CCCD / ngày sinh / số tài khoản trên máy.
     const draft: RegistrationDraft = {
-      form: { ...form, consentAccepted: false, legalRepresentativeIdNumber: '', legalRepresentativeDateOfBirth: '' },
+      form: { ...form, consentAccepted: false, legalRepresentativeIdNumber: '', legalRepresentativeDateOfBirth: '', payoutBankAccountNumber: '' },
       step,
       savedAt: now,
     };
@@ -55,8 +55,9 @@ export const loadDraft = (now = Date.now()): RegistrationDraft | null => {
       consentAccepted: false,
       legalRepresentativeIdNumber: '',
       legalRepresentativeDateOfBirth: '',
+      payoutBankAccountNumber: '',
     };
-    // Số CCCD / ngày sinh không được lưu → khôi phục tối đa về bước 2 để nhập lại (file cũng chọn lại ở bước 4).
+    // Số CCCD / ngày sinh / số tài khoản không được lưu → khôi phục tối đa về bước 2 để nhập lại (file cũng chọn lại ở bước 4).
     const step = Math.min(Math.max(Number(parsed.step) || 1, 1), 2) as StepId;
     return { form, step, savedAt: parsed.savedAt };
   } catch {

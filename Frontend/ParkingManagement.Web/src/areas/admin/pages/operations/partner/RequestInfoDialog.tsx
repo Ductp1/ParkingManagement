@@ -103,7 +103,7 @@ export const RequestInfoDialog: React.FC<{
         </fieldset>
       ))}
       <p className="adm-type-body-regular-12 m-0 text-(--admin-text-secondary)">
-        Nothing selected = the applicant may edit every item. Email stays read-only.
+        Nothing selected = the applicant may edit every item except the payout bank account. Email stays read-only.
       </p>
       <DateTimeField
         label="Respond by"

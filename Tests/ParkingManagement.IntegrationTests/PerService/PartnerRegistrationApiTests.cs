@@ -45,6 +45,10 @@ public class PartnerRegistrationApiTests(AdminApiFixture fixture)
         Text("primaryLotAddress", "10 Kha Vạn Cân, TP. Thủ Đức");
         Text("estimatedCarSlots", "30");
         Text("consentAccepted", "true");
+        Text("payoutBankBin", "970436");
+        Text("payoutBankName", "Vietcombank");
+        Text("payoutBankAccountNumber", "0123456789");
+        Text("payoutBankAccountName", "CONG TY BINH AN");
         File("businessLicenseFiles", license, "dang-ky-kinh-doanh.pdf", "application/pdf");
         File("lotLegalProofFiles", Pdf, "hop-dong-thue-mat-bang.pdf", "application/pdf");
         File("idCardFrontFiles", Png, "cccd-mat-truoc.png", "image/png");
@@ -136,6 +140,7 @@ public class PartnerRegistrationApiTests(AdminApiFixture fixture)
         Assert.Equal("UnderReview", detail.GetProperty("status").GetString());
         Assert.Equal("079190001234", detail.GetProperty("legalRepresentativeIdNumber").GetString());
         Assert.Equal("1990-05-20", detail.GetProperty("legalRepresentativeDateOfBirth").GetString());
+        Assert.Equal("0123456789", detail.GetProperty("payoutBank").GetProperty("accountNumber").GetString());
     }
 
     [Fact] // US-053 trọn luồng: driver2 (tài khoản seed thật) nộp hồ sơ → Admin thẩm định → duyệt → driver2 có 2 role Driver + LotOwner.

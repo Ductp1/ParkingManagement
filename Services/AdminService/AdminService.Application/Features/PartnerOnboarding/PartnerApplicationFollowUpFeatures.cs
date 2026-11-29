@@ -4,6 +4,7 @@ using AdminService.Application.Features.Notifications;
 using AdminService.Application.Features.Users;
 using AdminService.Domain.Entities;
 using AdminService.Domain.Enums;
+using AdminService.Domain.ValueObjects;
 using ParkingManagement.SharedKernel.Exceptions;
 
 namespace AdminService.Application.Features.PartnerOnboarding;
@@ -155,6 +156,13 @@ public sealed class ResubmitPartnerApplicationUseCase(IPartnerApplicationIntakeR
                               && (app.LegalRepresentativeIdNumberEncrypted is not { } stored || cipher.Decrypt(stored) != number);
         var birthDateChanged = identity.DateOfBirth is { } birth && app.LegalRepresentativeDateOfBirth != birth;
         EnsureOnlyRequestedChanged(app, input, requested, idNumberChanged, birthDateChanged);
+        BankAccount? payoutBank = null;
+        if (requested.Contains(PartnerInfoItems.PayoutBankAccount))
+            payoutBank = BankAccount.Create(request.PayoutBank?.Bin, request.PayoutBank?.Name, request.PayoutBank?.AccountNumber,
+                request.PayoutBank?.AccountName);
+        else if (request.PayoutBank is not null)
+            throw new ValidationException(
+                $"{PartnerInfoItems.Labels[PartnerInfoItems.PayoutBankAccount]} không nằm trong yêu cầu bổ sung nên không được thay đổi.");
 
         var uploads = documents ?? [];
         var allowedTypes = requested.Count == 0 ? DocumentKeys.Values.ToHashSet() : requested.Where(DocumentKeys.ContainsKey).Select(k => DocumentKeys[k]).ToHashSet();
@@ -197,6 +205,7 @@ public sealed class ResubmitPartnerApplicationUseCase(IPartnerApplicationIntakeR
             var before = PartnerApplicationAudit.Snapshot(app);
             input.ApplyTo(app);
             identity.ApplyTo(app, cipher);
+            if (payoutBank is not null) app.SetPayoutBank(payoutBank);
             if (newDocuments.Count > 0)
             {
                 var replacedTypes = newDocuments.Select(d => d.DocumentType).ToHashSet();
@@ -207,7 +216,8 @@ public sealed class ResubmitPartnerApplicationUseCase(IPartnerApplicationIntakeR
             }
             app.Resubmit(now);
             await repository.SaveWithAuditAsync(PartnerApplicationAudit.Build(app, "InfoProvided", null, before,
-                $"Đối tác gửi bổ sung qua link ({newDocuments.Count} giấy tờ mới)"), cancellationToken);
+                $"Đối tác gửi bổ sung qua link ({newDocuments.Count} giấy tờ mới{(payoutBank is null ? "" : ", tài khoản nhận tiền mới")})"),
+                cancellationToken);
         }
         catch
         {

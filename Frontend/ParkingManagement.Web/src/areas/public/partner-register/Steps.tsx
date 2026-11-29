@@ -2,9 +2,11 @@ import type { ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import { PARTNER_DOCUMENT_LIMITS as LIMITS, type PartnerDocumentFiles, type PartnerDocumentKind } from '@/api/partnerRegistrationApi';
 import { formatBirthDate, latestAdultBirthDate, maskCitizenId } from '@/utils/representativeIdentity';
+import { maskAccountNumber } from '@/utils/vietnamBanks';
 import {
   allFiles,
   APPLICANT_POSITIONS,
+  bankOf,
   businessLabels,
   composeAddress,
   DOCUMENTS,
@@ -18,6 +20,7 @@ import {
   type RegistrationForm,
   type StepId,
 } from './registrationForm';
+import { BankFields } from './BankFields';
 import { LotMapPicker } from './LotMapPicker';
 import { Checkbox, Field, FieldMessage, Notice, NumberStepper, PositionSelect, TextInput, Toggle } from './ui';
 import { buttonClass, inputClass, messageId } from './styles';
@@ -305,6 +308,25 @@ export function BusinessStep({ form, update, errors, disabled }: StepProps) {
           disabled={disabled}
         />
       </div>
+
+      <fieldset className="flex min-w-0 flex-col">
+        <legend className="mb-3 text-[13px] font-semibold text-(--admin-text-primary)">Tài khoản nhận tiền</legend>
+        <p className="mb-3 text-xs text-(--admin-text-secondary)">ParkMaster chuyển tiền quyết toán vào tài khoản này và ghi vào hợp đồng bãi.</p>
+        <BankFields
+          id="pr-payoutBank"
+          value={bankOf(form)}
+          onChange={({ bin, name, accountNumber, accountName }) =>
+            update({
+              ...(bin !== undefined && { payoutBankBin: bin }),
+              ...(name !== undefined && { payoutBankName: name }),
+              ...(accountNumber !== undefined && { payoutBankAccountNumber: accountNumber }),
+              ...(accountName !== undefined && { payoutBankAccountName: accountName }),
+            })
+          }
+          errors={{ bank: errors.payoutBank, accountNumber: errors.payoutBankAccountNumber, accountName: errors.payoutBankAccountName }}
+          disabled={disabled}
+        />
+      </fieldset>
       {REQUIRED_NOTE}
     </div>
   );
@@ -527,6 +549,9 @@ export function ReviewStep({
           <Row label="Chức vụ người đại diện" value={rep.position} />
           <Row label="Số CCCD người đại diện" value={maskCitizenId(form.legalRepresentativeIdNumber)} />
           <Row label="Ngày sinh người đại diện" value={formatBirthDate(form.legalRepresentativeDateOfBirth)} />
+          <Row label="Ngân hàng nhận tiền" value={form.payoutBankName} />
+          <Row label="Số tài khoản" value={maskAccountNumber(form.payoutBankAccountNumber)} />
+          <Row label="Chủ tài khoản" value={form.payoutBankAccountName} />
         </ReviewSection>
         <ReviewSection title="Bãi đỗ dự kiến" step={3} onEdit={onEdit} locked={disabled}>
           <Row label="Số bãi" value={String(form.lotCount)} />

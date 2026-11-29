@@ -55,7 +55,7 @@ public sealed class PartnerRegistrationsController(
         var request = new SubmitPartnerApplicationRequest(form.FullName, form.Email, form.Phone, form.Position, form.BusinessType,
             form.BusinessName, form.TaxCode, form.BusinessAddress, form.LegalRepresentativeName, form.LegalRepresentativePosition,
             form.LotCount, form.PrimaryLotAddress, form.EstimatedCarSlots, form.EstimatedMotorbikeSlots, form.OperatingHours,
-            form.ConsentAccepted, form.LegalRepresentativeIdNumber, form.LegalRepresentativeDateOfBirth);
+            form.ConsentAccepted, form.LegalRepresentativeIdNumber, form.LegalRepresentativeDateOfBirth, form.PayoutBank());
         var applicant = currentUser.UserId is { } userId ? new PartnerApplicant(userId, IsLotOwner()) : null;
         var receipt = await submit.ExecuteAsync(applicant, request, documents, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, receipt);
@@ -115,6 +115,17 @@ public sealed class PartnerRegistrationForm
     public int? EstimatedMotorbikeSlots { get; init; }
     public string? OperatingHours { get; init; }
     public bool ConsentAccepted { get; init; }
+    public string? PayoutBankBin { get; init; }
+    public string? PayoutBankName { get; init; }
+    public string? PayoutBankAccountNumber { get; init; }
+    public string? PayoutBankAccountName { get; init; }
+
+    /// <summary>Null khi cả 4 trường để trống (link bổ sung không yêu cầu tài khoản thì không được gửi).</summary>
+    public PartnerBankAccountRequest? PayoutBank()
+        => string.IsNullOrWhiteSpace(PayoutBankBin) && string.IsNullOrWhiteSpace(PayoutBankName)
+           && string.IsNullOrWhiteSpace(PayoutBankAccountNumber) && string.IsNullOrWhiteSpace(PayoutBankAccountName)
+            ? null
+            : new PartnerBankAccountRequest(PayoutBankBin, PayoutBankName, PayoutBankAccountNumber, PayoutBankAccountName);
     public List<IFormFile>? BusinessLicenseFiles { get; init; }
     public List<IFormFile>? LotLegalProofFiles { get; init; }
     public List<IFormFile>? IdCardFrontFiles { get; init; }

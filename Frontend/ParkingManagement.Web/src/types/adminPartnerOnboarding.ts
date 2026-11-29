@@ -58,7 +58,7 @@ export interface PartnerApplicationDetailDto {
   infoRequestNote: string | null;
   rejectReason: string | null;
   cancelReason: string | null;
-  /** null khi chưa cấp tài khoản. */
+  /** Đối tác khai ở form / link bổ sung hoặc Admin nhập khi cấp tài khoản; null = chưa có (hồ sơ cũ, Admin nhập hộ). */
   payoutBank: PartnerBankAccountDto | null;
   createdUserId: number | null;
   createdOwnerProfileId: number | null;
@@ -99,6 +99,7 @@ export const PARTNER_INFO_ITEMS: ReadonlyArray<{ key: string; label: string; gro
   { key: 'primaryLotAddress', label: 'Primary lot address', group: 'field' },
   { key: 'operatingHours', label: 'Operating hours', group: 'field' },
   { key: 'estimatedSlots', label: 'Estimated capacity', group: 'field' },
+  { key: 'payoutBankAccount', label: 'Payout bank account', group: 'field' },
   { key: 'doc:businessLicense', label: 'Business registration', group: 'document' },
   { key: 'doc:lotLegalProof', label: 'Lot legal proof', group: 'document' },
   { key: 'doc:idCardFront', label: 'ID card – front', group: 'document' },
@@ -179,6 +180,8 @@ export interface PartnerBankAccountRequest {
 /** A9 issue-account: tài khoản nhận thanh toán mặc định của đối tác. */
 export interface IssueOwnerAccountRequest {
   bank: PartnerBankAccountRequest;
+  /** Hồ sơ đổi từ lúc mở trang (đối tác vừa khai tài khoản khác) → 409. */
+  rowVersion?: string | null;
 }
 
 /** US-053: giấy tờ pháp lý đối tác nộp kèm hồ sơ (GET …/partner-applications/{id}/documents, chỉ Admin). */

@@ -51,6 +51,8 @@ const ERROR_KEYS: Partial<Record<keyof RegistrationForm, FieldKey[]>> = {
   position: ['position', 'legalRepresentativePosition'],
   businessAddress: ['businessAddress', 'lotAddress'],
   lotSameAsBusiness: ['lotAddress'],
+  payoutBankBin: ['payoutBank'],
+  payoutBankName: ['payoutBank'],
 };
 
 const AUTOSAVE_MS = 800;

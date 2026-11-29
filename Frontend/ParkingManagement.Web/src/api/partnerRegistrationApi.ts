@@ -28,6 +28,11 @@ export interface PartnerRegistrationFields {
   estimatedMotorbikeSlots: string;
   operatingHours: string;
   consentAccepted: boolean;
+  /** Tài khoản nhận tiền: form đăng ký bắt buộc; link bổ sung chỉ gửi khi được yêu cầu. */
+  payoutBankBin?: string;
+  payoutBankName?: string;
+  payoutBankAccountNumber?: string;
+  payoutBankAccountName?: string;
 }
 
 export type PartnerDocumentKind = 'businessLicense' | 'lotLegalProof' | 'idCardFront' | 'idCardBack' | 'other';
@@ -62,6 +67,7 @@ const FILE_FIELDS: Record<PartnerDocumentKind, string> = {
 export const buildRegistrationForm = (fields: PartnerRegistrationFields, files: PartnerDocumentFiles): FormData => {
   const form = new FormData();
   Object.entries(fields).forEach(([key, value]) => {
+    if (value === undefined) return;
     const text = typeof value === 'boolean' ? String(value) : value.trim();
     if (text !== '') form.append(key, text);
   });

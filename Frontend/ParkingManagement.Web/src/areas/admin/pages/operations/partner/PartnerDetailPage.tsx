@@ -302,7 +302,10 @@ export const PartnerDetailPage: React.FC = () => {
                 {app.nextStatuses.length > 0 ? app.nextStatuses.map((s) => humanizeEnum(s)).join(' · ') : 'None — terminal'}
               </p>
             </Panel>
-            <Panel title="Payout account" description="Printed in Appendix 02 of every lot contract">
+            <Panel
+              title="Payout account"
+              description={app.payoutBank && app.createdOwnerProfileId === null ? 'Provided by the applicant · not verified' : 'Printed in Appendix 02 of every lot contract'}
+            >
               <p className="adm-type-body-default m-0 text-(--admin-text-primary)">{app.payoutBank ? bankText(app.payoutBank) : 'Set when the owner account is issued.'}</p>
             </Panel>
             {app.createdOwnerProfileId !== null && (

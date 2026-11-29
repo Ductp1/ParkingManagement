@@ -31,6 +31,10 @@ public class PartnerApplicationsEndpointTests
     private const string AdminUrl = "api/v1/admin/partner-applications";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
+    /// <summary>Form đăng ký công khai: thêm tài khoản nhận tiền (link bổ sung chỉ gửi khi được yêu cầu).</summary>
+    private static SubmitPartnerApplicationRequest Registration()
+        => Valid() with { PayoutBank = new("970436", "Vietcombank", "0011000000099", "CONG TY AN PHU") };
+
     /// <summary>Form multipart đúng như trang /partner/register gửi: các trường + 4 giấy tờ bắt buộc.</summary>
     private static MultipartFormDataContent Form(SubmitPartnerApplicationRequest r)
     {
@@ -48,6 +52,8 @@ public class PartnerApplicationsEndpointTests
         Field("consentAccepted", r.ConsentAccepted);
         Field("legalRepresentativeIdNumber", r.LegalRepresentativeIdNumber);
         Field("legalRepresentativeDateOfBirth", r.LegalRepresentativeDateOfBirth?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        Field("payoutBankBin", r.PayoutBank?.Bin); Field("payoutBankName", r.PayoutBank?.Name);
+        Field("payoutBankAccountNumber", r.PayoutBank?.AccountNumber); Field("payoutBankAccountName", r.PayoutBank?.AccountName);
         void File(string name, byte[] bytes, string fileName, string type)
         {
             var part = new ByteArrayContent(bytes);
@@ -68,7 +74,7 @@ public class PartnerApplicationsEndpointTests
     {
         await using var host = await ApiHost.StartAsync();
 
-        var response = await host.Client.PostAsync(PublicUrl, Form(Valid()));
+        var response = await host.Client.PostAsync(PublicUrl, Form(Registration()));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(Json);
@@ -77,6 +83,7 @@ public class PartnerApplicationsEndpointTests
         Assert.False(body.TryGetProperty("email", out _));
         var app = Assert.Single(host.Store.Applications);
         Assert.Null(app.ApplicantUserId);
+        Assert.Equal("0011000000099", app.PayoutBankAccountNumber);          // controller chuyển đủ 4 trường
         Assert.Equal(4, host.Store.Documents.Count);
         Assert.Null(Assert.Single(host.Store.Audits).UserId);
     }
@@ -86,7 +93,7 @@ public class PartnerApplicationsEndpointTests
     {
         await using var host = await ApiHost.StartAsync();
 
-        var response = await host.SendAsync(HttpMethod.Post, PublicUrl, "Driver", content: Form(Valid()));
+        var response = await host.SendAsync(HttpMethod.Post, PublicUrl, "Driver", content: Form(Registration()));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal(7, Assert.Single(host.Store.Applications).ApplicantUserId);
@@ -109,9 +116,9 @@ public class PartnerApplicationsEndpointTests
     public async Task Duplicate_submit_returns_409()
     {
         await using var host = await ApiHost.StartAsync();
-        await host.Client.PostAsync(PublicUrl, Form(Valid()));
+        await host.Client.PostAsync(PublicUrl, Form(Registration()));
 
-        var response = await host.Client.PostAsync(PublicUrl, Form(Valid()));
+        var response = await host.Client.PostAsync(PublicUrl, Form(Registration()));
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Single(host.Store.Applications);
@@ -125,7 +132,7 @@ public class PartnerApplicationsEndpointTests
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i <= PartnerRegistrationRateLimit.PermitLimit; i++)
         {
-            var body = Valid() with { Email = $"p{i}@example.vn", Phone = $"090000000{i}", TaxCode = $"031234567{i}" };
+            var body = Registration() with { Email = $"p{i}@example.vn", Phone = $"090000000{i}", TaxCode = $"031234567{i}" };
             statuses.Add((await host.Client.PostAsync(PublicUrl, Form(body))).StatusCode);
         }
 
@@ -182,7 +189,7 @@ public class PartnerApplicationsEndpointTests
     public async Task Partner_reads_and_resubmits_with_the_edit_link_header()
     {
         await using var host = await ApiHost.StartAsync();
-        await host.Client.PostAsync(PublicUrl, Form(Valid()));
+        await host.Client.PostAsync(PublicUrl, Form(Registration()));
         var app = host.Store.Applications.Single();
         app.StartReview(1);
         app.RequestInfo(1, "Bổ sung số chỗ ô tô");

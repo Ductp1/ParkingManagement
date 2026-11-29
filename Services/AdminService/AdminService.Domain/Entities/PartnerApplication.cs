@@ -93,7 +93,7 @@ public class PartnerApplication : BaseEntity
     public PartnerSyncStatus InfoRequestEmailStatus { get; private set; } = PartnerSyncStatus.NotRequired;
     public string? InfoRequestEmailError { get; private set; }
 
-    // Tài khoản nhận thanh toán mặc định (nhập ở T6, in vào Phụ lục 02 của hợp đồng từng bãi)
+    // Tài khoản nhận thanh toán mặc định (đối tác khai ở form / link bổ sung, Admin xác nhận ở T6; in vào Phụ lục 02 của hợp đồng từng bãi)
     public string? PayoutBankBin { get; set; }
     public string? PayoutBankName { get; set; }
     public string? PayoutBankAccountNumber { get; set; }
@@ -226,14 +226,23 @@ public class PartnerApplication : BaseEntity
         if (userId <= 0) throw new ArgumentOutOfRangeException(nameof(userId), "UserId không hợp lệ.");
         if (ownerProfileId <= 0) throw new ArgumentOutOfRangeException(nameof(ownerProfileId), "OwnerProfileId không hợp lệ.");
 
-        PayoutBankBin = payoutBank.Bin;
-        PayoutBankName = payoutBank.BankName;
-        PayoutBankAccountNumber = payoutBank.AccountNumber;
-        PayoutBankAccountName = payoutBank.AccountName;
+        SetPayoutBank(payoutBank);
         CreatedUserId = userId;
         CreatedOwnerProfileId = ownerProfileId;
         ReviewerAdminId ??= adminUserId;
         MoveTo(PartnerApplicationStatus.AccountIssued);
+    }
+
+    /// <summary>Chỉ đổi được trước khi cấp tài khoản: sau đó tài khoản này đã dùng cho quyết toán và hợp đồng.</summary>
+    public void SetPayoutBank(BankAccount payoutBank)
+    {
+        if (Status is not (PartnerApplicationStatus.Submitted or PartnerApplicationStatus.UnderReview
+            or PartnerApplicationStatus.NeedsMoreInfo))
+            throw new ConflictException($"Không thể đổi tài khoản nhận tiền của hồ sơ {Code} ở trạng thái {Status}.");
+        PayoutBankBin = payoutBank.Bin;
+        PayoutBankName = payoutBank.BankName;
+        PayoutBankAccountNumber = payoutBank.AccountNumber;
+        PayoutBankAccountName = payoutBank.AccountName;
     }
 
     /// <summary>T7: chỉ gửi lại link kích hoạt khi đã cấp tài khoản và chưa kích hoạt. Trả OwnerProfileId bên UserService.</summary>

@@ -54,8 +54,15 @@ const fillIdentity = () => {
   type(/^Ngày sinh người đại diện/, '1990-05-20');
 };
 
+const fillBank = () => {
+  type(/^Ngân hàng/, '970436');
+  type(/^Số tài khoản/, '0011000000099');
+  type(/^Tên chủ tài khoản/, 'CONG TY AN TAM');
+};
+
 const fillBusiness = () => {
   fillIdentity();
+  fillBank();
   type(/^Mã số thuế/, '0312345678001');
   type(/^Tên doanh nghiệp/, 'Công ty TNHH Bãi đỗ An Tâm');
   fillAddress('118 Nguyễn Thị Minh Khai');
@@ -77,6 +84,12 @@ const uploadRequired = () => {
   upload('CCCD người đại diện – mặt sau', file('cccd-mat-sau.png', 'image/png'));
 };
 
+/** Các ô bản nháp không lưu: số CCCD, ngày sinh, số tài khoản. */
+const refillUnsaved = () => {
+  fillIdentity();
+  type(/^Số tài khoản/, '0011000000099');
+};
+
 /** Bản nháp đủ chữ / số → mở trang ở bước 2 (số CCCD, ngày sinh, file không lưu trong nháp). */
 const seedDraft = (patch: Partial<RegistrationForm> = {}, savedAt = Date.now()) => {
   const form: RegistrationForm = {
@@ -89,17 +102,20 @@ const seedDraft = (patch: Partial<RegistrationForm> = {}, savedAt = Date.now()) 
     businessName: 'Công ty TNHH Bãi đỗ An Tâm',
     businessAddress: { province: 'TP. Hồ Chí Minh', ward: 'Phường Bến Thành', street: '118 Nguyễn Thị Minh Khai' },
     representativeIsMe: true,
+    payoutBankBin: '970436',
+    payoutBankName: 'Vietcombank',
+    payoutBankAccountName: 'CONG TY AN TAM',
     lotAddress: { province: 'TP. Hồ Chí Minh', ward: 'Phường Bến Thành', street: '45 Lê Lợi' },
     ...patch,
   };
   localStorage.setItem(DRAFT_KEY, JSON.stringify({ form, step: 5, savedAt }));
 };
 
-/** Mở bản nháp, nhập lại CCCD / ngày sinh rồi đi tới bước 4. */
+/** Mở bản nháp, nhập lại CCCD / ngày sinh / số tài khoản rồi đi tới bước 4. */
 const openAtDocuments = (patch: Partial<RegistrationForm> = {}) => {
   seedDraft(patch);
   renderPage();
-  fillIdentity();
+  refillUnsaved();
   next();
   next();
 };
@@ -143,6 +159,8 @@ describe('PartnerRegisterPage – wizard 5 bước (US-053, Figma Partner Regist
     expect(screen.getByText('••••••••1234')).toBeTruthy();
     expect(screen.getByText('20/05/1990')).toBeTruthy();
     expect(localStorage.getItem(DRAFT_KEY) ?? '').not.toContain('079090001234');
+    expect(screen.getByText('•••••••••0099')).toBeTruthy();
+    expect(localStorage.getItem(DRAFT_KEY) ?? '').not.toContain('0011000000099');
     expect(submitButton()).toHaveProperty('disabled', true);
     fireEvent.click(screen.getByRole('checkbox', { name: /Tôi xác nhận thông tin/ }));
     fireEvent.click(submitButton());
@@ -170,6 +188,9 @@ describe('PartnerRegisterPage – wizard 5 bước (US-053, Figma Partner Regist
     expect(form.get('legalRepresentativeIdNumber')).toBe('079090001234');
     expect(form.get('legalRepresentativeDateOfBirth')).toBe('1990-05-20');
     expect(form.get('otherFiles')).toBeNull();
+    expect(['payoutBankBin', 'payoutBankName', 'payoutBankAccountNumber', 'payoutBankAccountName'].map((k) => form.get(k))).toEqual([
+      '970436', 'Vietcombank', '0011000000099', 'CONG TY AN TAM',
+    ]);
 
     expect(await screen.findByRole('heading', { name: 'Đã gửi hồ sơ thành công' })).toBeTruthy();
     expect(screen.getByText('PA-2026-0042')).toBeTruthy();
@@ -230,7 +251,7 @@ describe('PartnerRegisterPage – wizard 5 bước (US-053, Figma Partner Regist
   it('Mở cửa 24/7 → khoá ô giờ; số bãi dùng nút −/+ trong 1..100', () => {
     seedDraft();
     renderPage();
-    fillIdentity();
+    refillUnsaved();
     next();
     expect(heading()).toBe('Bước 3/5 · Bãi đỗ dự kiến');
 
@@ -247,7 +268,7 @@ describe('PartnerRegisterPage – wizard 5 bước (US-053, Figma Partner Regist
     h.post.mockResolvedValue({ data: { code: 'PA-2026-0045', status: 'Submitted', submittedAtUtc: '2026-11-20T03:00:00Z' } });
     seedDraft();
     renderPage();
-    fillIdentity();
+    refillUnsaved();
     next();
     const street = () => screen.getByLabelText(/^Số nhà, tên đường/) as HTMLInputElement;
     const same = () => screen.getByLabelText('Bãi chính trùng địa chỉ trụ sở');
@@ -404,10 +425,35 @@ describe('PartnerRegisterPage – wizard 5 bước (US-053, Figma Partner Regist
     expect(screen.getByText('Người đại diện phải đủ 18 tuổi')).toBeTruthy();
     type(/^Số CCCD người đại diện/, '0790 9000 1234');   // dán có dấu cách không mất số
     expect((screen.getByLabelText(/^Số CCCD người đại diện/) as HTMLInputElement).value).toBe('079090001234');
-    fillIdentity();
+    refillUnsaved();
     fireEvent.click(screen.getByRole('button', { name: 'Lưu nháp' }));
     expect(localStorage.getItem(DRAFT_KEY)).not.toContain('079090001234');
     expect(localStorage.getItem(DRAFT_KEY)).not.toContain('1990-05-20');
+    next();
+    expect(heading()).toBe('Bước 3/5 · Bãi đỗ dự kiến');
+  });
+
+  it('tài khoản nhận tiền: bắt buộc, "Khác" gõ tay BIN + tên, số tài khoản không lưu vào nháp', () => {
+    seedDraft({ payoutBankBin: '', payoutBankName: '', payoutBankAccountName: '', payoutBankAccountNumber: '999988887777' });
+    renderPage();
+    fillIdentity();
+    expect((screen.getByLabelText(/^Số tài khoản/) as HTMLInputElement).value).toBe('');
+    next();
+    expect(heading()).toBe('Bước 2/5 · Doanh nghiệp / hộ kinh doanh');
+    expect(screen.getByText('Vui lòng chọn ngân hàng nhận tiền')).toBeTruthy();
+    expect(screen.getByText('Vui lòng nhập số tài khoản')).toBeTruthy();
+    expect(screen.getByText('Vui lòng nhập tên chủ tài khoản')).toBeTruthy();
+
+    type(/^Ngân hàng/, '__other__');
+    type(/^Mã BIN/, '12345');
+    type(/^Tên ngân hàng/, 'Ngân hàng thử');
+    type(/^Số tài khoản/, '12345');
+    type(/^Tên chủ tài khoản/, 'AN');
+    next();
+    expect(screen.getByText('Mã BIN ngân hàng phải gồm 6 chữ số')).toBeTruthy();
+    expect(screen.getByText('Số tài khoản phải gồm 6–30 chữ số')).toBeTruthy();
+    type(/^Mã BIN/, '123456');
+    type(/^Số tài khoản/, '123456');
     next();
     expect(heading()).toBe('Bước 3/5 · Bãi đỗ dự kiến');
   });
@@ -493,7 +539,7 @@ describe('PartnerRegisterPage – wizard 5 bước (US-053, Figma Partner Regist
     expect((screen.getByLabelText('Chức vụ khác') as HTMLInputElement).value).toBe('giám đốc điều hành');
     next();
     expect((screen.getByLabelText('Chức vụ khác của người đại diện') as HTMLInputElement).value).toBe('Chủ tịch HĐQT');
-    fillIdentity();
+    refillUnsaved();
     next();
     next();
     uploadRequired();

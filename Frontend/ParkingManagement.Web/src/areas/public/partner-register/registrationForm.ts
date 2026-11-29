@@ -6,6 +6,7 @@ import {
   type PartnerRegistrationFields,
 } from '@/api/partnerRegistrationApi';
 import { isAdultBirthDate, isCitizenId } from '@/utils/representativeIdentity';
+import { bankAccountProblems, type BankAccountValue } from '@/utils/vietnamBanks';
 
 /**
  * US-053 – logic thuần của wizard "Đăng ký trở thành đối tác" (Figma Partner Registration 221:139…221:161).
@@ -45,6 +46,11 @@ export interface RegistrationForm {
   /** Không lưu vào bản nháp (registrationDraft). */
   legalRepresentativeIdNumber: string;
   legalRepresentativeDateOfBirth: string;
+  payoutBankBin: string;
+  payoutBankName: string;
+  /** Không lưu vào bản nháp (registrationDraft). */
+  payoutBankAccountNumber: string;
+  payoutBankAccountName: string;
   lotCount: number;
   lotSameAsBusiness: boolean;
   lotAddress: AddressParts;
@@ -72,6 +78,10 @@ export const createEmptyForm = (): RegistrationForm => ({
   legalRepresentativePosition: '',
   legalRepresentativeIdNumber: '',
   legalRepresentativeDateOfBirth: '',
+  payoutBankBin: '',
+  payoutBankName: '',
+  payoutBankAccountNumber: '',
+  payoutBankAccountName: '',
   lotCount: 1,
   lotSameAsBusiness: false,
   lotAddress: { ...EMPTY_ADDRESS },
@@ -99,6 +109,9 @@ export type FieldKey =
   | 'legalRepresentativePosition'
   | 'legalRepresentativeIdNumber'
   | 'legalRepresentativeDateOfBirth'
+  | 'payoutBank'
+  | 'payoutBankAccountNumber'
+  | 'payoutBankAccountName'
   | 'lotCount'
   | 'lotAddress'
   | 'operatingHours'
@@ -123,6 +136,9 @@ export const FIELD_STEP: Record<FieldKey, StepId> = {
   legalRepresentativePosition: 2,
   legalRepresentativeIdNumber: 2,
   legalRepresentativeDateOfBirth: 2,
+  payoutBank: 2,
+  payoutBankAccountNumber: 2,
+  payoutBankAccountName: 2,
   lotCount: 3,
   lotAddress: 3,
   operatingHours: 3,
@@ -165,6 +181,9 @@ export const fieldLabel = (key: FieldKey, type: PartnerBusinessType): string => 
     legalRepresentativePosition: 'Chức vụ người đại diện',
     legalRepresentativeIdNumber: 'Số CCCD người đại diện',
     legalRepresentativeDateOfBirth: 'Ngày sinh người đại diện',
+    payoutBank: 'Ngân hàng',
+    payoutBankAccountNumber: 'Số tài khoản',
+    payoutBankAccountName: 'Tên chủ tài khoản',
     lotCount: 'Số bãi',
     lotAddress: 'Địa chỉ bãi chính',
     operatingHours: 'Giờ hoạt động',
@@ -291,6 +310,13 @@ export const representativeOf = (form: RegistrationForm) =>
 /** "Trùng địa chỉ trụ sở" → lấy địa chỉ ở bước 2; địa chỉ bãi gõ riêng vẫn giữ để bỏ chọn là có lại. */
 export const lotAddressOf = (form: RegistrationForm) => (form.lotSameAsBusiness ? form.businessAddress : form.lotAddress);
 
+export const bankOf = (form: RegistrationForm): BankAccountValue => ({
+  bin: form.payoutBankBin,
+  name: form.payoutBankName,
+  accountNumber: form.payoutBankAccountNumber,
+  accountName: form.payoutBankAccountName,
+});
+
 export const toSubmitFields = (form: RegistrationForm): PartnerRegistrationFields => {
   const rep = representativeOf(form);
   return {
@@ -312,6 +338,10 @@ export const toSubmitFields = (form: RegistrationForm): PartnerRegistrationField
     estimatedMotorbikeSlots: form.estimatedMotorbikeSlots.trim(),
     operatingHours: composeOperatingHours(form),
     consentAccepted: form.consentAccepted,
+    payoutBankBin: form.payoutBankBin,
+    payoutBankName: form.payoutBankName.trim(),
+    payoutBankAccountNumber: form.payoutBankAccountNumber,
+    payoutBankAccountName: form.payoutBankAccountName.trim(),
   };
 };
 
@@ -358,6 +388,7 @@ export const validateStep = (step: StepId, form: RegistrationForm, files: Partne
       });
     case 2: {
       const rep = representativeOf(form);
+      const bank = bankAccountProblems(bankOf(form));
       return clean({
         taxCode: !form.taxCode.trim()
           ? 'Vui lòng nhập mã số thuế'
@@ -378,6 +409,9 @@ export const validateStep = (step: StepId, form: RegistrationForm, files: Partne
           : !isAdultBirthDate(form.legalRepresentativeDateOfBirth)
             ? 'Người đại diện phải đủ 18 tuổi'
             : undefined,
+        payoutBank: bank.bank,
+        payoutBankAccountNumber: bank.accountNumber,
+        payoutBankAccountName: bank.accountName,
       });
     }
     case 3:
@@ -420,6 +454,10 @@ const SERVER_PREFIXES: ReadonlyArray<[string, FieldKey]> = [
   ['Chức vụ người đại diện', 'legalRepresentativePosition'],
   ['Số CCCD người đại diện', 'legalRepresentativeIdNumber'],
   ['Ngày sinh người đại diện', 'legalRepresentativeDateOfBirth'],
+  ['BIN ngân hàng', 'payoutBank'],
+  ['Tên ngân hàng', 'payoutBank'],
+  ['Số tài khoản', 'payoutBankAccountNumber'],
+  ['Tên chủ tài khoản', 'payoutBankAccountName'],
   ['Chức vụ', 'position'],
   ['Email', 'email'],
   ['Số điện thoại', 'phone'],

@@ -354,6 +354,13 @@ public class PartnerApplicationReviewTests
 
     // ==================== A4 request-info: mục, hạn, email ====================
 
+    [Fact] // UserService chỉ nhận email tối đa 20 mục (PartnerEmailUseCases): thêm mục thứ 21 phải nâng giới hạn bên đó.
+    public void Info_items_fit_in_one_email_and_include_the_payout_account()
+    {
+        Assert.Contains(PartnerInfoItems.PayoutBankAccount, PartnerInfoItems.Labels.Keys);
+        Assert.True(PartnerInfoItems.Labels.Count <= 20);
+    }
+
     [Fact]
     public async Task Request_info_stores_items_and_default_due_issues_hashed_link_and_queues_email_without_sensitive_data()
     {

@@ -18,7 +18,8 @@ public class PartnerRegistrationTests
     private static SubmitPartnerApplicationRequest Valid(bool consent = true) => new(
         "Nguyễn Văn An", "An.Nguyen@BaiXe.vn", "090 123 4567", "Giám đốc", PartnerBusinessType.Company, "Công ty TNHH Bãi xe An Phú",
         "0312345678", "12 Lê Lợi, Quận 1, TP.HCM", "Nguyễn Văn An", "Giám đốc", 2, "45 Nguyễn Huệ, Quận 1", 40, 120, "06:00-22:00",
-        consent, "079090001234", new DateOnly(1990, 5, 20));
+        consent, "079090001234", new DateOnly(1990, 5, 20),
+        new PartnerBankAccountRequest("970436", "Vietcombank", "0011000000099", "CONG TY TNHH BAI XE AN PHU"));
 
     private static PartnerDocumentUpload Doc(PartnerDocumentType type, byte[] content, string name = "giay-to.pdf")
         => new(type, new UploadedFile(name, content.Length, content));
@@ -101,6 +102,23 @@ public class PartnerRegistrationTests
         {
             var storage = new FakeStorage();
             await Assert.ThrowsAsync<ValidationException>(() => UseCase(new FakeRepository(), storage).ExecuteAsync(Applicant, bad, ValidDocs()));
+            Assert.Empty(storage.Files);
+        }
+    }
+
+    [Fact] // US-053 AC1: form công khai bắt buộc tài khoản nhận tiền; số tài khoản không vào audit; sai → 400, không ghi file.
+    public async Task Submit_requires_a_valid_payout_account()
+    {
+        var repository = new FakeRepository();
+        await UseCase(repository, new FakeStorage()).ExecuteAsync(null, Valid(), ValidDocs());
+        Assert.Equal(("970436", "0011000000099"), (repository.Saved!.PayoutBankBin, repository.Saved.PayoutBankAccountNumber));
+        Assert.DoesNotContain("0011000000099", repository.Audit!.NewValuesJson);
+
+        foreach (var bad in new[] { Valid().PayoutBank! with { AccountNumber = "12345" }, Valid().PayoutBank! with { AccountName = " " }, null })
+        {
+            var storage = new FakeStorage();
+            await Assert.ThrowsAsync<ValidationException>(() =>
+                UseCase(new FakeRepository(), storage).ExecuteAsync(null, Valid() with { PayoutBank = bad }, ValidDocs()));
             Assert.Empty(storage.Files);
         }
     }

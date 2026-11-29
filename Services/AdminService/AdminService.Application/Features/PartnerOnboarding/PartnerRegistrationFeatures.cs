@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using AdminService.Application.Features.Notifications;
 using AdminService.Domain.Entities;
 using AdminService.Domain.Enums;
+using AdminService.Domain.ValueObjects;
 using ParkingManagement.SharedKernel.Exceptions;
 
 namespace AdminService.Application.Features.PartnerOnboarding;
@@ -27,7 +28,8 @@ public sealed record SubmitPartnerApplicationRequest(
     PartnerBusinessType? BusinessType, string? BusinessName, string? TaxCode, string? BusinessAddress,
     string? LegalRepresentativeName, string? LegalRepresentativePosition,
     int? LotCount, string? PrimaryLotAddress, int? EstimatedCarSlots, int? EstimatedMotorbikeSlots, string? OperatingHours,
-    bool ConsentAccepted, string? LegalRepresentativeIdNumber = null, DateOnly? LegalRepresentativeDateOfBirth = null);
+    bool ConsentAccepted, string? LegalRepresentativeIdNumber = null, DateOnly? LegalRepresentativeDateOfBirth = null,
+    PartnerBankAccountRequest? PayoutBank = null);
 
 /// <summary>Một file giấy tờ kèm loại giấy tờ.</summary>
 public sealed record PartnerDocumentUpload(PartnerDocumentType Type, UploadedFile File);
@@ -207,6 +209,9 @@ public sealed partial class SubmitPartnerApplicationUseCase(
         var primaryLotAddress = Text(request.PrimaryLotAddress, "Địa chỉ bãi chính", 500);
         var carSlots = Slots(request.EstimatedCarSlots, "Số chỗ ô tô");
         var motorbikeSlots = Slots(request.EstimatedMotorbikeSlots, "Số chỗ xe máy");
+        // US-053 AC1: form công khai bắt buộc tài khoản nhận tiền (Admin nhập hộ qua điện thoại thì không).
+        var payoutBank = BankAccount.Create(request.PayoutBank?.Bin, request.PayoutBank?.Name, request.PayoutBank?.AccountNumber,
+            request.PayoutBank?.AccountName);
 
         PartnerDocumentRules.EnsureSet(documents);
         var detected = documents.Select(d => (Upload: d, Kind: PartnerDocumentRules.Detect(d))).ToList();
@@ -239,6 +244,7 @@ public sealed partial class SubmitPartnerApplicationUseCase(
             ContractSupport.TodayInVietnam(now));
         identity.EnsureComplete();
         identity.ApplyTo(app, cipher);
+        app.SetPayoutBank(payoutBank);
 
         // Khóa file do server sinh (thư mục GUID vì hồ sơ chưa có id), không dùng tên file của client.
         var folder = $"partner-applications/{Guid.NewGuid():N}";

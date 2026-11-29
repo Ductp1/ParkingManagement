@@ -85,7 +85,8 @@ public class PartnerAccountTests
         Assert.Equal("PartnerApplication.AccountIssued", audit.Action);
         Assert.Equal(FakeOwnerAccounts.OwnerProfileId, audit.OwnerProfileId);
         Assert.Equal("UnderReview", Json(audit.OldValuesJson).GetProperty("status").GetString());
-        Assert.Equal("0011000000099", Json(audit.NewValuesJson).GetProperty("payoutBankAccount").GetString());
+        Assert.Equal("****0099", Json(audit.NewValuesJson).GetProperty("payoutBankAccount").GetString());
+        Assert.DoesNotContain("0011000000099", audit.NewValuesJson);
     }
 
     [Theory]
@@ -112,6 +113,30 @@ public class PartnerAccountTests
             new FakeQueries(app), users).ExecuteAsync(AppId, new IssueOwnerAccountRequest(null), AdminId));
         Assert.Equal("BIN ngân hàng phải gồm 6 chữ số.", ex.Message);
         Assert.Empty(users.Issued);
+    }
+
+    [Fact] // Hộp thoại mở từ trước (đối tác vừa đổi tài khoản) → 409, không gọi UserService.
+    public async Task Issue_account_with_stale_row_version_is_conflict()
+    {
+        var app = App(PartnerApplicationStatus.UnderReview);
+        app.RowVersion = [2];
+        var users = new FakeOwnerAccounts();
+
+        await Assert.ThrowsAsync<ConflictException>(() => new IssueOwnerAccountUseCase(new FakeRepository(app), new FakeQueries(app), users)
+            .ExecuteAsync(AppId, new IssueOwnerAccountRequest(Bank, Convert.ToBase64String([1])), AdminId));
+        Assert.Empty(users.Issued);
+
+        await new IssueOwnerAccountUseCase(new FakeRepository(app), new FakeQueries(app), users)
+            .ExecuteAsync(AppId, new IssueOwnerAccountRequest(Bank, Convert.ToBase64String([2])), AdminId);
+        Assert.Single(users.Issued);
+    }
+
+    [Fact] // Sau khi cấp tài khoản không còn đường nào đổi tài khoản nhận tiền của hồ sơ.
+    public void Payout_account_is_frozen_after_account_is_issued()
+    {
+        var app = App(PartnerApplicationStatus.AccountIssued);
+        Assert.Throws<ConflictException>(() => app.SetPayoutBank(BankAccount.Create("970436", "Vietcombank", "0011000000099", "A")));
+        Assert.Null(app.PayoutBank);
     }
 
     [Fact]

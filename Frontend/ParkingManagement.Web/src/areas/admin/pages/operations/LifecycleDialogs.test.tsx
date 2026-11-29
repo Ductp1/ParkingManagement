@@ -6,6 +6,7 @@ import type { PartnerApplicationDetailDto } from '@/types/adminPartnerOnboarding
 import type { AdminUserDto } from '@/types/adminUsers';
 import { DiscardApplicationDialog } from './partner/DiscardApplicationDialog';
 import { RequestInfoDialog } from './partner/RequestInfoDialog';
+import { IssueAccountDialog } from './partner/PartnerAccountDialog';
 import { DeleteUserDialog, ReactivateUserDialog, SuspendUserDialog } from './users/UserDialogs';
 import { MoreActionsMenu } from '../../components/MoreActionsMenu';
 
@@ -13,6 +14,7 @@ const h = vi.hoisted(() => {
   const state = {
     cancel: vi.fn(),
     requestInfo: vi.fn(),
+    issueAccount: vi.fn(),
     suspend: vi.fn(),
     reactivate: vi.fn(),
     del: vi.fn(),
@@ -26,7 +28,11 @@ const h = vi.hoisted(() => {
   return { ...state, state, run };
 });
 vi.mock('@/api/adminPartnerOnboardingApi', () => ({
-  adminPartnerOnboardingApi: { cancel: h.run((...a) => h.cancel(...a)), requestInfo: h.run((...a) => h.requestInfo(...a)) },
+  adminPartnerOnboardingApi: {
+    cancel: h.run((...a) => h.cancel(...a)),
+    requestInfo: h.run((...a) => h.requestInfo(...a)),
+    issueAccount: h.run((...a) => h.issueAccount(...a)),
+  },
 }));
 vi.mock('@/api/adminUsersApi', () => ({
   adminUsersApi: {
@@ -44,7 +50,7 @@ const user = { id: 7, fullName: 'Trần Văn Minh', email: 'minh@example.vn', ph
 const result = { userId: 7, status: 'Locked', lockedUntilUtc: null, rowVersion: 'rv10', changed: true };
 
 beforeEach(() => {
-  [h.cancel, h.requestInfo, h.suspend, h.reactivate, h.del].forEach((fn) => fn.mockReset());
+  [h.cancel, h.requestInfo, h.issueAccount, h.suspend, h.reactivate, h.del].forEach((fn) => fn.mockReset());
   h.state.failWith = null;
 });
 afterEach(cleanup);
@@ -96,6 +102,7 @@ describe('Request more information (US-116)', () => {
     await u.type(screen.getByLabelText(/^Note to applicant/), 'Chụp lại CCCD rõ nét');
     await u.click(screen.getByLabelText('Tax code'));
     await u.click(screen.getByLabelText('ID card – back'));
+    await u.click(screen.getByLabelText('Payout bank account'));
     fireEvent.change(screen.getByLabelText(/^Respond by/), { target: { value: '2000-01-01T10:00' } });
     await u.click(screen.getByRole('button', { name: 'Send request' }));
     expect(await screen.findByText('Must be after the current time.')).toBeTruthy();
@@ -107,9 +114,40 @@ describe('Request more information (US-116)', () => {
     await waitFor(() => expect(h.requestInfo).toHaveBeenCalledTimes(1));
     expect(h.requestInfo.mock.calls[0]).toEqual([
       18,
-      { note: 'Chụp lại CCCD rõ nét', items: ['taxCode', 'doc:idCardBack'], dueAtUtc: null, rowVersion: 'rv1' },
+      { note: 'Chụp lại CCCD rõ nét', items: ['taxCode', 'doc:idCardBack', 'payoutBankAccount'], dueAtUtc: null, rowVersion: 'rv1' },
     ]);
     expect(onDone).toHaveBeenCalled();
+  });
+});
+
+describe('Create owner account (US-116)', () => {
+  const payoutBank = { bin: '970436', name: 'Vietcombank', accountNumber: '0011000000099', accountName: 'CONG TY A' };
+
+  it('pre-fills the applicant payout account, keeps it editable and sends the row version', async () => {
+    const u = userEvent.setup();
+    render(<IssueAccountDialog app={{ ...app('UnderReview'), payoutBank }} onClose={vi.fn()} onDone={vi.fn()} />);
+    expect(screen.getByText(/Pre-filled from the applicant/)).toBeTruthy();
+    expect((screen.getByLabelText(/^Bank/) as HTMLSelectElement).value).toBe('970436');
+    expect(screen.queryByLabelText(/^Bank BIN/)).toBeNull();
+    const number = screen.getByLabelText(/^Account number/);
+    await u.clear(number);
+    await u.type(number, '0022000000011');
+    await u.click(screen.getByRole('button', { name: 'Create owner account' }));
+    await waitFor(() => expect(h.issueAccount).toHaveBeenCalledTimes(1));
+    expect(h.issueAccount.mock.calls[0]).toEqual([18, { bank: { ...payoutBank, accountNumber: '0022000000011' }, rowVersion: 'rv1' }]);
+  });
+
+  it('shows an unlisted bank under "Other bank" and requires a bank when nothing was provided', async () => {
+    const u = userEvent.setup();
+    render(<IssueAccountDialog app={{ ...app('UnderReview'), payoutBank: { ...payoutBank, bin: '123456', name: 'Local bank' } }} onClose={vi.fn()} onDone={vi.fn()} />);
+    expect((screen.getByLabelText(/^Bank BIN/) as HTMLInputElement).value).toBe('123456');
+    cleanup();
+
+    render(<IssueAccountDialog app={{ ...app('UnderReview'), payoutBank: null }} onClose={vi.fn()} onDone={vi.fn()} />);
+    expect(screen.queryByText(/Pre-filled from the applicant/)).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Create owner account' }));
+    expect(await screen.findByText('Select a bank.')).toBeTruthy();
+    expect(h.issueAccount).not.toHaveBeenCalled();
   });
 });
 

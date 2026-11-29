@@ -36,9 +36,11 @@ public class PartnerApplicationFollowUpTests
     private static readonly byte[] Pdf = [.. "%PDF-1.7\n"u8, 1, 2, 3];
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 9, 9];
 
+    private static readonly PartnerBankAccountRequest SeedBank = new("970436", "Vietcombank", "0011000000099", "CONG TY AN PHU");
+
     /// <summary>Đối tác tự nộp qua form public (không đăng nhập, đủ 4 giấy tờ bắt buộc).</summary>
     private Task<PartnerApplicationReceiptDto> Seed(SubmitPartnerApplicationRequest request)
-        => new SubmitPartnerApplicationUseCase(store, new NoStorage(), Time, TestAdminAlerts.Create(), TestIdCipher.Instance).ExecuteAsync(null, request,
+        => new SubmitPartnerApplicationUseCase(store, new NoStorage(), Time, TestAdminAlerts.Create(), TestIdCipher.Instance).ExecuteAsync(null, request with { PayoutBank = SeedBank },
         [
             new PartnerDocumentUpload(AdminService.Domain.Enums.PartnerDocumentType.BusinessLicense, new UploadedFile("dkkd.pdf", Pdf.Length, Pdf)),
             new PartnerDocumentUpload(AdminService.Domain.Enums.PartnerDocumentType.LotLegalProof, new UploadedFile("mb.pdf", Pdf.Length, Pdf)),
@@ -302,6 +304,50 @@ public class PartnerApplicationFollowUpTests
         Assert.Equal(("0311111111", Now), (app.TaxCode, app.InfoProvidedAtUtc));
         Assert.Null(app.EditTokenHash);
         Assert.Contains("1 giấy tờ mới", Assert.Single(store.Audits).Reason);
+    }
+
+    [Theory] // Tài khoản nhận tiền: không được yêu cầu (kể cả khi Admin không chọn mục nào) thì không đổi được.
+    [InlineData(null)]
+    [InlineData("taxCode")]
+    public async Task Resubmit_rejects_a_payout_account_that_was_not_requested(string? item)
+    {
+        await Seed(Valid());
+        var app = store.Applications[^1];
+        app.StartReview(AdminId);
+        app.RequestInfo(AdminId, "Bổ sung", item is null ? [] : [item], Now.AddDays(7), new string('a', 64), Now);
+        var link = await EditLink.ExecuteAsync(app.Id, AdminId);
+        var other = new PartnerBankAccountRequest("970422", "MB Bank", "999900001111", "NGUOI KHAC");
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            Resubmit.ExecuteAsync(app.Code, link.Token, Valid() with { PayoutBank = other }, []));
+
+        Assert.Contains("Tài khoản nhận tiền không nằm trong yêu cầu", ex.Message);
+        Assert.Equal(SeedBank.AccountNumber, app.PayoutBankAccountNumber);
+    }
+
+    [Fact] // Được yêu cầu: bắt buộc đủ 4 trường, lưu tài khoản mới, audit chỉ giữ 4 số cuối.
+    public async Task Resubmit_stores_the_requested_payout_account()
+    {
+        await Seed(Valid());
+        var app = store.Applications[^1];
+        app.StartReview(AdminId);
+        app.RequestInfo(AdminId, "Bổ sung tài khoản", [PartnerInfoItems.PayoutBankAccount], Now.AddDays(7), new string('a', 64), Now);
+        var link = await EditLink.ExecuteAsync(app.Id, AdminId);
+        store.Audits.Clear();
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            Resubmit.ExecuteAsync(app.Code, link.Token, Valid() with { PayoutBank = null }, []));
+        Assert.Equal(PartnerApplicationStatus.NeedsMoreInfo, app.Status);
+
+        var next = new PartnerBankAccountRequest("970422", "MB Bank", "999900001111", "CONG TY AN PHU");
+        var receipt = await Resubmit.ExecuteAsync(app.Code, link.Token, Valid() with { PayoutBank = next }, []);
+
+        Assert.Equal("UnderReview", receipt.Status);
+        Assert.Equal(("970422", "999900001111"), (app.PayoutBankBin, app.PayoutBankAccountNumber));
+        var audit = Assert.Single(store.Audits);
+        Assert.Contains("tài khoản nhận tiền mới", audit.Reason);
+        Assert.Contains("****1111", audit.NewValuesJson);
+        Assert.DoesNotContain("999900001111", audit.NewValuesJson);
     }
 
     [Fact]
