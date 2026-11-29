@@ -38,7 +38,7 @@ public class PartnerApplicationFollowUpTests
 
     /// <summary>Đối tác tự nộp qua form public (không đăng nhập, đủ 4 giấy tờ bắt buộc).</summary>
     private Task<PartnerApplicationReceiptDto> Seed(SubmitPartnerApplicationRequest request)
-        => new SubmitPartnerApplicationUseCase(store, new NoStorage(), Time, TestAdminAlerts.Create()).ExecuteAsync(null, request,
+        => new SubmitPartnerApplicationUseCase(store, new NoStorage(), Time, TestAdminAlerts.Create(), TestIdCipher.Instance).ExecuteAsync(null, request,
         [
             new PartnerDocumentUpload(AdminService.Domain.Enums.PartnerDocumentType.BusinessLicense, new UploadedFile("dkkd.pdf", Pdf.Length, Pdf)),
             new PartnerDocumentUpload(AdminService.Domain.Enums.PartnerDocumentType.LotLegalProof, new UploadedFile("mb.pdf", Pdf.Length, Pdf)),
@@ -58,8 +58,8 @@ public class PartnerApplicationFollowUpTests
     }
 
     private IssuePartnerEditLinkUseCase EditLink => new(store, PartnerEditLinkOptions.Default, Time);
-    private GetPartnerApplicationForEditUseCase ForEdit => new(store, Time);
-    private ResubmitPartnerApplicationUseCase Resubmit => new(store, store, new NoStorage(), Time, TestAdminAlerts.Create(notifications));
+    private GetPartnerApplicationForEditUseCase ForEdit => new(store, Time, TestIdCipher.Instance);
+    private ResubmitPartnerApplicationUseCase Resubmit => new(store, store, new NoStorage(), Time, TestAdminAlerts.Create(notifications), TestIdCipher.Instance);
 
     // ==================== T3 ====================
 
@@ -164,6 +164,32 @@ public class PartnerApplicationFollowUpTests
         await Assert.ThrowsAsync<ValidationException>(() => Resubmit.ExecuteAsync(app.Code, link.Token, Valid() with { ConsentAccepted = false }));
         await Assert.ThrowsAsync<ConflictException>(() => Resubmit.ExecuteAsync(app.Code, link.Token, Valid() with { TaxCode = "0399999999" }));
         Assert.Equal(PartnerApplicationStatus.NeedsMoreInfo, app.Status);
+    }
+
+    [Fact] // US-116: link bổ sung chỉ trả số đã che; để trống = giữ cũ; đổi ngoài yêu cầu bị chặn.
+    public async Task Resubmit_keeps_or_replaces_representative_identity_only_as_requested()
+    {
+        var app = await NeedsMoreInfo();
+        var stored = app.LegalRepresentativeIdNumberEncrypted;
+        var link = await EditLink.ExecuteAsync(app.Id, AdminId);
+
+        var view = await ForEdit.ExecuteAsync(app.Code, link.Token);
+        Assert.Equal(("••••••••1234", new DateOnly(1990, 5, 20)),
+            (view.LegalRepresentativeIdNumberMasked, view.LegalRepresentativeDateOfBirth));
+
+        await Resubmit.ExecuteAsync(app.Code, link.Token,
+            Valid() with { LegalRepresentativeIdNumber = "", LegalRepresentativeDateOfBirth = null });
+        Assert.Equal((stored, new DateOnly(1990, 5, 20)), (app.LegalRepresentativeIdNumberEncrypted, app.LegalRepresentativeDateOfBirth!.Value));
+
+        app.RequestInfo(AdminId, "Kiểm tra lại số CCCD", ["legalRepresentativeIdNumber"], Now.AddDays(7), new string('b', 64), Now);
+        var second = await EditLink.ExecuteAsync(app.Id, AdminId);
+        await Assert.ThrowsAsync<ValidationException>(() => Resubmit.ExecuteAsync(app.Code, second.Token,
+            Valid() with { LegalRepresentativeIdNumber = null }));
+        await Assert.ThrowsAsync<ValidationException>(() => Resubmit.ExecuteAsync(app.Code, second.Token,
+            Valid() with { LegalRepresentativeDateOfBirth = new DateOnly(1991, 1, 1) }));
+        await Resubmit.ExecuteAsync(app.Code, second.Token, Valid() with { LegalRepresentativeIdNumber = "001090009999" });
+        Assert.Equal("001090009999", TestIdCipher.Instance.Decrypt(app.LegalRepresentativeIdNumberEncrypted!));
+        Assert.All(store.Audits, a => Assert.DoesNotContain("001090009999", $"{a.OldValuesJson}{a.NewValuesJson}{a.Reason}"));
     }
 
     // ==================== T8 ====================

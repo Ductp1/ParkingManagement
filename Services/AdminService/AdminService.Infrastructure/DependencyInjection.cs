@@ -18,6 +18,7 @@ using AdminService.Infrastructure.Persistence;
 using AdminService.Infrastructure.Persistence.Queries;
 using AdminService.Infrastructure.Persistence.Repositories;
 using AdminService.Infrastructure.Persistence.Seeding;
+using AdminService.Infrastructure.Security;
 using AdminService.Infrastructure.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,6 +50,12 @@ public static class DependencyInjection
         services.AddScoped<IPartnerApplicationIntakeRepository, PartnerApplicationIntakeRepository>();   // US-116 T1: Admin nhập hồ sơ, T4
         services.AddScoped<IPartnerRegistrationRepository, PartnerRegistrationRepository>(); // US-053: form public đăng ký đối tác
         services.AddScoped<IPartnerDocumentQueries, PartnerDocumentQueries>();               // US-053: giấy tờ pháp lý (chỉ Admin)
+        // US-116: mã hóa số CCCD. Development chưa cấu hình khóa → khóa tự tạo trong hồ sơ người dùng (dùng chung mọi bản clone trên máy).
+        services.AddSingleton<IRepresentativeIdCipher>(sp => new AesRepresentativeIdCipher(configuration,
+            sp.GetRequiredService<IHostEnvironment>().IsDevelopment()
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
+                    "ParkingManagement", "admin-representative-id.key")
+                : null));
         services.AddScoped<ILotContractQueries, LotContractQueries>();                       // US-116
         services.AddScoped<ICommissionRateQueries, CommissionRateQueries>();                 // US-079: tỷ lệ hoa hồng theo hợp đồng
         services.AddScoped<ILotContractRepository, LotContractRepository>();

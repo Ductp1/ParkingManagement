@@ -105,6 +105,20 @@ describe('PartnerApplyEditPage (T4, Figma 221:157)', () => {
     expect(h.resubmit.mock.calls[0][2]).toMatchObject({ position: 'Director', legalRepresentativePosition: 'Giám đốc' });
   });
 
+  it('shows only the masked ID number and sends a new one only when typed', async () => {
+    const user = userEvent.setup();
+    h.getForEdit.mockResolvedValue(view({ infoRequestItems: [], legalRepresentativeIdNumberMasked: '••••••••1234', legalRepresentativeDateOfBirth: '1990-05-20' }));
+    h.resubmit.mockResolvedValue({ code: 'PA-2026-0012', status: 'UnderReview', submittedAtUtc: '2026-11-20T03:00:00Z' });
+    open('/partner/apply/edit', '#code=PA-2026-0012&token=tok', <PartnerApplyEditPage />);
+    await screen.findByText('ParkMaster cần bạn bổ sung');
+    expect(input(/^Số CCCD người đại diện/).value).toBe('');
+    expect(screen.getByText('Đang lưu ••••••••1234. Để trống nếu không đổi')).toBeTruthy();
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Gửi bổ sung' }));
+    await waitFor(() => expect(h.resubmit).toHaveBeenCalledTimes(1));
+    expect(h.resubmit.mock.calls[0][2]).toMatchObject({ legalRepresentativeIdNumber: '', legalRepresentativeDateOfBirth: '1990-05-20' });
+  });
+
   it('shows a clear screen for invalid, expired and incomplete links, and the server message verbatim on a 400', async () => {
     h.getForEdit.mockRejectedValue(apiError('Link bổ sung hồ sơ không hợp lệ, đã được dùng hoặc đã hết hạn.', 'edit_link_expired'));
     open('/partner/apply/edit', '#code=PA-2026-0012&token=old', <PartnerApplyEditPage />);

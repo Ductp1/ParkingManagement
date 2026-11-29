@@ -39,6 +39,8 @@ public class PartnerRegistrationApiTests(AdminApiFixture fixture)
         Text("taxCode", taxCode);
         Text("businessAddress", "1 Võ Văn Ngân, TP. Thủ Đức");
         Text("legalRepresentativeName", "Trần Thị Bình");
+        Text("legalRepresentativeIdNumber", "079190001234");
+        Text("legalRepresentativeDateOfBirth", "1990-05-20");
         Text("lotCount", "1");
         Text("primaryLotAddress", "10 Kha Vạn Cân, TP. Thủ Đức");
         Text("estimatedCarSlots", "30");
@@ -96,6 +98,7 @@ public class PartnerRegistrationApiTests(AdminApiFixture fixture)
         // 2. Admin thấy hồ sơ trong hàng chờ
         var page = await fixture.AdminClient.GetFromJsonAsync<JsonElement>($"{AdminUrl}?search={code}");
         var id = page.GetProperty("items")[0].GetProperty("id").GetInt32();
+        Assert.DoesNotContain("079190001234", page.GetRawText());   // danh sách không trả số CCCD
         var documentsUrl = $"{AdminUrl}/{id}/documents";
 
         // 3. Giấy tờ: không token 401, chủ bãi / tài xế 403, Admin 200
@@ -129,7 +132,10 @@ public class PartnerRegistrationApiTests(AdminApiFixture fixture)
         Assert.Equal(HttpStatusCode.Conflict, (await fixture.AdminClient.PostAsJsonAsync($"{AdminUrl}/{id}/issue-account", bank)).StatusCode);
         var review = await fixture.AdminClient.PostAsync($"{AdminUrl}/{id}/start-review", null);
         Assert.Equal(HttpStatusCode.OK, review.StatusCode);
-        Assert.Equal("UnderReview", (await review.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+        var detail = await review.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("UnderReview", detail.GetProperty("status").GetString());
+        Assert.Equal("079190001234", detail.GetProperty("legalRepresentativeIdNumber").GetString());
+        Assert.Equal("1990-05-20", detail.GetProperty("legalRepresentativeDateOfBirth").GetString());
     }
 
     [Fact] // US-053 trọn luồng: driver2 (tài khoản seed thật) nộp hồ sơ → Admin thẩm định → duyệt → driver2 có 2 role Driver + LotOwner.

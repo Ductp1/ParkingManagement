@@ -44,6 +44,9 @@ export interface PartnerApplicationDetailDto {
   businessAddress: string;
   legalRepresentativeName: string;
   legalRepresentativePosition: string | null;
+  legalRepresentativeIdNumber?: string | null;
+  /** yyyy-MM-dd */
+  legalRepresentativeDateOfBirth?: string | null;
   businessLicenseUrl: string | null;
   lotCount: number;
   primaryLotAddress: string;
@@ -90,6 +93,8 @@ export const PARTNER_INFO_ITEMS: ReadonlyArray<{ key: string; label: string; gro
   { key: 'businessAddress', label: 'Business address', group: 'field' },
   { key: 'legalRepresentativeName', label: 'Legal representative', group: 'field' },
   { key: 'legalRepresentativePosition', label: 'Representative position', group: 'field' },
+  { key: 'legalRepresentativeIdNumber', label: 'Representative ID number', group: 'field' },
+  { key: 'legalRepresentativeDateOfBirth', label: 'Representative date of birth', group: 'field' },
   { key: 'lotCount', label: 'Lot count', group: 'field' },
   { key: 'primaryLotAddress', label: 'Primary lot address', group: 'field' },
   { key: 'operatingHours', label: 'Operating hours', group: 'field' },
@@ -127,6 +132,9 @@ export interface AdminCreatePartnerApplicationRequest {
   businessAddress: string;
   legalRepresentativeName: string;
   legalRepresentativePosition: string | null;
+  /** Tùy chọn khi Admin nhập hộ. */
+  legalRepresentativeIdNumber: string | null;
+  legalRepresentativeDateOfBirth: string | null;
   lotCount: number;
   primaryLotAddress: string;
   estimatedCarSlots: number | null;

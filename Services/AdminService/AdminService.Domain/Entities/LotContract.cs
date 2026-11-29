@@ -40,6 +40,8 @@ public class LotContract : BaseEntity
     public string BusinessAddress { get; set; } = string.Empty;
     public string LegalRepresentativeName { get; set; } = string.Empty;
     public string? LegalRepresentativePosition { get; set; }
+    /// <summary>Chụp nguyên bản mã hóa từ hồ sơ đối tác; chỉ giải mã khi dựng file hợp đồng.</summary>
+    public string? LegalRepresentativeIdNumberEncrypted { get; set; }
     public string Email { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
     public string BankBin { get; set; } = string.Empty;
@@ -94,6 +96,7 @@ public class LotContract : BaseEntity
             BusinessAddress = partner.BusinessAddress,
             LegalRepresentativeName = partner.LegalRepresentativeName,
             LegalRepresentativePosition = partner.LegalRepresentativePosition,
+            LegalRepresentativeIdNumberEncrypted = partner.LegalRepresentativeIdNumberEncrypted,
             Email = partner.Email,
             Phone = partner.Phone,
             BankBin = bank.Bin,

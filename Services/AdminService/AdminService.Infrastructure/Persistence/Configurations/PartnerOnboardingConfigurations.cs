@@ -21,6 +21,7 @@ internal sealed class PartnerApplicationConfiguration : IEntityTypeConfiguration
         e.Property(x => x.TaxCode).HasMaxLength(20).IsRequired();
         e.Property(x => x.LegalRepresentativeName).HasMaxLength(200).IsRequired();
         e.Property(x => x.LegalRepresentativePosition).HasMaxLength(100);
+        e.Property(x => x.LegalRepresentativeIdNumberEncrypted).HasMaxLength(200);
         e.Property(x => x.BusinessLicenseUrl).HasMaxLength(512);
         e.Property(x => x.OperatingHours).HasMaxLength(100);
         e.Property(x => x.InfoRequestNote).HasMaxLength(1000);
@@ -115,6 +116,7 @@ internal sealed class LotContractConfiguration : IEntityTypeConfiguration<LotCon
         e.Property(x => x.BusinessAddress).HasMaxLength(500).IsRequired();
         e.Property(x => x.LegalRepresentativeName).HasMaxLength(200).IsRequired();
         e.Property(x => x.LegalRepresentativePosition).HasMaxLength(100);
+        e.Property(x => x.LegalRepresentativeIdNumberEncrypted).HasMaxLength(200);
         e.Property(x => x.Email).HasMaxLength(254).IsRequired();
         e.Property(x => x.Phone).HasMaxLength(20).IsRequired();
         e.Property(x => x.BankBin).HasMaxLength(10).IsRequired();

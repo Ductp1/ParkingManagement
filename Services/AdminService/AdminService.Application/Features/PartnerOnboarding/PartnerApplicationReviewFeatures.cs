@@ -135,6 +135,8 @@ public static class PartnerInfoItems
         ["businessAddress"] = "Địa chỉ trụ sở",
         ["legalRepresentativeName"] = "Người đại diện pháp luật",
         ["legalRepresentativePosition"] = "Chức vụ người đại diện",
+        ["legalRepresentativeIdNumber"] = "Số CCCD người đại diện",
+        ["legalRepresentativeDateOfBirth"] = "Ngày sinh người đại diện",
         ["lotCount"] = "Số bãi",
         ["primaryLotAddress"] = "Địa chỉ bãi chính",
         ["operatingHours"] = "Giờ hoạt động",

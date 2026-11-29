@@ -28,7 +28,9 @@ public sealed record PartnerApplicationDetailDto(
     // Vòng đời hồ sơ: RowVersion (base64) Admin gửi lại khi hủy / thao tác; gỡ tài khoản chủ bãi sau khi hủy; yêu cầu bổ sung.
     string? RowVersion = null, DateTime? CancelledAtUtc = null, string? CleanupSyncStatus = null, string? CleanupError = null,
     IReadOnlyList<string>? InfoRequestItems = null, DateTime? InfoRequestedAtUtc = null, DateTime? InfoRequestDueAtUtc = null,
-    DateTime? InfoProvidedAtUtc = null, string? InfoRequestEmailStatus = null, string? InfoRequestEmailError = null);
+    DateTime? InfoProvidedAtUtc = null, string? InfoRequestEmailStatus = null, string? InfoRequestEmailError = null,
+    // Chỉ trang chi tiết của Admin nhận số CCCD đầy đủ (để đối chiếu ảnh).
+    string? LegalRepresentativeIdNumber = null, DateOnly? LegalRepresentativeDateOfBirth = null);
 
 // ===== PORT (đọc) =====
 

@@ -36,6 +36,7 @@ public static partial class ContractPlaceholders
         new("BusinessAddress", "Party B", "Partner head-office address"),
         new("LegalRepresentativeName", "Party B", "Partner legal representative"),
         new("LegalRepresentativePosition", "Party B", "Partner representative's position"),
+        new("LegalRepresentativeIdNumber", "Party B", "Partner representative's citizen ID number"),
         new("Email", "Party B", "Partner email"),
         new("Phone", "Party B", "Partner phone"),
         new("LotName", "Parking lot", "Lot name", Required: true),
@@ -119,7 +120,7 @@ public static partial class ContractPlaceholders
         var terms = new ContractTerms(7.5m, PartnerOnboarding.ContractSupport.TodayInVietnam(nowUtc), 12,
             "12.1. Bên B được miễn phí nền tảng trong 01 (một) tháng đầu kể từ ngày Hợp đồng có hiệu lực.\n"
             + "12.2. Bên A hỗ trợ lắp đặt 01 (một) camera nhận diện biển số tại cổng vào.");
-        return LotContractSupport.Values(contract, 1, terms, platform, nowUtc);
+        return LotContractSupport.Values(contract, 1, terms, platform, nowUtc, "000000000000");
     }
 
     [GeneratedRegex(@"\{\{([A-Za-z]+)\}\}")]

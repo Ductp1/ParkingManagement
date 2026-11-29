@@ -266,6 +266,8 @@ export const PartnerDetailPage: React.FC = () => {
                   {app.legalRepresentativeName}
                   {app.legalRepresentativePosition ? ` · ${app.legalRepresentativePosition}` : ''}
                 </DetailRow>
+                <DetailRow label="Representative ID number">{orEmpty(app.legalRepresentativeIdNumber)}</DetailRow>
+                <DetailRow label="Representative date of birth">{formatDate(app.legalRepresentativeDateOfBirth)}</DetailRow>
                 <DetailRow label="Business licence">
                   {app.businessLicenseUrl ? (
                     <a href={app.businessLicenseUrl} target="_blank" rel="noreferrer" className="adm-type-link-default text-(--admin-brand-navy-900) hover:underline">

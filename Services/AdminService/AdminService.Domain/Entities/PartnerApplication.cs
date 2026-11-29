@@ -52,6 +52,9 @@ public class PartnerApplication : BaseEntity
     public string BusinessAddress { get; set; } = string.Empty;
     public string LegalRepresentativeName { get; set; } = string.Empty;
     public string? LegalRepresentativePosition { get; set; }
+    /// <summary>Số CCCD người đại diện đã mã hóa AES-256. Null = hồ sơ cũ / Admin nhập hộ.</summary>
+    public string? LegalRepresentativeIdNumberEncrypted { get; set; }
+    public DateOnly? LegalRepresentativeDateOfBirth { get; set; }
     public string? BusinessLicenseUrl { get; set; }
 
     // Bãi dự kiến

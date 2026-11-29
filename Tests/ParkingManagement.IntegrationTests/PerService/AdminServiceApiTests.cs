@@ -125,6 +125,8 @@ public sealed class AdminApiFixture : IAsyncLifetime
                 new Dictionary<string, string?>
                 {
                     ["Jwt:PublicKeyPath"] = _keys.PublicKeyPath,
+                    // US-116: khóa ngẫu nhiên để mã hóa số CCCD người đại diện.
+                    ["Security:EncryptionKey"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
                 }));
             builder.ConfigureServices(services =>
             {

@@ -20,12 +20,13 @@ public class PartnerApplicationSubmitTests
         BusinessType: PartnerBusinessType.Company, BusinessName: "Công ty TNHH Bãi xe Thủ Đức", TaxCode: "0312 345 678",
         BusinessAddress: "12 Võ Văn Ngân, TP. Thủ Đức", LegalRepresentativeName: "Trần Minh", LegalRepresentativePosition: "Giám đốc",
         LotCount: 2, PrimaryLotAddress: "45 Kha Vạn Cân, TP. Thủ Đức", EstimatedCarSlots: 40, EstimatedMotorbikeSlots: 200,
-        OperatingHours: "06:00–22:00", ConsentAccepted: true);
+        OperatingHours: "06:00–22:00", ConsentAccepted: true,
+        LegalRepresentativeIdNumber: "079090001234", LegalRepresentativeDateOfBirth: new DateOnly(1990, 5, 20));
 
     private static AdminCreatePartnerApplicationRequest AdminBody(SubmitPartnerApplicationRequest r, string? note) => new(
         r.FullName, r.Email, r.Phone, r.Position, r.BusinessType, r.BusinessName, r.TaxCode, r.BusinessAddress, r.LegalRepresentativeName,
         r.LegalRepresentativePosition, r.LotCount, r.PrimaryLotAddress, r.EstimatedCarSlots, r.EstimatedMotorbikeSlots, r.OperatingHours,
-        r.ConsentAccepted, note);
+        r.ConsentAccepted, note, r.LegalRepresentativeIdNumber, r.LegalRepresentativeDateOfBirth);
 
     private sealed class FixedClock(DateTime now) : TimeProvider
     {
@@ -107,7 +108,7 @@ public class PartnerApplicationSubmitTests
         }
     }
 
-    private static CreatePartnerApplicationUseCase Create(InMemoryIntake store) => new(store, store, new FixedClock(Now));
+    private static CreatePartnerApplicationUseCase Create(InMemoryIntake store) => new(store, store, new FixedClock(Now), TestIdCipher.Instance);
 
     // ==================== Kiểm tra + chuẩn hóa ====================
 

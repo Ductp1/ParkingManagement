@@ -20,7 +20,8 @@ public sealed record PartnerApplicationEditDto(
     string BusinessType, string BusinessName, string TaxCode, string BusinessAddress,
     string LegalRepresentativeName, string? LegalRepresentativePosition,
     int LotCount, string PrimaryLotAddress, int? EstimatedCarSlots, int? EstimatedMotorbikeSlots, string? OperatingHours,
-    IReadOnlyList<string>? InfoRequestItems = null, DateTime? InfoRequestDueAtUtc = null);
+    IReadOnlyList<string>? InfoRequestItems = null, DateTime? InfoRequestDueAtUtc = null,
+    string? LegalRepresentativeIdNumberMasked = null, DateOnly? LegalRepresentativeDateOfBirth = null);
 
 /// <summary>Thời hạn link bổ sung (PARTNER_EDIT_TOKEN_TTL_HOURS của US-116), mặc định 7 ngày.</summary>
 public sealed record PartnerEditLinkOptions(TimeSpan Ttl)
@@ -56,11 +57,13 @@ internal static class PartnerEditToken
         return app;
     }
 
-    public static PartnerApplicationEditDto ToDto(PartnerApplication a) => new(
+    public static PartnerApplicationEditDto ToDto(PartnerApplication a, IRepresentativeIdCipher cipher) => new(
         a.Code, a.Status.ToString(), a.InfoRequestNote, a.EditTokenExpiresAtUtc, a.FullName, a.Email, a.Phone, a.Position,
         a.BusinessType.ToString(), a.BusinessName, a.TaxCode, a.BusinessAddress, a.LegalRepresentativeName, a.LegalRepresentativePosition,
         a.LotCount, a.PrimaryLotAddress, a.EstimatedCarSlots, a.EstimatedMotorbikeSlots, a.OperatingHours,
-        a.InfoRequestItems, a.InfoRequestDueAtUtc);
+        a.InfoRequestItems, a.InfoRequestDueAtUtc,
+        a.LegalRepresentativeIdNumberEncrypted is { } id ? RepresentativeIdentity.Mask(cipher.Decrypt(id)) : null,
+        a.LegalRepresentativeDateOfBirth);
 }
 
 // ===== T3: Admin cấp link bổ sung =====
@@ -98,11 +101,12 @@ public interface IGetPartnerApplicationForEditUseCase
 }
 
 /// <summary>US-116 P2: đọc hồ sơ để đối tác sửa (mã + token trong header X-Edit-Token).</summary>
-public sealed class GetPartnerApplicationForEditUseCase(IPartnerApplicationIntakeRepository repository, TimeProvider clock)
-    : IGetPartnerApplicationForEditUseCase
+public sealed class GetPartnerApplicationForEditUseCase(IPartnerApplicationIntakeRepository repository, TimeProvider clock,
+    IRepresentativeIdCipher cipher) : IGetPartnerApplicationForEditUseCase
 {
     public async Task<PartnerApplicationEditDto> ExecuteAsync(string? code, string? token, CancellationToken cancellationToken = default)
-        => PartnerEditToken.ToDto(await PartnerEditToken.LoadAsync(repository, code, token, clock.GetUtcNow().UtcDateTime, cancellationToken));
+        => PartnerEditToken.ToDto(await PartnerEditToken.LoadAsync(repository, code, token, clock.GetUtcNow().UtcDateTime, cancellationToken),
+            cipher);
 }
 
 public interface IResubmitPartnerApplicationUseCase
@@ -118,7 +122,7 @@ public interface IResubmitPartnerApplicationUseCase
 /// <see cref="PartnerDocumentRules"/> (magic bytes). File lưu trước; lưu database lỗi thì xóa file vừa ghi. AuditLog không có người thao tác.
 /// </summary>
 public sealed class ResubmitPartnerApplicationUseCase(IPartnerApplicationIntakeRepository intake, IPartnerApplicationRepository repository,
-    IFileStorage storage, TimeProvider clock, AdminAlerts alerts) : IResubmitPartnerApplicationUseCase
+    IFileStorage storage, TimeProvider clock, AdminAlerts alerts, IRepresentativeIdCipher cipher) : IResubmitPartnerApplicationUseCase
 {
     private static readonly Dictionary<string, PartnerDocumentType> DocumentKeys = new()
     {
@@ -140,7 +144,17 @@ public sealed class ResubmitPartnerApplicationUseCase(IPartnerApplicationIntakeR
                 $"Đã có hồ sơ đối tác khác đang được xử lý với {PartnerIntake.Fields(match)} này. Vui lòng liên hệ hotline 1900 6868.");
 
         var requested = app.InfoRequestItems;
-        EnsureOnlyRequestedChanged(app, input, requested);
+        // Để trống số CCCD / ngày sinh = giữ giá trị cũ, trừ khi Admin yêu cầu đúng mục đó.
+        var identity = RepresentativeIdentity.Parse(request.LegalRepresentativeIdNumber, request.LegalRepresentativeDateOfBirth,
+            ContractSupport.TodayInVietnam(now));
+        if (requested.Contains("legalRepresentativeIdNumber") && identity.IdNumber is null)
+            throw new ValidationException("Vui lòng nhập số CCCD người đại diện.");
+        if (requested.Contains("legalRepresentativeDateOfBirth") && identity.DateOfBirth is null)
+            throw new ValidationException("Vui lòng nhập ngày sinh người đại diện.");
+        var idNumberChanged = identity.IdNumber is { } number
+                              && (app.LegalRepresentativeIdNumberEncrypted is not { } stored || cipher.Decrypt(stored) != number);
+        var birthDateChanged = identity.DateOfBirth is { } birth && app.LegalRepresentativeDateOfBirth != birth;
+        EnsureOnlyRequestedChanged(app, input, requested, idNumberChanged, birthDateChanged);
 
         var uploads = documents ?? [];
         var allowedTypes = requested.Count == 0 ? DocumentKeys.Values.ToHashSet() : requested.Where(DocumentKeys.ContainsKey).Select(k => DocumentKeys[k]).ToHashSet();
@@ -182,6 +196,7 @@ public sealed class ResubmitPartnerApplicationUseCase(IPartnerApplicationIntakeR
 
             var before = PartnerApplicationAudit.Snapshot(app);
             input.ApplyTo(app);
+            identity.ApplyTo(app, cipher);
             if (newDocuments.Count > 0)
             {
                 var replacedTypes = newDocuments.Select(d => d.DocumentType).ToHashSet();
@@ -223,7 +238,8 @@ public sealed class ResubmitPartnerApplicationUseCase(IPartnerApplicationIntakeR
     }
 
     /// <summary>Có yêu cầu cụ thể: mục nào không nằm trong danh sách mà bị đổi giá trị → 400 (không cho sửa tuỳ tiện ngoài yêu cầu).</summary>
-    private static void EnsureOnlyRequestedChanged(PartnerApplication app, PartnerApplicationInput input, IReadOnlyList<string> requested)
+    private static void EnsureOnlyRequestedChanged(PartnerApplication app, PartnerApplicationInput input, IReadOnlyList<string> requested,
+        bool idNumberChanged, bool birthDateChanged)
     {
         if (requested.Count == 0) return;
         void Guard(string key, bool changed)
@@ -239,6 +255,8 @@ public sealed class ResubmitPartnerApplicationUseCase(IPartnerApplicationIntakeR
         Guard("businessAddress", app.BusinessAddress != input.BusinessAddress);
         Guard("legalRepresentativeName", app.LegalRepresentativeName != input.LegalRepresentativeName);
         Guard("legalRepresentativePosition", (app.LegalRepresentativePosition ?? "") != (input.LegalRepresentativePosition ?? ""));
+        Guard("legalRepresentativeIdNumber", idNumberChanged);
+        Guard("legalRepresentativeDateOfBirth", birthDateChanged);
         Guard("lotCount", app.LotCount != input.LotCount);
         Guard("primaryLotAddress", app.PrimaryLotAddress != input.PrimaryLotAddress);
         Guard("operatingHours", (app.OperatingHours ?? "") != (input.OperatingHours ?? ""));

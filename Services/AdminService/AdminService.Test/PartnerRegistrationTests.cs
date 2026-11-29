@@ -18,7 +18,7 @@ public class PartnerRegistrationTests
     private static SubmitPartnerApplicationRequest Valid(bool consent = true) => new(
         "Nguyễn Văn An", "An.Nguyen@BaiXe.vn", "090 123 4567", "Giám đốc", PartnerBusinessType.Company, "Công ty TNHH Bãi xe An Phú",
         "0312345678", "12 Lê Lợi, Quận 1, TP.HCM", "Nguyễn Văn An", "Giám đốc", 2, "45 Nguyễn Huệ, Quận 1", 40, 120, "06:00-22:00",
-        consent);
+        consent, "079090001234", new DateOnly(1990, 5, 20));
 
     private static PartnerDocumentUpload Doc(PartnerDocumentType type, byte[] content, string name = "giay-to.pdf")
         => new(type, new UploadedFile(name, content.Length, content));
@@ -74,11 +74,35 @@ public class PartnerRegistrationTests
     }
 
     private static SubmitPartnerApplicationUseCase UseCase(FakeRepository repository, FakeStorage storage)
-        => new(repository, storage, new FixedClock(), TestAdminAlerts.Create());
+        => new(repository, storage, new FixedClock(), TestAdminAlerts.Create(), TestIdCipher.Instance);
 
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(Now);
+    }
+
+    [Fact] // US-116: số CCCD lưu mã hóa, không vào audit; form công khai bắt buộc và phải đủ 18 tuổi.
+    public async Task Submit_encrypts_representative_id_and_requires_valid_identity()
+    {
+        var repository = new FakeRepository();
+        await UseCase(repository, new FakeStorage()).ExecuteAsync(Applicant, Valid(), ValidDocs());
+
+        var saved = repository.Saved!;
+        Assert.Equal(TestIdCipher.Instance.Encrypt("079090001234"), saved.LegalRepresentativeIdNumberEncrypted);
+        Assert.Equal(new DateOnly(1990, 5, 20), saved.LegalRepresentativeDateOfBirth);
+        Assert.DoesNotContain("079090001234", repository.Audit!.NewValuesJson);
+
+        foreach (var bad in new[]
+                 {
+                     Valid() with { LegalRepresentativeIdNumber = null }, Valid() with { LegalRepresentativeDateOfBirth = null },
+                     Valid() with { LegalRepresentativeIdNumber = "123" },
+                     Valid() with { LegalRepresentativeDateOfBirth = new DateOnly(2020, 1, 1) },
+                 })
+        {
+            var storage = new FakeStorage();
+            await Assert.ThrowsAsync<ValidationException>(() => UseCase(new FakeRepository(), storage).ExecuteAsync(Applicant, bad, ValidDocs()));
+            Assert.Empty(storage.Files);
+        }
     }
 
     [Fact] // Admin được báo sau khi hồ sơ đã lưu; NotificationService lỗi thì hồ sơ vẫn nộp thành công.
@@ -86,7 +110,7 @@ public class PartnerRegistrationTests
     {
         var notifications = new FakeNotificationClient();
         await new SubmitPartnerApplicationUseCase(new FakeRepository(), new FakeStorage(), new FixedClock(),
-            TestAdminAlerts.Create(notifications)).ExecuteAsync(Applicant, Valid(), ValidDocs());
+            TestAdminAlerts.Create(notifications), TestIdCipher.Instance).ExecuteAsync(Applicant, Valid(), ValidDocs());
         var sent = Assert.Single(notifications.Sent);
         Assert.Equal("PARTNER_APPLICATION_SUBMITTED", sent.TemplateKey);
         Assert.Contains("/admin/operations/partner-onboarding/13", sent.DataJson);
@@ -94,7 +118,7 @@ public class PartnerRegistrationTests
         notifications.Failure = new InvalidOperationException("down");
         var storage = new FakeStorage();
         var receipt = await new SubmitPartnerApplicationUseCase(new FakeRepository(), storage, new FixedClock(),
-            TestAdminAlerts.Create(notifications)).ExecuteAsync(Applicant, Valid(), ValidDocs());
+            TestAdminAlerts.Create(notifications), TestIdCipher.Instance).ExecuteAsync(Applicant, Valid(), ValidDocs());
         Assert.Equal("PA-2026-0013", receipt.Code);
     }
 

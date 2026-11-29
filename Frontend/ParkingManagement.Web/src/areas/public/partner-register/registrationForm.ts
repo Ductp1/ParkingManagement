@@ -5,6 +5,7 @@ import {
   type PartnerDocumentKind,
   type PartnerRegistrationFields,
 } from '@/api/partnerRegistrationApi';
+import { isAdultBirthDate, isCitizenId } from '@/utils/representativeIdentity';
 
 /**
  * US-053 – logic thuần của wizard "Đăng ký trở thành đối tác" (Figma Partner Registration 221:139…221:161).
@@ -41,6 +42,9 @@ export interface RegistrationForm {
   representativeIsMe: boolean;
   legalRepresentativeName: string;
   legalRepresentativePosition: string;
+  /** Không lưu vào bản nháp (registrationDraft). */
+  legalRepresentativeIdNumber: string;
+  legalRepresentativeDateOfBirth: string;
   lotCount: number;
   lotSameAsBusiness: boolean;
   lotAddress: AddressParts;
@@ -66,6 +70,8 @@ export const createEmptyForm = (): RegistrationForm => ({
   representativeIsMe: false,
   legalRepresentativeName: '',
   legalRepresentativePosition: '',
+  legalRepresentativeIdNumber: '',
+  legalRepresentativeDateOfBirth: '',
   lotCount: 1,
   lotSameAsBusiness: false,
   lotAddress: { ...EMPTY_ADDRESS },
@@ -91,6 +97,8 @@ export type FieldKey =
   | 'businessAddress'
   | 'legalRepresentativeName'
   | 'legalRepresentativePosition'
+  | 'legalRepresentativeIdNumber'
+  | 'legalRepresentativeDateOfBirth'
   | 'lotCount'
   | 'lotAddress'
   | 'operatingHours'
@@ -113,6 +121,8 @@ export const FIELD_STEP: Record<FieldKey, StepId> = {
   businessAddress: 2,
   legalRepresentativeName: 2,
   legalRepresentativePosition: 2,
+  legalRepresentativeIdNumber: 2,
+  legalRepresentativeDateOfBirth: 2,
   lotCount: 3,
   lotAddress: 3,
   operatingHours: 3,
@@ -153,6 +163,8 @@ export const fieldLabel = (key: FieldKey, type: PartnerBusinessType): string => 
     businessAddress: 'Địa chỉ trụ sở',
     legalRepresentativeName: labels.representative,
     legalRepresentativePosition: 'Chức vụ người đại diện',
+    legalRepresentativeIdNumber: 'Số CCCD người đại diện',
+    legalRepresentativeDateOfBirth: 'Ngày sinh người đại diện',
     lotCount: 'Số bãi',
     lotAddress: 'Địa chỉ bãi chính',
     operatingHours: 'Giờ hoạt động',
@@ -292,6 +304,8 @@ export const toSubmitFields = (form: RegistrationForm): PartnerRegistrationField
     businessAddress: composeAddress(form.businessAddress),
     legalRepresentativeName: rep.name.trim(),
     legalRepresentativePosition: rep.position.trim(),
+    legalRepresentativeIdNumber: form.legalRepresentativeIdNumber.replace(/\s/g, ''),
+    legalRepresentativeDateOfBirth: form.legalRepresentativeDateOfBirth,
     lotCount: String(form.lotCount),
     primaryLotAddress: composeAddress(lotAddressOf(form)),
     estimatedCarSlots: form.estimatedCarSlots.trim(),
@@ -354,6 +368,16 @@ export const validateStep = (step: StepId, form: RegistrationForm, files: Partne
         businessAddress: address(form.businessAddress, 'Vui lòng nhập đầy đủ địa chỉ trụ sở', 'Địa chỉ trụ sở'),
         legalRepresentativeName: required(rep.name, `Vui lòng nhập ${labels.representative.toLowerCase()}`, 200, labels.representative),
         legalRepresentativePosition: optionalMax(rep.position, 100, 'Chức vụ người đại diện'),
+        legalRepresentativeIdNumber: !form.legalRepresentativeIdNumber.trim()
+          ? 'Vui lòng nhập số CCCD người đại diện'
+          : !isCitizenId(form.legalRepresentativeIdNumber)
+            ? 'Số CCCD phải gồm đúng 12 chữ số'
+            : undefined,
+        legalRepresentativeDateOfBirth: !form.legalRepresentativeDateOfBirth
+          ? 'Vui lòng nhập ngày sinh người đại diện'
+          : !isAdultBirthDate(form.legalRepresentativeDateOfBirth)
+            ? 'Người đại diện phải đủ 18 tuổi'
+            : undefined,
       });
     }
     case 3:
@@ -394,6 +418,8 @@ export const validateAll = (form: RegistrationForm, files: PartnerDocumentFiles)
 const SERVER_PREFIXES: ReadonlyArray<[string, FieldKey]> = [
   ['Họ tên người đăng ký', 'fullName'],
   ['Chức vụ người đại diện', 'legalRepresentativePosition'],
+  ['Số CCCD người đại diện', 'legalRepresentativeIdNumber'],
+  ['Ngày sinh người đại diện', 'legalRepresentativeDateOfBirth'],
   ['Chức vụ', 'position'],
   ['Email', 'email'],
   ['Số điện thoại', 'phone'],

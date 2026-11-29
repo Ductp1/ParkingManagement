@@ -56,6 +56,9 @@ export interface PartnerApplicationEditView {
   /** Khóa các mục Admin yêu cầu bổ sung (fullName, taxCode, estimatedSlots, doc:idCardBack…); rỗng = được sửa mọi mục. */
   infoRequestItems?: string[] | null;
   infoRequestDueAtUtc?: string | null;
+  /** Chỉ 4 số cuối: "••••••••1234". */
+  legalRepresentativeIdNumberMasked?: string | null;
+  legalRepresentativeDateOfBirth?: string | null;
 }
 
 const EDIT_TOKEN_HEADER = 'X-Edit-Token';

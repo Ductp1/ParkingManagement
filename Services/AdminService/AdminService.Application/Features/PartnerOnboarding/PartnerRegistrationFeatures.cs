@@ -27,7 +27,7 @@ public sealed record SubmitPartnerApplicationRequest(
     PartnerBusinessType? BusinessType, string? BusinessName, string? TaxCode, string? BusinessAddress,
     string? LegalRepresentativeName, string? LegalRepresentativePosition,
     int? LotCount, string? PrimaryLotAddress, int? EstimatedCarSlots, int? EstimatedMotorbikeSlots, string? OperatingHours,
-    bool ConsentAccepted);
+    bool ConsentAccepted, string? LegalRepresentativeIdNumber = null, DateOnly? LegalRepresentativeDateOfBirth = null);
 
 /// <summary>Một file giấy tờ kèm loại giấy tờ.</summary>
 public sealed record PartnerDocumentUpload(PartnerDocumentType Type, UploadedFile File);
@@ -176,7 +176,8 @@ public sealed partial class SubmitPartnerApplicationUseCase(
     IPartnerRegistrationRepository repository,
     IFileStorage storage,
     TimeProvider timeProvider,
-    AdminAlerts alerts) : ISubmitPartnerApplicationUseCase
+    AdminAlerts alerts,
+    IRepresentativeIdCipher cipher) : ISubmitPartnerApplicationUseCase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -233,6 +234,11 @@ public sealed partial class SubmitPartnerApplicationUseCase(
         app.EstimatedCarSlots = carSlots;
         app.EstimatedMotorbikeSlots = motorbikeSlots;
         app.OperatingHours = Optional(request.OperatingHours, "Giờ hoạt động", 100);
+        // Mã hóa trước khi ghi file: thiếu khóa thì dừng sớm.
+        var identity = RepresentativeIdentity.Parse(request.LegalRepresentativeIdNumber, request.LegalRepresentativeDateOfBirth,
+            ContractSupport.TodayInVietnam(now));
+        identity.EnsureComplete();
+        identity.ApplyTo(app, cipher);
 
         // Khóa file do server sinh (thư mục GUID vì hồ sơ chưa có id), không dùng tên file của client.
         var folder = $"partner-applications/{Guid.NewGuid():N}";

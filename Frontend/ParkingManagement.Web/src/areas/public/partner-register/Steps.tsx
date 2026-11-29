@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import { PARTNER_DOCUMENT_LIMITS as LIMITS, type PartnerDocumentFiles, type PartnerDocumentKind } from '@/api/partnerRegistrationApi';
+import { formatBirthDate, latestAdultBirthDate, maskCitizenId } from '@/utils/representativeIdentity';
 import {
   allFiles,
   APPLICANT_POSITIONS,
@@ -278,6 +279,31 @@ export function BusinessStep({ form, update, errors, disabled }: StepProps) {
           error={errors.legalRepresentativePosition}
           disabled={disabled}
         />
+        <TextInput
+          id="pr-legalRepresentativeIdNumber"
+          label="Số CCCD người đại diện"
+          required
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="Nhập 12 chữ số"
+          helper="Dùng để đối chiếu ảnh CCCD và ghi vào hợp đồng"
+          value={form.legalRepresentativeIdNumber}
+          onChange={(e) => update({ legalRepresentativeIdNumber: e.target.value.replace(/\D/g, '').slice(0, 12) })}
+          error={errors.legalRepresentativeIdNumber}
+          disabled={disabled}
+        />
+        <TextInput
+          id="pr-legalRepresentativeDateOfBirth"
+          label="Ngày sinh người đại diện"
+          required
+          type="date"
+          autoComplete="off"
+          max={latestAdultBirthDate()}
+          value={form.legalRepresentativeDateOfBirth}
+          onChange={(e) => update({ legalRepresentativeDateOfBirth: e.target.value })}
+          error={errors.legalRepresentativeDateOfBirth}
+          disabled={disabled}
+        />
       </div>
       {REQUIRED_NOTE}
     </div>
@@ -499,6 +525,8 @@ export function ReviewStep({
           <Row label="Địa chỉ trụ sở" value={composeAddress(form.businessAddress)} />
           <Row label={labels.representative} value={rep.name} />
           <Row label="Chức vụ người đại diện" value={rep.position} />
+          <Row label="Số CCCD người đại diện" value={maskCitizenId(form.legalRepresentativeIdNumber)} />
+          <Row label="Ngày sinh người đại diện" value={formatBirthDate(form.legalRepresentativeDateOfBirth)} />
         </ReviewSection>
         <ReviewSection title="Bãi đỗ dự kiến" step={3} onEdit={onEdit} locked={disabled}>
           <Row label="Số bãi" value={String(form.lotCount)} />

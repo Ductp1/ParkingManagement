@@ -62,8 +62,8 @@ describe('partnerIntake', () => {
     expect(toCreateRequest(filled({ position: '  ', intakeNote: ' Hotline 13/11 ' }))).toEqual({
       fullName: 'Trần Văn Minh', email: 'minh@example.vn', phone: '0901234567', position: null, businessType: 'Company',
       businessName: 'Công ty TNHH Bãi xe Thủ Đức', taxCode: '0312345678', businessAddress: '12 Võ Văn Ngân, TP. Thủ Đức',
-      legalRepresentativeName: 'Trần Văn Minh', legalRepresentativePosition: null, lotCount: 2, primaryLotAddress: '45 Kha Vạn Cân, TP. Thủ Đức',
-      estimatedCarSlots: 40, estimatedMotorbikeSlots: null, operatingHours: null, consentAccepted: true, intakeNote: 'Hotline 13/11',
+      legalRepresentativeName: 'Trần Văn Minh', legalRepresentativePosition: null, legalRepresentativeIdNumber: null, legalRepresentativeDateOfBirth: null,
+      lotCount: 2, primaryLotAddress: '45 Kha Vạn Cân, TP. Thủ Đức', estimatedCarSlots: 40, estimatedMotorbikeSlots: null, operatingHours: null, consentAccepted: true, intakeNote: 'Hotline 13/11',
     });
   });
 

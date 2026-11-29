@@ -1,4 +1,5 @@
 import type { AdminCreatePartnerApplicationRequest, PartnerBusinessType } from '@/types/adminPartnerOnboarding';
+import { isAdultBirthDate, isCitizenId } from '@/utils/representativeIdentity';
 
 /**
  * US-116 T1 – Admin nhập hồ sơ đối tác nhận qua điện thoại. Kiểm tra phía client cùng quy tắc với
@@ -15,6 +16,8 @@ export interface PartnerIntakeForm {
   businessAddress: string;
   legalRepresentativeName: string;
   legalRepresentativePosition: string;
+  legalRepresentativeIdNumber: string;
+  legalRepresentativeDateOfBirth: string;
   lotCount: string;
   primaryLotAddress: string;
   estimatedCarSlots: string;
@@ -46,6 +49,8 @@ export const emptyIntake = (): PartnerIntakeForm => ({
   businessAddress: '',
   legalRepresentativeName: '',
   legalRepresentativePosition: '',
+  legalRepresentativeIdNumber: '',
+  legalRepresentativeDateOfBirth: '',
   lotCount: '1',
   primaryLotAddress: '',
   estimatedCarSlots: '',
@@ -94,6 +99,10 @@ export const intakeErrors = (f: PartnerIntakeForm): PartnerIntakeErrors => {
     businessAddress: lengthError(f.businessAddress, 'Business address', 5, 300) ?? undefined,
     legalRepresentativeName: lengthError(f.legalRepresentativeName, 'Legal representative', 2, 200) ?? undefined,
     legalRepresentativePosition: optionalMax(f.legalRepresentativePosition, 'Position', 100) ?? undefined,
+    legalRepresentativeIdNumber:
+      !f.legalRepresentativeIdNumber.trim() || isCitizenId(f.legalRepresentativeIdNumber) ? undefined : 'ID number must be 12 digits.',
+    legalRepresentativeDateOfBirth:
+      !f.legalRepresentativeDateOfBirth || isAdultBirthDate(f.legalRepresentativeDateOfBirth) ? undefined : 'The representative must be at least 18.',
     lotCount: Number.isInteger(lots) && lots >= 1 && lots <= MAX_LOTS ? undefined : `Expected number of lots must be 1–${MAX_LOTS}.`,
     primaryLotAddress: lengthError(f.primaryLotAddress, 'Area / main lot address', 5, 300) ?? undefined,
     estimatedCarSlots: slotsError(f.estimatedCarSlots, 'Car spots') ?? undefined,
@@ -120,6 +129,8 @@ export const toCreateRequest = (f: PartnerIntakeForm): AdminCreatePartnerApplica
   businessAddress: f.businessAddress.trim(),
   legalRepresentativeName: f.legalRepresentativeName.trim(),
   legalRepresentativePosition: orNull(f.legalRepresentativePosition),
+  legalRepresentativeIdNumber: orNull(f.legalRepresentativeIdNumber.replace(/\s/g, '')),
+  legalRepresentativeDateOfBirth: orNull(f.legalRepresentativeDateOfBirth),
   lotCount: Number(f.lotCount),
   primaryLotAddress: f.primaryLotAddress.trim(),
   estimatedCarSlots: numberOrNull(f.estimatedCarSlots),

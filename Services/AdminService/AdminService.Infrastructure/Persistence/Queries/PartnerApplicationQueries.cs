@@ -7,7 +7,7 @@ using ParkingManagement.SharedKernel.Contracts;
 namespace AdminService.Infrastructure.Persistence.Queries;
 
 /// <summary>US-116: đọc hồ sơ đối tác (AsNoTracking, Select thẳng sang DTO, phân trang Skip/Take).</summary>
-public sealed class PartnerApplicationQueries(AdminDbContext db) : IPartnerApplicationQueries
+public sealed class PartnerApplicationQueries(AdminDbContext db, IRepresentativeIdCipher cipher) : IPartnerApplicationQueries
 {
     public async Task<PagedResult<PartnerApplicationSummaryDto>> ListAsync(PartnerApplicationStatus? status, string? search, int page,
         int pageSize, CancellationToken cancellationToken)
@@ -41,6 +41,8 @@ public sealed class PartnerApplicationQueries(AdminDbContext db) : IPartnerAppli
                 a.Status,
                 a.RowVersion,
                 a.InfoRequestItemsJson,
+                a.LegalRepresentativeIdNumberEncrypted,
+                a.LegalRepresentativeDateOfBirth,
                 Dto = new PartnerApplicationDetailDto(a.Id, a.Code, a.Status.ToString(), a.FullName, a.Email, a.Phone, a.Position,
                     a.BusinessType.ToString(), a.BusinessName, a.TaxCode, a.BusinessAddress, a.LegalRepresentativeName,
                     a.LegalRepresentativePosition, a.BusinessLicenseUrl, a.LotCount, a.PrimaryLotAddress, a.EstimatedCarSlots,
@@ -60,6 +62,8 @@ public sealed class PartnerApplicationQueries(AdminDbContext db) : IPartnerAppli
             : row.Dto with
             {
                 NextStatuses = PartnerApplication.NextStatuses(row.Status).Select(s => s.ToString()).ToList(),
+                LegalRepresentativeIdNumber = row.LegalRepresentativeIdNumberEncrypted is { } encrypted ? cipher.Decrypt(encrypted) : null,
+                LegalRepresentativeDateOfBirth = row.LegalRepresentativeDateOfBirth,
                 // byte[] / JSON không dịch được sang SQL → đổi ở bộ nhớ.
                 RowVersion = Convert.ToBase64String(row.RowVersion),
                 InfoRequestItems = string.IsNullOrEmpty(row.InfoRequestItemsJson)

@@ -111,7 +111,7 @@ public class LotContractTests
         public FixedTimeProvider Time { get; } = new(new DateTimeOffset(Now));
         public HtmlContractRenderer Renderer { get; } = new();
         public DocxDocumentService Docx { get; } = new();
-        public LotContractDocumentBuilder Builder => new(Renderer, Storage, Docx);
+        public LotContractDocumentBuilder Builder => new(Renderer, Storage, Docx, TestIdCipher.Instance);
 
         public Fixture(LotContract? contract = null, PartnerApplication? partner = null)
         {
@@ -178,6 +178,26 @@ public class LotContractTests
             (audit.Action, audit.EntityName, audit.EntityId, audit.OwnerProfileId));
         Assert.Null(audit.OldValuesJson);
         Assert.Equal(1, Json(audit.NewValuesJson).GetProperty("currentVersion").GetInt32());
+    }
+
+    [Fact] // US-116: hợp đồng in số CCCD (giải mã lúc dựng file); hồ sơ chưa có số thì chừa chỗ điền tay.
+    public async Task Contract_file_prints_representative_id_or_a_blank()
+    {
+        var partner = Partner();
+        partner.LegalRepresentativeIdNumberEncrypted = TestIdCipher.Instance.Encrypt("079090001234");
+        var fx = new Fixture(partner: partner);
+
+        await fx.Create().ExecuteAsync(Create(), AdminId);
+
+        var contract = Assert.Single(fx.Repository.Added);
+        Assert.Equal(partner.LegalRepresentativeIdNumberEncrypted, contract.LegalRepresentativeIdNumberEncrypted);
+        Assert.Contains("079090001234", Text(fx.Storage.Files[Assert.Single(contract.Versions).FileKey]));
+
+        var legacy = new Fixture();
+        await legacy.Create().ExecuteAsync(Create(), AdminId);
+        var html = Text(legacy.Storage.Files[Assert.Single(Assert.Single(legacy.Repository.Added).Versions).FileKey]);
+        Assert.Contains("Số CCCD người đại diện:", html);
+        Assert.Contains("………………………", html);
     }
 
     [Fact]

@@ -386,6 +386,10 @@ namespace AdminService.Infrastructure.Persistence.Migrations
                     b.Property<int>("KybApplicationId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("LegalRepresentativeIdNumberEncrypted")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("LegalRepresentativeName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -753,6 +757,13 @@ namespace AdminService.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("InfoRequestedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("LegalRepresentativeDateOfBirth")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LegalRepresentativeIdNumberEncrypted")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("LegalRepresentativeName")
                         .IsRequired()

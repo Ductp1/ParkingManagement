@@ -46,6 +46,8 @@ public class PartnerApplicationsEndpointTests
         Field("primaryLotAddress", r.PrimaryLotAddress); Field("estimatedCarSlots", r.EstimatedCarSlots);
         Field("estimatedMotorbikeSlots", r.EstimatedMotorbikeSlots); Field("operatingHours", r.OperatingHours);
         Field("consentAccepted", r.ConsentAccepted);
+        Field("legalRepresentativeIdNumber", r.LegalRepresentativeIdNumber);
+        Field("legalRepresentativeDateOfBirth", r.LegalRepresentativeDateOfBirth?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         void File(string name, byte[] bytes, string fileName, string type)
         {
             var part = new ByteArrayContent(bytes);
@@ -251,6 +253,7 @@ public class PartnerApplicationsEndpointTests
             builder.Services.AddSingleton<IPartnerRegistrationRepository>(host.Store);
             builder.Services.AddSingleton<IFileStorage, MemoryFileStorage>();
             builder.Services.AddSingleton(TestAdminAlerts.Create());
+            builder.Services.AddSingleton<IRepresentativeIdCipher>(TestIdCipher.Instance);
             builder.Services.AddScoped<ISubmitPartnerApplicationUseCase, SubmitPartnerApplicationUseCase>();
             builder.Services.AddScoped<ICreatePartnerApplicationUseCase, CreatePartnerApplicationUseCase>();
             builder.Services.AddSingleton<IPartnerApplicationRepository>(host.Store);

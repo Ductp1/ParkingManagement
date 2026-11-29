@@ -71,7 +71,7 @@ export const NewPartnerApplicationDialog: React.FC<NewPartnerApplicationDialogPr
     }
   };
 
-  const text = (key: keyof PartnerIntakeForm, label: string, opts: { required?: boolean; maxLength?: number; placeholder?: string; helper?: string; type?: 'text' | 'number' | 'email'; suffix?: string } = {}) => (
+  const text = (key: keyof PartnerIntakeForm, label: string, opts: { required?: boolean; maxLength?: number; placeholder?: string; helper?: string; type?: 'text' | 'number' | 'email' | 'date'; suffix?: string } = {}) => (
     <TextField
       label={label}
       value={String(form[key])}
@@ -121,6 +121,10 @@ export const NewPartnerApplicationDialog: React.FC<NewPartnerApplicationDialogPr
         <Row>
           {text('legalRepresentativeName', 'Legal representative', { required: true, maxLength: 200 })}
           {text('legalRepresentativePosition', 'Representative position', { maxLength: 100 })}
+        </Row>
+        <Row>
+          {text('legalRepresentativeIdNumber', 'Representative ID number', { maxLength: 14, helper: 'Optional on a phone intake. 12 digits.' })}
+          {text('legalRepresentativeDateOfBirth', 'Representative date of birth', { type: 'date' })}
         </Row>
       </Section>
 

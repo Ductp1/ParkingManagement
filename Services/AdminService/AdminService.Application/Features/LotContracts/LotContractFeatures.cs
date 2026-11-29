@@ -156,7 +156,7 @@ internal static class LotContractSupport
 
     /// <summary>Giá trị placeholder của mẫu hợp đồng bãi (định dạng kiểu Việt Nam).</summary>
     public static IReadOnlyDictionary<string, string> Values(LotContract c, int version, ContractTerms terms, PlatformParty platform,
-        DateTime nowUtc)
+        DateTime nowUtc, string? representativeIdNumber = null)
     {
         static string Date(DateOnly d) => d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         var today = ContractSupport.TodayInVietnam(nowUtc);
@@ -182,6 +182,8 @@ internal static class LotContractSupport
             ["BusinessAddress"] = c.BusinessAddress,
             ["LegalRepresentativeName"] = c.LegalRepresentativeName,
             ["LegalRepresentativePosition"] = c.LegalRepresentativePosition ?? "Người đại diện theo pháp luật",
+            // Hồ sơ cũ / Admin nhập hộ chưa có số → chừa chỗ điền tay trên bản in.
+            ["LegalRepresentativeIdNumber"] = representativeIdNumber ?? "………………………",
             ["Email"] = c.Email,
             ["Phone"] = c.Phone,
             ["LotName"] = c.LotName,
@@ -480,12 +482,14 @@ public sealed class CancelLotContractUseCase(ILotContractRepository repository, 
 /// US-116 v11: sinh file một phiên bản hợp đồng bãi theo loại mẫu – mẫu form / markup → HTML (renderer, có watermark khi xem trước);
 /// mẫu DOCX gốc → bản sao file DOCX đã thay placeholder (SHA-256 file gốc được kiểm tra lại trước khi dùng).
 /// </summary>
-public sealed class LotContractDocumentBuilder(IContractRenderer renderer, IFileStorage storage, IDocxDocumentService docx)
+public sealed class LotContractDocumentBuilder(IContractRenderer renderer, IFileStorage storage, IDocxDocumentService docx,
+    IRepresentativeIdCipher cipher)
 {
     public async Task<RenderedContract> BuildAsync(ContractTemplate template, LotContract contract, int version, ContractTerms terms,
         DateTime nowUtc, bool preview, CancellationToken ct)
     {
-        var values = LotContractSupport.Values(contract, version, terms, template.Platform, nowUtc);
+        var idNumber = contract.LegalRepresentativeIdNumberEncrypted is { } encrypted ? cipher.Decrypt(encrypted) : null;
+        var values = LotContractSupport.Values(contract, version, terms, template.Platform, nowUtc, idNumber);
         if (template.Kind != ContractTemplateKind.Document) return renderer.Render(template.Body, template.Version, values, preview);
 
         var source = template.SourceFile

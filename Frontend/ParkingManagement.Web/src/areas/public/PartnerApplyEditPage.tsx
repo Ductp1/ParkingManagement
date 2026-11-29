@@ -5,6 +5,7 @@ import '@/areas/admin/theme/admin.css';
 import './public-theme.css';
 import { getPartnerApplicationForEdit, resubmitPartnerApplication, type PartnerApplicationEditView } from '@/api/partnerApplicationsApi';
 import type { PartnerBusinessType, PartnerDocumentFiles, PartnerRegistrationFields } from '@/api/partnerRegistrationApi';
+import { formatBirthDate, latestAdultBirthDate } from '@/utils/representativeIdentity';
 import { takeHashParams } from './partnerApplyForm';
 import { PublicTopBar } from './partner-register/PublicTopBar';
 import { Checkbox, Notice, NumberStepper, PositionSelect, TextInput } from './partner-register/ui';
@@ -29,7 +30,7 @@ const text = (value: string | number | null | undefined) => (value === null || v
 /** Trường chữ của hồ sơ → khóa mục Admin yêu cầu (khớp PartnerInfoItems). */
 type FieldKey =
   | 'fullName' | 'position' | 'phone' | 'businessName' | 'taxCode' | 'businessAddress' | 'legalRepresentativeName'
-  | 'legalRepresentativePosition' | 'lotCount' | 'primaryLotAddress' | 'operatingHours' | 'estimatedSlots';
+  | 'legalRepresentativePosition' | 'legalRepresentativeIdNumber' | 'legalRepresentativeDateOfBirth' | 'lotCount' | 'primaryLotAddress' | 'operatingHours' | 'estimatedSlots';
 
 /**
  * /partner/apply/edit#code=PA-…&token=… – đối tác bổ sung hồ sơ theo yêu cầu của ParkMaster (US-116 T4, Figma 221:157). Chỉ các mục Admin
@@ -105,6 +106,9 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
     businessAddress: text(view.businessAddress),
     legalRepresentativeName: text(view.legalRepresentativeName),
     legalRepresentativePosition: text(view.legalRepresentativePosition),
+    // Số CCCD không trả về: để trống = giữ số đang lưu.
+    legalRepresentativeIdNumber: '',
+    legalRepresentativeDateOfBirth: text(view.legalRepresentativeDateOfBirth),
     lotCount: view.lotCount,
     primaryLotAddress: text(view.primaryLotAddress),
     operatingHours: text(view.operatingHours),
@@ -186,6 +190,8 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
       businessAddress: values.businessAddress,
       legalRepresentativeName: values.legalRepresentativeName,
       legalRepresentativePosition: values.legalRepresentativePosition,
+      legalRepresentativeIdNumber: values.legalRepresentativeIdNumber,
+      legalRepresentativeDateOfBirth: values.legalRepresentativeDateOfBirth,
       lotCount: String(values.lotCount),
       primaryLotAddress: values.primaryLotAddress,
       estimatedCarSlots: values.car,
@@ -261,6 +267,40 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
         <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
           {text_('edit-rep', 'Người đại diện pháp luật', 'legalRepresentativeName', 'legalRepresentativeName', { required: true, maxLength: 200 })}
           {position_('edit-repPosition', 'Chức vụ người đại diện', 'Chức vụ khác của người đại diện', 'legalRepresentativePosition', REPRESENTATIVE_POSITIONS)}
+          {can('legalRepresentativeIdNumber') ? (
+            <TextInput
+              id="edit-repIdNumber"
+              label="Số CCCD người đại diện"
+              required={requested.includes('legalRepresentativeIdNumber')}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Nhập 12 chữ số"
+              helper={
+                view.legalRepresentativeIdNumberMasked
+                  ? `Đang lưu ${view.legalRepresentativeIdNumberMasked}${requested.includes('legalRepresentativeIdNumber') ? '' : '. Để trống nếu không đổi'}`
+                  : undefined
+              }
+              value={values.legalRepresentativeIdNumber}
+              onChange={(e) => set('legalRepresentativeIdNumber', e.target.value.replace(/\D/g, '').slice(0, 12))}
+              disabled={busy}
+            />
+          ) : (
+            <TextInput id="edit-repIdNumber" label="Số CCCD người đại diện" value={view.legalRepresentativeIdNumberMasked ?? ''} readOnly locked />
+          )}
+          {can('legalRepresentativeDateOfBirth') ? (
+            <TextInput
+              id="edit-repBirthDate"
+              label="Ngày sinh người đại diện"
+              required={requested.includes('legalRepresentativeDateOfBirth')}
+              type="date"
+              max={latestAdultBirthDate()}
+              value={values.legalRepresentativeDateOfBirth}
+              onChange={(e) => set('legalRepresentativeDateOfBirth', e.target.value)}
+              disabled={busy}
+            />
+          ) : (
+            <TextInput id="edit-repBirthDate" label="Ngày sinh người đại diện" value={formatBirthDate(values.legalRepresentativeDateOfBirth)} readOnly locked />
+          )}
         </div>
         {can('lotCount') ? (
           <NumberStepper id="edit-lotCount" label="Số bãi" required min={1} max={100} value={values.lotCount} onChange={(v) => set('lotCount', v)} disabled={busy} />

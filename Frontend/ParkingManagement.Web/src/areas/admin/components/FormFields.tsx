@@ -79,7 +79,7 @@ interface TextFieldProps {
   placeholder?: string;
   helper?: string;
   error?: string | null;
-  type?: 'text' | 'number' | 'email';
+  type?: 'text' | 'number' | 'email' | 'date';
   readOnly?: boolean;
   disabled?: boolean;
   maxLength?: number;

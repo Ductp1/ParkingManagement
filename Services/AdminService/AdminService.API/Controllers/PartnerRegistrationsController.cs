@@ -55,7 +55,7 @@ public sealed class PartnerRegistrationsController(
         var request = new SubmitPartnerApplicationRequest(form.FullName, form.Email, form.Phone, form.Position, form.BusinessType,
             form.BusinessName, form.TaxCode, form.BusinessAddress, form.LegalRepresentativeName, form.LegalRepresentativePosition,
             form.LotCount, form.PrimaryLotAddress, form.EstimatedCarSlots, form.EstimatedMotorbikeSlots, form.OperatingHours,
-            form.ConsentAccepted);
+            form.ConsentAccepted, form.LegalRepresentativeIdNumber, form.LegalRepresentativeDateOfBirth);
         var applicant = currentUser.UserId is { } userId ? new PartnerApplicant(userId, IsLotOwner()) : null;
         var receipt = await submit.ExecuteAsync(applicant, request, documents, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, receipt);
@@ -106,6 +106,9 @@ public sealed class PartnerRegistrationForm
     public string? BusinessAddress { get; init; }
     public string? LegalRepresentativeName { get; init; }
     public string? LegalRepresentativePosition { get; init; }
+    public string? LegalRepresentativeIdNumber { get; init; }
+    /// <summary>yyyy-MM-dd.</summary>
+    public DateOnly? LegalRepresentativeDateOfBirth { get; init; }
     public int? LotCount { get; init; }
     public string? PrimaryLotAddress { get; init; }
     public int? EstimatedCarSlots { get; init; }

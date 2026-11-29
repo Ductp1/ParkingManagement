@@ -19,6 +19,9 @@ export interface PartnerRegistrationFields {
   businessAddress: string;
   legalRepresentativeName: string;
   legalRepresentativePosition: string;
+  legalRepresentativeIdNumber: string;
+  /** yyyy-MM-dd */
+  legalRepresentativeDateOfBirth: string;
   lotCount: string;
   primaryLotAddress: string;
   estimatedCarSlots: string;
