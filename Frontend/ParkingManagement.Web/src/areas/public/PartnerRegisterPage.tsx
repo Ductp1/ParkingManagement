@@ -49,6 +49,8 @@ const ERROR_KEYS: Partial<Record<keyof RegistrationForm, FieldKey[]>> = {
   representativeIsMe: ['legalRepresentativeName', 'legalRepresentativePosition'],
   fullName: ['fullName', 'legalRepresentativeName'],
   position: ['position', 'legalRepresentativePosition'],
+  businessAddress: ['businessAddress', 'lotAddress'],
+  lotSameAsBusiness: ['lotAddress'],
 };
 
 const AUTOSAVE_MS = 800;

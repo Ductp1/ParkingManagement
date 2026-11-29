@@ -42,6 +42,7 @@ export interface RegistrationForm {
   legalRepresentativeName: string;
   legalRepresentativePosition: string;
   lotCount: number;
+  lotSameAsBusiness: boolean;
   lotAddress: AddressParts;
   openTime: string;
   closeTime: string;
@@ -66,6 +67,7 @@ export const createEmptyForm = (): RegistrationForm => ({
   legalRepresentativeName: '',
   legalRepresentativePosition: '',
   lotCount: 1,
+  lotSameAsBusiness: false,
   lotAddress: { ...EMPTY_ADDRESS },
   openTime: '',
   closeTime: '',
@@ -274,6 +276,9 @@ export const representativeOf = (form: RegistrationForm) =>
     ? { name: form.fullName, position: form.position }
     : { name: form.legalRepresentativeName, position: form.legalRepresentativePosition };
 
+/** "Trùng địa chỉ trụ sở" → lấy địa chỉ ở bước 2; địa chỉ bãi gõ riêng vẫn giữ để bỏ chọn là có lại. */
+export const lotAddressOf = (form: RegistrationForm) => (form.lotSameAsBusiness ? form.businessAddress : form.lotAddress);
+
 export const toSubmitFields = (form: RegistrationForm): PartnerRegistrationFields => {
   const rep = representativeOf(form);
   return {
@@ -288,7 +293,7 @@ export const toSubmitFields = (form: RegistrationForm): PartnerRegistrationField
     legalRepresentativeName: rep.name.trim(),
     legalRepresentativePosition: rep.position.trim(),
     lotCount: String(form.lotCount),
-    primaryLotAddress: composeAddress(form.lotAddress),
+    primaryLotAddress: composeAddress(lotAddressOf(form)),
     estimatedCarSlots: form.estimatedCarSlots.trim(),
     estimatedMotorbikeSlots: form.estimatedMotorbikeSlots.trim(),
     operatingHours: composeOperatingHours(form),
@@ -354,7 +359,7 @@ export const validateStep = (step: StepId, form: RegistrationForm, files: Partne
     case 3:
       return clean({
         lotCount: !Number.isInteger(form.lotCount) || form.lotCount < 1 || form.lotCount > 100 ? 'Số bãi dự kiến phải từ 1 đến 100' : undefined,
-        lotAddress: address(form.lotAddress, 'Vui lòng nhập đầy đủ địa chỉ bãi chính', 'Địa chỉ bãi chính'),
+        lotAddress: address(lotAddressOf(form), 'Vui lòng nhập đầy đủ địa chỉ bãi chính', 'Địa chỉ bãi chính'),
         operatingHours:
           form.open24h || (!form.openTime && !form.closeTime)
             ? undefined

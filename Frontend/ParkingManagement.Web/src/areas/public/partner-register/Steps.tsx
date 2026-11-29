@@ -7,6 +7,7 @@ import {
   businessLabels,
   composeAddress,
   DOCUMENTS,
+  lotAddressOf,
   maskEmail,
   REPRESENTATIVE_POSITIONS,
   representativeOf,
@@ -16,6 +17,7 @@ import {
   type RegistrationForm,
   type StepId,
 } from './registrationForm';
+import { LotMapPicker } from './LotMapPicker';
 import { Checkbox, Field, FieldMessage, Notice, NumberStepper, PositionSelect, TextInput, Toggle } from './ui';
 import { buttonClass, inputClass, messageId } from './styles';
 import { UploadRow } from './UploadRow';
@@ -119,6 +121,7 @@ function AddressFields({
   onChange,
   error,
   disabled,
+  readOnly,
 }: {
   id: 'pr-businessAddress' | 'pr-lotAddress';
   label: string;
@@ -126,6 +129,7 @@ function AddressFields({
   onChange: (next: AddressParts) => void;
   error?: string;
   disabled?: boolean;
+  readOnly?: boolean;
 }) {
   const describedBy = error ? messageId(id) : undefined;
   const invalid = (part: keyof AddressParts) => Boolean(error) && (!value[part].trim() || composeAddress(value).length > 500);
@@ -138,6 +142,7 @@ function AddressFields({
       autoComplete={autoComplete}
       maxLength={200}
       disabled={disabled}
+      readOnly={readOnly}
       aria-required
       aria-invalid={invalid(part) || undefined}
       aria-describedby={describedBy}
@@ -310,13 +315,18 @@ export function LotStep({ form, update, errors, disabled }: StepProps) {
         error={errors.lotCount}
         disabled={disabled}
       />
+      <Checkbox id="pr-lotSameAsBusiness" checked={form.lotSameAsBusiness} onChange={(lotSameAsBusiness) => update({ lotSameAsBusiness })} disabled={disabled}>
+        Bãi chính trùng địa chỉ trụ sở
+      </Checkbox>
+      {!form.lotSameAsBusiness && <LotMapPicker onAddress={(lotAddress) => update({ lotAddress })} disabled={disabled} />}
       <AddressFields
         id="pr-lotAddress"
         label="Địa chỉ bãi chính"
-        value={form.lotAddress}
+        value={lotAddressOf(form)}
         onChange={(lotAddress) => update({ lotAddress })}
         error={errors.lotAddress}
         disabled={disabled}
+        readOnly={form.lotSameAsBusiness}
       />
 
       <fieldset id="pr-operatingHours" tabIndex={-1} className="flex flex-col gap-3 outline-none">
@@ -492,7 +502,7 @@ export function ReviewStep({
         </ReviewSection>
         <ReviewSection title="Bãi đỗ dự kiến" step={3} onEdit={onEdit} locked={disabled}>
           <Row label="Số bãi" value={String(form.lotCount)} />
-          <Row label="Địa chỉ bãi chính" value={composeAddress(form.lotAddress)} />
+          <Row label="Địa chỉ bãi chính" value={composeAddress(lotAddressOf(form))} />
           <Row label="Giờ hoạt động" value={hours} />
           <Row label="Sức chứa ước tính" value={capacity} />
         </ReviewSection>

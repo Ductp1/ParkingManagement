@@ -224,6 +224,31 @@ describe('PartnerRegisterPage – wizard 5 bước (US-053, Figma Partner Regist
     expect(screen.getByLabelText(/^Đóng cửa$/)).toHaveProperty('disabled', true);
   });
 
+  it('"Bãi chính trùng địa chỉ trụ sở": điền và khoá ô, gửi địa chỉ trụ sở; bỏ chọn thì trả lại địa chỉ đã gõ', async () => {
+    h.post.mockResolvedValue({ data: { code: 'PA-2026-0045', status: 'Submitted', submittedAtUtc: '2026-11-20T03:00:00Z' } });
+    seedDraft();
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /Bãi đỗ dự kiến/ }));
+    const street = () => screen.getByLabelText(/^Số nhà, tên đường/) as HTMLInputElement;
+    const same = () => screen.getByLabelText('Bãi chính trùng địa chỉ trụ sở');
+
+    fireEvent.click(same());
+    expect(street().value).toBe('118 Nguyễn Thị Minh Khai');
+    expect(street().readOnly).toBe(true);
+    fireEvent.click(same());
+    expect(street().value).toBe('45 Lê Lợi');
+    expect(street().readOnly).toBe(false);
+
+    fireEvent.click(same());
+    next();
+    uploadRequired();
+    next();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Tôi xác nhận thông tin/ }));
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(h.post).toHaveBeenCalledTimes(1));
+    expect((h.post.mock.calls[0][1] as FormData).get('primaryLotAddress')).toBe('118 Nguyễn Thị Minh Khai, Phường Bến Thành, TP. Hồ Chí Minh');
+  });
+
   it('upload: CCCD chỉ nhận JPG/PNG và chọn lại thì thay; file > 10 MB bị chặn; thanh dung lượng; Thay file / Xóa', () => {
     seedDraft();
     renderPage();
