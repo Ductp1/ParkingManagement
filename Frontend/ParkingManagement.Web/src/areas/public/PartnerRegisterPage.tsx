@@ -65,6 +65,8 @@ export function PartnerRegisterPage() {
 
   // Khôi phục bản nháp (Figma 13) – đọc một lần khi mở trang.
   const [draft] = useState(loadDraft);
+  // Tăng khi "Bắt đầu lại" để bước 1 dựng lại, không giữ ô "Chức vụ khác".
+  const [round, setRound] = useState(0);
   const [form, setForm] = useState<RegistrationForm>(() => draft?.form ?? createEmptyForm());
   const [files, setFiles] = useState<PartnerDocumentFiles>(EMPTY_FILES);
   const [step, setStep] = useState<StepId>(() => draft?.step ?? 1);
@@ -206,6 +208,7 @@ export function PartnerRegisterPage() {
   };
 
   const startOver = () => {
+    setRound((r) => r + 1);
     clearDraft();
     dirty.current = false;
     setForm({ ...createEmptyForm(), email: signedInEmail ?? '', fullName: user?.fullName ?? '', phone: user?.phone ?? '' });
@@ -402,7 +405,7 @@ export function PartnerRegisterPage() {
                     )}
 
                     {step === 1 && (
-                      <ApplicantStep {...stepProps} signedInEmail={signedInEmail} onSignOut={() => void signOut()} signingOut={signingOut} />
+                      <ApplicantStep key={round} {...stepProps} signedInEmail={signedInEmail} onSignOut={() => void signOut()} signingOut={signingOut} />
                     )}
                     {step === 2 && <BusinessStep {...stepProps} />}
                     {step === 3 && <LotStep {...stepProps} />}

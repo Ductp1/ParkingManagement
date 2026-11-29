@@ -336,6 +336,16 @@ describe('PartnerRegisterPage – wizard 5 bước (US-053, Figma Partner Regist
     expect((screen.getByLabelText(/^Họ và tên/) as HTMLInputElement).value).toBe('');
   });
 
+  it('"Bắt đầu lại" khi đang ở "Khác" → danh sách về "Chọn chức vụ"', () => {
+    seedDraft({ position: 'Kế toán trưởng' });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /Người đăng ký/ }));
+    type(/^Chức vụ khác$/, 'Kế toán');
+    fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu lại' }));
+    expect(screen.queryByLabelText('Chức vụ khác')).toBeNull();
+    expect((screen.getByLabelText(/^Chức vụ$/) as HTMLSelectElement).value).toBe('');
+  });
+
   it('bản nháp quá 7 ngày bị bỏ', () => {
     seedDraft({}, Date.now() - 8 * 24 * 60 * 60 * 1000);
     renderPage();
@@ -384,6 +394,52 @@ describe('PartnerRegisterPage – wizard 5 bước (US-053, Figma Partner Regist
     expect(email.value).toBe('nguyen...@gmail.com');
     expect((screen.getByLabelText(/^Họ và tên/) as HTMLInputElement).value).toBe('Nguyễn Văn An');
     expect((screen.getByLabelText(/^Số điện thoại/) as HTMLInputElement).value).toBe('0901234567');
+  });
+
+  it('Chức vụ: chọn từ danh sách; "Khác" mở ô nhập, giữ ô khi gõ trùng một mục; danh sách người đại diện ngắn hơn', () => {
+    renderPage();
+    const select = screen.getByLabelText(/^Chức vụ$/) as HTMLSelectElement;
+    const options = (el: HTMLSelectElement) => Array.from(el.options, (o) => o.textContent);
+    expect(options(select)).toEqual(['Chọn chức vụ', 'Chủ hộ kinh doanh', 'Chủ doanh nghiệp', 'Giám đốc', 'Phó Giám đốc', 'Quản lý bãi', 'Người được ủy quyền', 'Khác']);
+    expect(screen.queryByLabelText('Chức vụ khác')).toBeNull();
+
+    fillApplicant();
+    fireEvent.change(select, { target: { value: '__other__' } });
+    expect((screen.getByLabelText('Chức vụ khác') as HTMLInputElement).value).toBe('');
+    type(/^Chức vụ khác$/, 'Giám đốc');
+    expect(screen.getByLabelText('Chức vụ khác')).toBeTruthy();
+    type(/^Chức vụ khác$/, 'Kế toán trưởng');
+
+    next();
+    expect(options(screen.getByLabelText(/^Chức vụ người đại diện$/) as HTMLSelectElement)).toEqual(['Chọn chức vụ', 'Chủ hộ kinh doanh', 'Chủ doanh nghiệp', 'Giám đốc', 'Phó Giám đốc', 'Khác']);
+    fireEvent.click(screen.getByRole('button', { name: /Người đăng ký/ }));
+    expect((screen.getByLabelText('Chức vụ khác') as HTMLInputElement).value).toBe('Kế toán trưởng');
+
+    fireEvent.change(screen.getByLabelText(/^Chức vụ$/), { target: { value: '' } });
+    expect(screen.queryByLabelText('Chức vụ khác')).toBeNull();
+  });
+
+  it('bản nháp cũ gõ tự do → hiện dưới "Khác", giữ nguyên chữ ở bước Xem lại và khi gửi', async () => {
+    h.post.mockResolvedValue({ data: { code: 'PA-2026-0044', status: 'Submitted', submittedAtUtc: '2026-11-20T03:00:00Z' } });
+    seedDraft({ position: 'giám đốc điều hành', representativeIsMe: false, legalRepresentativeName: 'Trần Minh', legalRepresentativePosition: 'Chủ tịch HĐQT' });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /Người đăng ký/ }));
+    expect((screen.getByLabelText(/^Chức vụ$/) as HTMLSelectElement).value).toBe('__other__');
+    expect((screen.getByLabelText('Chức vụ khác') as HTMLInputElement).value).toBe('giám đốc điều hành');
+    next();
+    expect((screen.getByLabelText('Chức vụ khác của người đại diện') as HTMLInputElement).value).toBe('Chủ tịch HĐQT');
+    next();
+    next();
+    uploadRequired();
+    next();
+    expect(screen.getByText('giám đốc điều hành')).toBeTruthy();
+    expect(screen.getByText('Chủ tịch HĐQT')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Tôi xác nhận thông tin/ }));
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(h.post).toHaveBeenCalledTimes(1));
+    const form = h.post.mock.calls[0][1] as FormData;
+    expect(form.get('position')).toBe('giám đốc điều hành');
+    expect(form.get('legalRepresentativePosition')).toBe('Chủ tịch HĐQT');
   });
 
   it('stepper đánh dấu bước hiện tại bằng aria-current', () => {

@@ -1,7 +1,7 @@
 /** Class dùng chung của trang Đăng ký đối tác (token --admin-*, giá trị trang công khai ở ../public-theme.css). */
 
 export const inputClass = (error?: string | null) =>
-  `h-11 w-full min-w-0 rounded-lg border px-3 text-sm text-(--admin-text-primary) placeholder:text-(--admin-text-placeholder) outline-none transition-colors focus-visible:border-(--admin-brand-navy-900) focus-visible:ring-2 focus-visible:ring-(--admin-brand-navy-900)/25 read-only:bg-(--admin-surface-page) disabled:cursor-not-allowed disabled:bg-(--admin-surface-row-alt) disabled:text-(--admin-text-secondary) ${
+  `h-11 w-full min-w-0 rounded-lg border px-3 text-sm text-(--admin-text-primary) placeholder:text-(--admin-text-placeholder) outline-none transition-colors focus-visible:border-(--admin-brand-navy-900) focus-visible:ring-2 focus-visible:ring-(--admin-brand-navy-900)/25 [&[readonly]]:bg-(--admin-surface-page) disabled:cursor-not-allowed disabled:bg-(--admin-surface-row-alt) disabled:text-(--admin-text-secondary) ${
     error ? 'border-(--admin-status-danger) bg-(--admin-surface-danger)' : 'border-(--admin-border-default) bg-(--admin-surface-card)'
   }`;
 

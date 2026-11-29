@@ -1,5 +1,5 @@
-import type { InputHTMLAttributes, ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Info, Lock, Minus, Plus, X } from 'lucide-react';
+import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Info, Lock, Minus, Plus, X } from 'lucide-react';
 import { inputClass, messageId } from './styles';
 
 /**
@@ -84,6 +84,80 @@ export function TextInput({ id, label, required, helper, error, compact, suffix,
           <Lock size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-(--admin-text-secondary)" />
         )}
       </div>
+    </Field>
+  );
+}
+
+const OTHER = '__other__';
+
+/** Chọn chức vụ từ danh sách; "Khác" mở ô gõ tự do. Chỉ đọc / khoá thì hiện như ô chữ. */
+export function PositionSelect({
+  id,
+  label,
+  otherLabel,
+  options,
+  value,
+  onChange,
+  error,
+  disabled,
+  readOnly,
+  locked,
+}: {
+  id: string;
+  label: string;
+  otherLabel: string;
+  options: readonly string[];
+  value: string;
+  onChange: (value: string) => void;
+  error?: string | null;
+  disabled?: boolean;
+  readOnly?: boolean;
+  locked?: boolean;
+}) {
+  const [pickedOther, setPickedOther] = useState(false);
+  if (readOnly) return <TextInput id={id} label={label} value={value} readOnly locked={locked} error={error} disabled={disabled} />;
+  const other = value ? pickedOther || !options.includes(value) : pickedOther;
+  const invalid = { 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? messageId(id) : undefined };
+  return (
+    <Field id={id} label={label} error={error}>
+      <div className="relative">
+        <select
+          id={id}
+          className={`${inputClass(error)} appearance-none pr-10`}
+          value={other ? OTHER : value}
+          disabled={disabled}
+          onChange={(e) => {
+            const picked = e.target.value === OTHER;
+            setPickedOther(picked);
+            onChange(picked ? '' : e.target.value);
+          }}
+          {...invalid}
+        >
+          <option value="">Chọn chức vụ</option>
+          {options.map((option) => (
+            <option key={option}>{option}</option>
+          ))}
+          <option value={OTHER}>Khác</option>
+        </select>
+        <ChevronDown size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-(--admin-text-secondary)" />
+      </div>
+      {other && (
+        <input
+          aria-label={otherLabel}
+          className={inputClass(error)}
+          value={value}
+          maxLength={100}
+          placeholder="Nhập chức vụ"
+          autoComplete="organization-title"
+          disabled={disabled}
+          onChange={(e) => {
+            // Giữ ô nhập khi chữ đang gõ trùng một mục trong danh sách.
+            setPickedOther(true);
+            onChange(e.target.value);
+          }}
+          {...invalid}
+        />
+      )}
     </Field>
   );
 }

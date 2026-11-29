@@ -3,10 +3,12 @@ import { Lock } from 'lucide-react';
 import { PARTNER_DOCUMENT_LIMITS as LIMITS, type PartnerDocumentFiles, type PartnerDocumentKind } from '@/api/partnerRegistrationApi';
 import {
   allFiles,
+  APPLICANT_POSITIONS,
   businessLabels,
   composeAddress,
   DOCUMENTS,
   maskEmail,
+  REPRESENTATIVE_POSITIONS,
   representativeOf,
   usedMegabytes,
   type AddressParts,
@@ -14,7 +16,7 @@ import {
   type RegistrationForm,
   type StepId,
 } from './registrationForm';
-import { Checkbox, Field, FieldMessage, Notice, NumberStepper, TextInput, Toggle } from './ui';
+import { Checkbox, Field, FieldMessage, Notice, NumberStepper, PositionSelect, TextInput, Toggle } from './ui';
 import { buttonClass, inputClass, messageId } from './styles';
 import { UploadRow } from './UploadRow';
 
@@ -63,14 +65,13 @@ export function ApplicantStep({
           error={errors.fullName}
           disabled={disabled}
         />
-        <TextInput
+        <PositionSelect
           id="pr-position"
           label="Chức vụ"
-          autoComplete="organization-title"
-          maxLength={100}
-          placeholder="Giám đốc, quản lý…"
+          otherLabel="Chức vụ khác"
+          options={APPLICANT_POSITIONS}
           value={form.position}
-          onChange={(e) => update({ position: e.target.value })}
+          onChange={(position) => update({ position })}
           error={errors.position}
           disabled={disabled}
         />
@@ -261,13 +262,13 @@ export function BusinessStep({ form, update, errors, disabled }: StepProps) {
           error={errors.legalRepresentativeName}
           disabled={disabled}
         />
-        <TextInput
+        <PositionSelect
           id="pr-legalRepresentativePosition"
           label="Chức vụ người đại diện"
-          maxLength={100}
-          placeholder="Giám đốc, chủ hộ…"
+          otherLabel="Chức vụ khác của người đại diện"
+          options={REPRESENTATIVE_POSITIONS}
           value={rep.position}
-          onChange={(e) => update({ legalRepresentativePosition: e.target.value })}
+          onChange={(legalRepresentativePosition) => update({ legalRepresentativePosition })}
           readOnly={form.representativeIsMe}
           error={errors.legalRepresentativePosition}
           disabled={disabled}

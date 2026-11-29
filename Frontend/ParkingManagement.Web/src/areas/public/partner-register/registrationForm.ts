@@ -125,6 +125,10 @@ export const FIELD_STEP: Record<FieldKey, StepId> = {
   consentAccepted: 5,
 };
 
+/** Lựa chọn "Chức vụ"; chữ ngoài danh sách (kể cả nháp / hồ sơ cũ) hiện dưới "Khác". Server chỉ nhận chuỗi. */
+export const APPLICANT_POSITIONS = ['Chủ hộ kinh doanh', 'Chủ doanh nghiệp', 'Giám đốc', 'Phó Giám đốc', 'Quản lý bãi', 'Người được ủy quyền'];
+export const REPRESENTATIVE_POSITIONS = APPLICANT_POSITIONS.filter((p) => p !== 'Quản lý bãi' && p !== 'Người được ủy quyền');
+
 /** Nhãn đổi theo loại hình (Figma 3 business / 3b household). */
 export const businessLabels = (type: PartnerBusinessType) =>
   type === 'HouseholdBusiness'

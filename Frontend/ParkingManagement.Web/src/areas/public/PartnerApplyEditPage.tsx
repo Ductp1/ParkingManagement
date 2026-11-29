@@ -7,11 +7,11 @@ import { getPartnerApplicationForEdit, resubmitPartnerApplication, type PartnerA
 import type { PartnerBusinessType, PartnerDocumentFiles, PartnerRegistrationFields } from '@/api/partnerRegistrationApi';
 import { takeHashParams } from './partnerApplyForm';
 import { PublicTopBar } from './partner-register/PublicTopBar';
-import { Checkbox, Notice, NumberStepper, TextInput } from './partner-register/ui';
+import { Checkbox, Notice, NumberStepper, PositionSelect, TextInput } from './partner-register/ui';
 import { UploadRow } from './partner-register/UploadRow';
 import { buttonClass } from './partner-register/styles';
 import { SupportText } from './partner-register/SidebarCards';
-import { applyPick, DOCUMENTS, EMPTY_FILES, formatBytes } from './partner-register/registrationForm';
+import { APPLICANT_POSITIONS, applyPick, DOCUMENTS, EMPTY_FILES, formatBytes, REPRESENTATIVE_POSITIONS } from './partner-register/registrationForm';
 
 const dueText = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : null;
@@ -141,6 +141,20 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
     />
   );
 
+  const position_ = (id: string, label: string, otherLabel: string, key: 'position' | 'legalRepresentativePosition', options: string[]) => (
+    <PositionSelect
+      id={id}
+      label={label}
+      otherLabel={otherLabel}
+      options={options}
+      value={values[key]}
+      onChange={(value) => set(key, value)}
+      readOnly={!can(key)}
+      locked={!can(key)}
+      disabled={busy}
+    />
+  );
+
   const onPick = (kind: (typeof DOCUMENTS)[number]['kind'], picked: File[], replacing?: File) => {
     const spec = DOCUMENTS.find((d) => d.kind === kind)!;
     const result = applyPick(files, spec, picked, replacing);
@@ -238,7 +252,7 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
         <TextInput id="edit-email" label="Email" value={view.email} readOnly locked />
         <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
           {text_('edit-fullName', 'Họ và tên', 'fullName', 'fullName', { required: true, maxLength: 200 })}
-          {text_('edit-position', 'Chức vụ', 'position', 'position', { maxLength: 100 })}
+          {position_('edit-position', 'Chức vụ', 'Chức vụ khác', 'position', APPLICANT_POSITIONS)}
           {text_('edit-phone', 'Số điện thoại', 'phone', 'phone', { required: true, maxLength: 20 })}
           {text_('edit-taxCode', 'Mã số thuế', 'taxCode', 'taxCode', { required: true, maxLength: 14, inputMode: 'numeric' })}
         </div>
@@ -246,7 +260,7 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
         {text_('edit-businessAddress', 'Địa chỉ trụ sở', 'businessAddress', 'businessAddress', { required: true, maxLength: 500 })}
         <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
           {text_('edit-rep', 'Người đại diện pháp luật', 'legalRepresentativeName', 'legalRepresentativeName', { required: true, maxLength: 200 })}
-          {text_('edit-repPosition', 'Chức vụ người đại diện', 'legalRepresentativePosition', 'legalRepresentativePosition', { maxLength: 100 })}
+          {position_('edit-repPosition', 'Chức vụ người đại diện', 'Chức vụ khác của người đại diện', 'legalRepresentativePosition', REPRESENTATIVE_POSITIONS)}
         </div>
         {can('lotCount') ? (
           <NumberStepper id="edit-lotCount" label="Số bãi" required min={1} max={100} value={values.lotCount} onChange={(v) => set('lotCount', v)} disabled={busy} />
