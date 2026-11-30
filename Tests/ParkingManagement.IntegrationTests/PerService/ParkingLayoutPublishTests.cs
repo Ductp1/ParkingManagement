@@ -54,6 +54,48 @@ public class ParkingLayoutPublishTests(ServiceHostFixture<ParkingLotsController,
         await AssertActiveSlotsAre(rotated);
     }
 
+    [Fact]
+    public async Task Lot_available_counter_follows_the_slots()
+    {
+        var floor = await Query(db => db.Floors.AsNoTracking().Include(f => f.Zone).SingleAsync(f => f.Id == FloorId));
+        var lotId = floor.Zone.ParkingLotId;
+        Task<int> Counter() => Query(db => db.ParkingLots.Where(l => l.Id == lotId).Select(l => l.AvailableSlots).SingleAsync());
+        Task<int> Free() => Query(async db =>
+        {
+            var total = await db.ParkingLots.Where(l => l.Id == lotId).Select(l => l.TotalSlots).SingleAsync();
+            return Math.Min(total, await db.Slots.CountAsync(s => s.Floor.Zone.ParkingLotId == lotId && s.IsActive
+                && s.State == SlotState.Available && !s.Floor.IsClosed && !s.Floor.Zone.IsClosed));
+        });
+        // Bãi tạo mới: bộ đếm kẹt ở 0 (ghi thẳng, không qua SaveChanges).
+        await Query(db => db.ParkingLots.Where(l => l.Id == lotId).ExecuteUpdateAsync(u => u.SetProperty(l => l.AvailableSlots, 0)));
+
+        await Query(async db =>
+        {
+            var slot = await db.Slots.FirstAsync(s => s.FloorId == FloorId && s.IsActive && s.State == SlotState.Available);
+            slot.State = SlotState.Maintenance;
+            return await db.SaveChangesAsync();
+        });
+
+        var expected = await Free();
+        Assert.True(expected > 0);
+        Assert.Equal(expected, await Counter());
+
+        // Đóng tầng → ô của tầng đó không còn tính là trống.
+        await Query(async db =>
+        {
+            (await db.Floors.SingleAsync(f => f.Id == FloorId)).IsClosed = true;
+            return await db.SaveChangesAsync();
+        });
+        Assert.Equal(await Free(), await Counter());
+        await Query(async db =>
+        {
+            (await db.Floors.SingleAsync(f => f.Id == FloorId)).IsClosed = false;
+            (await db.Slots.FirstAsync(s => s.FloorId == FloorId && s.State == SlotState.Maintenance)).State = SlotState.Available;
+            return await db.SaveChangesAsync();
+        });
+        Assert.Equal(await Free(), await Counter());
+    }
+
     private static LayoutCellInputDto At(Slot s, int x, int y) => new(x, y, "slot", s.Code, s.SlotType, s.MaxVehicleType);
 
     private async Task<FloorLayoutDto> Publish(int columns, int rows, IReadOnlyList<LayoutCellInputDto> cells)
