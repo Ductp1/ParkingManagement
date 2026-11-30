@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using ParkingManagement.SharedKernel.Exceptions;
 
@@ -84,3 +87,22 @@ public sealed partial record BankAccount(string Bin, string BankName, string Acc
 
 /// <summary>[AdminService] File đã lưu qua IFileStorage: khóa lưu trữ, kiểu nội dung và SHA-256 (hex thường) để kiểm tra toàn vẹn.</summary>
 public sealed record StoredFile(string Key, string ContentType, string Sha256);
+
+/// <summary>
+/// Mã kiểm tra in ở chân mọi trang hợp đồng và hiện cho Admin cạnh từng phiên bản (Q5, 30/11 – thay kiểm bằng AI / OCR):
+/// Admin so mã trên bản scan đã ký với mã của phiên bản chờ ký. Mã đổi khi số hợp đồng, phiên bản hoặc điều khoản đổi.
+/// Không phải chữ ký số – chỉ giúp phát hiện ký nhầm phiên bản / bản bị sửa tay.
+/// </summary>
+public static class ContractVerification
+{
+    public static string Code(string contractNumber, int version, decimal commissionRate, DateOnly? effectiveFrom, int? termMonths,
+        string? specialTerms)
+    {
+        var canonical = string.Join('|', contractNumber, version.ToString(CultureInfo.InvariantCulture),
+            commissionRate.ToString("0.####", CultureInfo.InvariantCulture),
+            effectiveFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
+            termMonths?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, specialTerms ?? string.Empty);
+        var hex = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+        return $"{hex[..4]}-{hex[4..8]}-{hex[8..12]}";
+    }
+}

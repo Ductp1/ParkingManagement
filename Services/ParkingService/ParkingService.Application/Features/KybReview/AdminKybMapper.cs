@@ -9,8 +9,8 @@ namespace ParkingService.Application.Features.KybReview;
 /// <summary>Chuyển dữ liệu thô của cổng đọc sang DTO Admin, kèm các phép tính nghiệp vụ hiển thị (GPS, điều kiện duyệt).</summary>
 public static class AdminKybMapper
 {
-    /// <summary>Ảnh hiện trường lệch quá ngưỡng này so với tọa độ bãi → cảnh báo cho Admin (US-054 đã chặn nộp khi &gt; 500 m).</summary>
-    public const double GpsWarningMeters = 100;
+    /// <summary>Cùng ngưỡng cảnh báo phía chủ bãi (KybApplication.PhotoGpsWarningMeters).</summary>
+    public const double GpsWarningMeters = KybApplication.PhotoGpsWarningMeters;
 
     public static AdminKybApplicationSummaryDto ToDto(this AdminKybListRow r) => new(
         r.Id, r.ParkingLotId, r.ParkingLotName, r.ParkingLotAddress, r.City, r.District, r.OwnerProfileId, r.TotalSlots,
@@ -32,7 +32,8 @@ public static class AdminKybMapper
             r.Id, r.Status.ToString(), r.BusinessLicenseUrl, ParsePhotos(r.SitePhotoUrlsJson), r.PhotoLatitude, r.PhotoLongitude,
             distance, distance is null || distance > GpsWarningMeters, r.FireSafetyCertificateUrl, r.FieldSurveyRequired, mandatory,
             r.FieldSurveyAtUtc, r.FieldSurveyCompletedAtUtc, r.FieldSurveyNote, r.CreatedAtUtc, r.SubmittedAtUtc, r.ReviewedByUserId,
-            r.ReviewedAtUtc, r.RejectReason, r.ReviewNote, ApprovalBlockers(r, mandatory), lot);
+            r.ReviewedAtUtc, r.RejectReason, r.ReviewNote, ApprovalBlockers(r, mandatory), lot, r.BusinessLicenseFromPartner,
+            r.FieldSurveyPassed, r.FieldSurveyorName, ParsePhotos(r.SurveyReportUrlsJson));
     }
 
     /// <summary>Các điều kiện duyệt còn thiếu (cùng điều kiện mà KybApplication.Approve kiểm tra).</summary>
@@ -45,12 +46,14 @@ public static class AdminKybMapper
             blockers.Add($"Bãi đang ở trạng thái {r.LotStatus}, không phải chờ duyệt.");
         if (surveyMandatory && r.FieldSurveyCompletedAtUtc is null)
             blockers.Add($"Bãi trên {KybApplication.FieldSurveySlotThreshold} chỗ chưa được khảo sát thực địa.");
+        if (r.FieldSurveyPassed == false)
+            blockers.Add("Khảo sát thực địa không đạt.");
         if (r.ActiveSlotCount <= 0)
             blockers.Add("Bãi chưa có sơ đồ ô đỗ đang hoạt động.");
         return blockers;
     }
 
-    private static IReadOnlyList<string> ParsePhotos(string? json)
+    public static IReadOnlyList<string> ParsePhotos(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
         try

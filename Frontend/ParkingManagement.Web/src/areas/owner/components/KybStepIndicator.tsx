@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, FileText, Camera, Flame, CalendarCheck } from 'lucide-react';
+import { Check, FileText, Camera, DollarSign, CalendarCheck } from 'lucide-react';
 
 export interface StepItem {
   step: number;
@@ -23,11 +23,12 @@ export const KybStepIndicator: React.FC<KybStepIndicatorProps> = ({
   onSelectStep,
   disabled = false,
 }) => {
+  // Q9 (30/11): 4 bước theo việc cần làm thay cho 4 loại giấy tờ.
   const steps: StepItem[] = [
     {
       step: 1,
-      title: 'Pháp lý Doanh nghiệp',
-      subtitle: 'Giấy phép ĐKKD',
+      title: 'Giấy tờ',
+      subtitle: 'ĐKKD, CCCD, PCCC',
       icon: <FileText size={18} />,
     },
     {
@@ -38,13 +39,13 @@ export const KybStepIndicator: React.FC<KybStepIndicatorProps> = ({
     },
     {
       step: 3,
-      title: 'An toàn PCCC',
-      subtitle: 'Chứng nhận PCCC',
-      icon: <Flame size={18} />,
+      title: 'Vận hành & bảng giá',
+      subtitle: 'Sơ đồ bãi, bảng giá',
+      icon: <DollarSign size={18} />,
     },
     {
       step: 4,
-      title: 'Khảo sát Thực địa',
+      title: 'Khảo sát & nộp',
       subtitle: isLargeLot
         ? 'Lịch hẹn (Bãi > 50 chỗ)'
         : 'Miễn khảo sát (Bãi ≤ 50 chỗ)',

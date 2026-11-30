@@ -46,6 +46,8 @@ export interface LotContractVersionDto {
   templateName: string | null;
   templateKind: string | null;
   templateStatus: string | null;
+  /** Mã kiểm tra in ở chân mọi trang của phiên bản này – Admin so với bản scan đã ký. */
+  verificationCode: string;
 }
 
 /** Chi tiết: ảnh chụp bãi + Bên B lúc lập hợp đồng, trạng thái ký, các phiên bản (mới nhất trước). */
@@ -122,6 +124,13 @@ export interface ReviseLotContractRequest extends LotContractTermsRequest {
 export interface SignLotContractRequest {
   confirmedVersion: number;
   signedFile: File;
+  /** Mục đã kiểm trên bản scan: pages, verificationCode, signatures, dates (bắt buộc), seal (tùy chọn). */
+  checklist: string[];
+  note?: string;
+}
+
+/** L5. */
+export interface ApproveKybWithContractRequest {
   note?: string;
 }
 

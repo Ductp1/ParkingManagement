@@ -1,4 +1,5 @@
 using AdminService.Application.Features.PartnerOnboarding;
+using AdminService.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace AdminService.Infrastructure.Persistence.Queries;
@@ -11,7 +12,7 @@ public sealed class PartnerDocumentQueries(AdminDbContext db) : IPartnerDocument
 
     public async Task<IReadOnlyList<PartnerDocumentRecord>> ListAsync(int applicationId, CancellationToken cancellationToken)
         => await db.PartnerApplicationDocuments.AsNoTracking()
-            .Where(d => d.PartnerApplicationId == applicationId)
+            .Where(d => d.PartnerApplicationId == applicationId && d.SupersededAtUtc == null)
             .OrderBy(d => d.DocumentType).ThenBy(d => d.Id)
             .Select(d => new PartnerDocumentRecord(d.Id, d.PartnerApplicationId, d.DocumentType, d.FileKey, d.ContentType,
                 d.OriginalFileName, d.SizeBytes, d.CreatedAtUtc))
@@ -22,5 +23,21 @@ public sealed class PartnerDocumentQueries(AdminDbContext db) : IPartnerDocument
             .Where(d => d.Id == documentId && d.PartnerApplicationId == applicationId)
             .Select(d => new PartnerDocumentRecord(d.Id, d.PartnerApplicationId, d.DocumentType, d.FileKey, d.ContentType,
                 d.OriginalFileName, d.SizeBytes, d.CreatedAtUtc))
+            .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>Cùng điều kiện hồ sơ dùng để sinh hợp đồng bãi (LotContractRepository.FindPartnerByOwnerProfileAsync).</summary>
+    public Task<PartnerApplicationRef?> FindIssuedByOwnerAsync(int ownerProfileId, CancellationToken cancellationToken)
+        => db.PartnerApplications.AsNoTracking()
+            .Where(a => a.CreatedOwnerProfileId == ownerProfileId
+                        && (a.Status == PartnerApplicationStatus.AccountIssued || a.Status == PartnerApplicationStatus.Activated))
+            .OrderByDescending(a => a.Id)
+            .Select(a => new PartnerApplicationRef(a.Id, a.Code, a.BusinessName, a.PrimaryLotAddress, a.CreatedAtUtc, a.BusinessAddress))
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<int?> FindOwnerUserIdAsync(int ownerProfileId, CancellationToken cancellationToken)
+        => db.PartnerApplications.AsNoTracking()
+            .Where(a => a.CreatedOwnerProfileId == ownerProfileId && a.CreatedUserId != null)
+            .OrderByDescending(a => a.Id)
+            .Select(a => a.CreatedUserId)
             .FirstOrDefaultAsync(cancellationToken);
 }

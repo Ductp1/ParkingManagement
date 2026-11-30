@@ -24,4 +24,10 @@ public sealed class PaymentDbContext(DbContextOptions<PaymentDbContext> options)
     public DbSet<SettlementPeriod> SettlementPeriods => Set<SettlementPeriod>(); // US-080: lịch kỳ quyết toán
     public DbSet<RateCardAuditLog> RateCardAuditLogs => Set<RateCardAuditLog>(); // US-072: kiểm soát thay đổi giá & audit log
 
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        // OutboxDispatcher (PaymentSucceeded/Failed…) cần cột hẹn giờ thử lại, thiếu thì không gửi được sự kiện nào.
+        modelBuilder.Entity<ParkingManagement.SharedKernel.Domain.OutboxMessage>().Property(x => x.NextAttemptAtUtc);
+    }
 }
