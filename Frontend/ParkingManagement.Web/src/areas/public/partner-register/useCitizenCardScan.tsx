@@ -32,19 +32,17 @@ type ScanState =
 /**
  * Plan "Quét QR CCCD": chọn ảnh CCCD là đọc QR ngay trên máy (ảnh không gửi đi đâu ngoài lúc nộp hồ sơ) rồi điền các ô được phép.
  * - `allow`: trang bổ sung hồ sơ chỉ điền ô đang mở.
- * - "Người đại diện là tôi" mà tên trên thẻ khác họ tên bước 1 → cảnh báo, không ghi đè tên.
+ * - Tên trên thẻ khác họ tên người đăng ký (bước 1) → vẫn điền theo thẻ, kèm cảnh báo.
  */
 export function useCitizenCardScan({
   apply,
   allow = () => true,
   applicantName,
-  representativeIsMe,
   inputId = (field) => `pr-${field}`,
 }: {
   apply: (patch: Partial<RegistrationForm>) => void;
   allow?: (field: CardField) => boolean;
   applicantName?: string;
-  representativeIsMe?: boolean;
   /** id của ô nhập trên trang – để tô sáng ô vừa điền. */
   inputId?: (field: CardField) => string;
 }): { scan: (file: File) => void; slot: ReactNode; reset: () => void } {
@@ -62,9 +60,9 @@ export function useCitizenCardScan({
       const warnings = citizenCardWarnings(card);
       const fields = (Object.keys(CARD_FIELDS) as CardField[]).filter((f) => allow(f));
       const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase('vi') === b.trim().toLocaleLowerCase('vi');
-      const keepName = representativeIsMe && applicantName && !sameName(applicantName, card.fullName);
-      if (keepName) warnings.push(`Tên trên thẻ (${card.fullName}) khác họ tên người đăng ký – kiểm tra lại "Người đại diện là tôi".`);
-      const filled = fields.filter((f) => !(f === 'legalRepresentativeName' && (keepName || representativeIsMe)));
+      if (applicantName && !sameName(applicantName, card.fullName))
+        warnings.push(`Tên trên thẻ (${card.fullName}) khác họ tên người đăng ký ở bước 1 – kiểm tra lại người đại diện.`);
+      const filled = fields;
       const patch: Partial<RegistrationForm> = Object.fromEntries(filled.map((f) => [f, CARD_FIELDS[f](card)]));
       if (filled.includes('legalRepresentativeIdExpiryDate')) patch.legalRepresentativeIdExpiryEdited = false;
       apply(patch);

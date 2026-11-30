@@ -13,7 +13,6 @@ import {
   lotAddressOf,
   maskEmail,
   REPRESENTATIVE_POSITIONS,
-  representativeOf,
   usedMegabytes,
   type AddressParts,
   type FieldErrors,
@@ -304,7 +303,6 @@ export function RepresentativeStep({
   onCapture: (sides: CardSide[]) => void;
 }) {
   const labels = businessLabels(form.businessType);
-  const rep = representativeOf(form);
   const setDates = (patch: Partial<RegistrationForm>) => {
     const next = { ...form, ...patch };
     const expiry = next.legalRepresentativeIdExpiryEdited
@@ -336,10 +334,6 @@ export function RepresentativeStep({
       ))}
       {scanSlot}
 
-      <Checkbox id="pr-representativeIsMe" checked={form.representativeIsMe} onChange={(representativeIsMe) => update({ representativeIsMe })} disabled={disabled}>
-        Người đại diện là tôi
-      </Checkbox>
-
       <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
         <TextInput
           id="pr-legalRepresentativeName"
@@ -347,9 +341,8 @@ export function RepresentativeStep({
           required
           maxLength={200}
           placeholder="Nhập họ và tên"
-          value={rep.name}
+          value={form.legalRepresentativeName}
           onChange={(e) => update({ legalRepresentativeName: e.target.value })}
-          readOnly={form.representativeIsMe}
           error={errors.legalRepresentativeName}
           disabled={disabled}
         />
@@ -358,9 +351,8 @@ export function RepresentativeStep({
           label="Chức vụ người đại diện"
           otherLabel="Chức vụ khác của người đại diện"
           options={REPRESENTATIVE_POSITIONS}
-          value={rep.position}
+          value={form.legalRepresentativePosition}
           onChange={(legalRepresentativePosition) => update({ legalRepresentativePosition })}
-          readOnly={form.representativeIsMe}
           error={errors.legalRepresentativePosition}
           disabled={disabled}
         />
@@ -661,7 +653,6 @@ export function ReviewStep({
   emailShown,
 }: StepProps & { files: PartnerDocumentFiles; onEdit: (s: StepId) => void; emailShown: string }) {
   const labels = businessLabels(form.businessType);
-  const rep = representativeOf(form);
   const hours = form.open24h ? 'Mở cửa 24/7' : form.openTime && form.closeTime ? `${form.openTime}–${form.closeTime} · Không mở cửa 24/7` : '';
   const capacity = [
     form.estimatedCarSlots ? `${form.estimatedCarSlots} chỗ ô tô` : '',
@@ -688,8 +679,8 @@ export function ReviewStep({
           <Row label="Chủ tài khoản" value={form.payoutBankAccountName} />
         </ReviewSection>
         <ReviewSection title="Người đại diện" step={3} onEdit={onEdit} locked={disabled}>
-          <Row label={labels.representative} value={rep.name} />
-          <Row label="Chức vụ người đại diện" value={rep.position} />
+          <Row label={labels.representative} value={form.legalRepresentativeName} />
+          <Row label="Chức vụ người đại diện" value={form.legalRepresentativePosition} />
           <Row label="Số CCCD" value={maskCitizenId(form.legalRepresentativeIdNumber)} />
           <Row label="Ngày sinh" value={formatBirthDate(form.legalRepresentativeDateOfBirth)} />
           <Row label="Giới tính" value={form.legalRepresentativeGender} />

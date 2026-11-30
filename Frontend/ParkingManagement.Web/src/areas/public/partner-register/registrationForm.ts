@@ -44,7 +44,6 @@ export interface RegistrationForm {
   taxCode: string;
   businessName: string;
   businessAddress: AddressParts;
-  representativeIsMe: boolean;
   legalRepresentativeName: string;
   legalRepresentativePosition: string;
   /** Không lưu vào bản nháp (registrationDraft). */
@@ -85,7 +84,6 @@ export const createEmptyForm = (): RegistrationForm => ({
   taxCode: '',
   businessName: '',
   businessAddress: { ...EMPTY_ADDRESS },
-  representativeIsMe: false,
   legalRepresentativeName: '',
   legalRepresentativePosition: '',
   legalRepresentativeIdNumber: '',
@@ -334,11 +332,21 @@ export const composeAddress = (a: AddressParts) => [a.street, a.ward, a.province
 export const composeOperatingHours = (form: Pick<RegistrationForm, 'open24h' | 'openTime' | 'closeTime'>) =>
   form.open24h ? '24/7' : form.openTime && form.closeTime ? `${form.openTime}-${form.closeTime}` : '';
 
-/** "Người đại diện là tôi" → lấy họ tên / chức vụ ở bước 1. */
-export const representativeOf = (form: RegistrationForm) =>
-  form.representativeIsMe
-    ? { name: form.fullName, position: form.position }
-    : { name: form.legalRepresentativeName, position: form.legalRepresentativePosition };
+const FOLLOWS_APPLICANT = [
+  ['fullName', 'legalRepresentativeName'],
+  ['position', 'legalRepresentativePosition'],
+] as const;
+
+/**
+ * Người khai mặc định là người đại diện: họ tên / chức vụ người đại diện đi theo bước 1 cho tới khi được sửa khác
+ * (gõ tay hoặc đọc từ CCCD).
+ */
+export const applyFormPatch = (form: RegistrationForm, patch: Partial<RegistrationForm>): RegistrationForm => {
+  const next = { ...form, ...patch };
+  for (const [applicant, representative] of FOLLOWS_APPLICANT)
+    if (applicant in patch && form[representative] === form[applicant]) next[representative] = next[applicant];
+  return next;
+};
 
 /** "Trùng địa chỉ trụ sở" → lấy địa chỉ ở bước 2; địa chỉ bãi gõ riêng vẫn giữ để bỏ chọn là có lại. */
 export const lotAddressOf = (form: RegistrationForm) => (form.lotSameAsBusiness ? form.businessAddress : form.lotAddress);
@@ -351,7 +359,7 @@ export const bankOf = (form: RegistrationForm): BankAccountValue => ({
 });
 
 export const toSubmitFields = (form: RegistrationForm): PartnerRegistrationFields => {
-  const rep = representativeOf(form);
+  const rep = { name: form.legalRepresentativeName, position: form.legalRepresentativePosition };
   return {
     fullName: form.fullName.trim(),
     position: form.position.trim(),
@@ -440,7 +448,7 @@ export const validateStep = (step: StepId, form: RegistrationForm, files: Partne
       });
     }
     case 3: {
-      const rep = representativeOf(form);
+      const rep = { name: form.legalRepresentativeName, position: form.legalRepresentativePosition };
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
       const issued = form.legalRepresentativeIdIssueDate;
       const errors: FieldErrors = clean({

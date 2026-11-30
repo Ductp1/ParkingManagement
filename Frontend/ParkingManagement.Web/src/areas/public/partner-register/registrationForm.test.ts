@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { applyFormPatch,
   checkFile,
   composeOperatingHours,
   createEmptyForm,
@@ -32,14 +32,11 @@ describe('registrationForm (US-053)', () => {
     expect(composeOperatingHours({ open24h: false, openTime: '', closeTime: '' })).toBe('');
   });
 
-  it('toSubmitFields: ghép địa chỉ, chuẩn hoá SĐT, người đại diện là tôi', () => {
+  it('toSubmitFields: ghép địa chỉ, chuẩn hoá SĐT, người đại diện mặc định là người đăng ký', () => {
+    const applicant = applyFormPatch(createEmptyForm(), { fullName: ' An ', position: 'Giám đốc' });
     const fields = toSubmitFields({
-      ...createEmptyForm(),
-      fullName: ' An ',
-      position: 'Giám đốc',
+      ...applicant,
       phone: '0901.234-567',
-      representativeIsMe: true,
-      legalRepresentativeName: 'Người khác',
       businessAddress: { province: 'Hà Nội', ward: 'Phường Hàng Bạc', street: '1 Hàng Bạc' },
       open24h: true,
     });
@@ -84,5 +81,17 @@ describe('registrationForm (US-053)', () => {
     expect(JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}').form.consentAccepted).toBe(false);
     expect(loadDraft(now + 1000)?.form.fullName).toBe('An');
     expect(loadDraft(now + 7 * 24 * 60 * 60 * 1000 + 1)).toBeNull();
+  });
+});
+
+describe('applyFormPatch', () => {
+  it('người đại diện đi theo người đăng ký cho tới khi được sửa khác', () => {
+    let form = applyFormPatch(createEmptyForm(), { fullName: 'A', position: 'Giám đốc' });
+    form = applyFormPatch(form, { fullName: 'An' });
+    expect([form.legalRepresentativeName, form.legalRepresentativePosition]).toEqual(['An', 'Giám đốc']);
+
+    form = applyFormPatch(form, { legalRepresentativeName: 'Trần Thị Mẫu' });
+    form = applyFormPatch(form, { fullName: 'An Nguyễn', position: 'Quản lý' });
+    expect([form.legalRepresentativeName, form.legalRepresentativePosition]).toEqual(['Trần Thị Mẫu', 'Quản lý']);
   });
 });

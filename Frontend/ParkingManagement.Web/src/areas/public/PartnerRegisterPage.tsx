@@ -30,6 +30,7 @@ import {
   type FieldKey,
   type RegistrationForm,
   type StepId,
+  applyFormPatch,
 } from './partner-register/registrationForm';
 import { clearDraft, formatClock, loadDraft, saveDraft } from './partner-register/registrationDraft';
 import { CompactStepper, RegisterStepper, type StepStatus } from './partner-register/RegisterStepper';
@@ -49,7 +50,6 @@ const ERROR_KEYS: Partial<Record<keyof RegistrationForm, FieldKey[]>> = {
   openTime: ['operatingHours'],
   closeTime: ['operatingHours'],
   open24h: ['operatingHours'],
-  representativeIsMe: ['legalRepresentativeName', 'legalRepresentativePosition'],
   fullName: ['fullName', 'legalRepresentativeName'],
   position: ['position', 'legalRepresentativePosition'],
   businessAddress: ['businessAddress', 'lotAddress'],
@@ -102,12 +102,13 @@ export function PartnerRegisterPage() {
   const [prefilledFor, setPrefilledFor] = useState<number | null>(null);
   if (user && prefilledFor !== user.id) {
     setPrefilledFor(user.id);
-    setForm((prev) => ({
-      ...prev,
-      email: user.email?.trim() || prev.email,
-      fullName: prev.fullName || user.fullName || '',
-      phone: prev.phone || user.phone || '',
-    }));
+    setForm((prev) =>
+      applyFormPatch(prev, {
+        email: user.email?.trim() || prev.email,
+        fullName: prev.fullName || user.fullName || '',
+        phone: prev.phone || user.phone || '',
+      })
+    );
   }
 
   // Tự lưu nháp sau khi người dùng sửa (không lưu file).
@@ -139,7 +140,7 @@ export function PartnerRegisterPage() {
 
   const update = (patch: Partial<RegistrationForm>) => {
     dirty.current = true;
-    setForm((prev) => ({ ...prev, ...patch }));
+    setForm((prev) => applyFormPatch(prev, patch));
     setSubmitError(null);
     setErrors((prev) => {
       const next = { ...prev };
@@ -149,7 +150,7 @@ export function PartnerRegisterPage() {
       return next;
     });
   };
-  const cardScan = useCitizenCardScan({ apply: update, applicantName: form.fullName, representativeIsMe: form.representativeIsMe });
+  const cardScan = useCitizenCardScan({ apply: update, applicantName: form.fullName });
   // Ảnh chụp đi đúng đường của ảnh chọn từ máy (kiểm tra, đọc QR); chụp lại = thay ảnh của mặt đó.
   const camera = useCardCamera((side, file) => onPick(side, [file], files[side][0]));
 
@@ -225,7 +226,7 @@ export function PartnerRegisterPage() {
     cardScan.reset();
     clearDraft();
     dirty.current = false;
-    setForm({ ...createEmptyForm(), email: signedInEmail ?? '', fullName: user?.fullName ?? '', phone: user?.phone ?? '' });
+    setForm(applyFormPatch(createEmptyForm(), { email: signedInEmail ?? '', fullName: user?.fullName ?? '', phone: user?.phone ?? '' }));
     setFiles(EMPTY_FILES);
     setCompleted(new Set());
     setFlagged(new Set());

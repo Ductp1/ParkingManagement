@@ -69,6 +69,9 @@ export const loadDraft = (now = Date.now()): RegistrationDraft | null => {
       consentAccepted: false,
       ...NOT_SAVED,
     };
+    // Người khai mặc định là người đại diện (nháp cũ dùng ô đánh dấu nên để trống hai ô này).
+    form.legalRepresentativeName ||= form.fullName;
+    form.legalRepresentativePosition ||= form.position;
     // Thông tin CCCD / số tài khoản không được lưu → khôi phục tối đa về bước 2 để nhập lại (ảnh CCCD chọn lại ở bước 3).
     const step = Math.min(Math.max(Number(parsed.step) || 1, 1), 2) as StepId;
     return { form, step, savedAt: parsed.savedAt };

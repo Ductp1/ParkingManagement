@@ -91,10 +91,8 @@ const fillRepresentativeUnsaved = () => {
   uploadIdCards();
 };
 
-const fillRepresentative = () => {
-  fireEvent.click(screen.getByLabelText('Người đại diện là tôi'));
-  fillRepresentativeUnsaved();
-};
+/** Họ tên / chức vụ người đại diện đã đi theo bước 1 nên chỉ cần phần CCCD. */
+const fillRepresentative = () => fillRepresentativeUnsaved();
 
 const fillLot = () => {
   fillAddress('45 Lê Lợi');
@@ -125,7 +123,6 @@ const seedDraft = (patch: Partial<RegistrationForm> = {}, savedAt = Date.now()) 
     taxCode: '0312345678',
     businessName: 'Công ty TNHH Bãi đỗ An Tâm',
     businessAddress: { province: 'TP. Hồ Chí Minh', ward: 'Phường Bến Thành', street: '118 Nguyễn Thị Minh Khai' },
-    representativeIsMe: true,
     payoutBankBin: '970436',
     payoutBankName: 'Vietcombank',
     payoutBankAccountName: 'CONG TY AN TAM',
@@ -290,7 +287,7 @@ describe('PartnerRegisterPage – wizard 6 bước (US-053, Figma Partner Regist
     expect(heading()).toBe('Bước 3/6 · Người đại diện');
     expect(screen.getByLabelText(/^Chủ hộ kinh doanh/)).toBeTruthy();
 
-    fireEvent.click(screen.getByLabelText('Người đại diện là tôi'));
+    expect(screen.queryByLabelText('Người đại diện là tôi')).toBeNull();
     expect((screen.getByLabelText(/^Chủ hộ kinh doanh/) as HTMLInputElement).value).toBe('Nguyễn Văn An');
     expect((screen.getByLabelText(/^Chức vụ người đại diện/) as HTMLInputElement).value).toBe('Giám đốc');
   });
@@ -363,7 +360,7 @@ describe('PartnerRegisterPage – wizard 6 bước (US-053, Figma Partner Regist
     expect(screen.getByText('Chỉ nhận ảnh JPG hoặc PNG')).toBeTruthy();
   });
 
-  it('đọc được QR mặt trước → điền sẵn thông tin thẻ, không ghi đè tên khi "Người đại diện là tôi" khác tên trên thẻ', async () => {
+  it('đọc được QR mặt trước → điền cả họ tên theo thẻ, cảnh báo khi khác tên người đăng ký', async () => {
     const { parseCitizenCardQr } = await vi.importActual<typeof import('@/utils/citizenCardQr')>('@/utils/citizenCardQr');
     // Dữ liệu giả.
     const card = parseCitizenCardQr('079090001234|123456789|Trần Thị Mẫu|20051990|Nữ|Số 1 Đường Giả, Phường Mẫu, TP. Thử|01062021');
@@ -381,7 +378,7 @@ describe('PartnerRegisterPage – wizard 6 bước (US-053, Figma Partner Regist
     expect((screen.getByLabelText(/^Nơi thường trú/) as HTMLInputElement).value).toBe('Số 1 Đường Giả, Phường Mẫu, TP. Thử');
     expect((screen.getByLabelText(/^Ngày cấp/) as HTMLInputElement).value).toBe('2021-06-01');
     expect((screen.getByLabelText(/^Có giá trị đến/) as HTMLInputElement).value).toBe('2030-05-20');
-    expect((screen.getByLabelText(/^Người đại diện pháp luật/) as HTMLInputElement).value).toBe('Nguyễn Văn An');
+    expect((screen.getByLabelText(/^Người đại diện pháp luật/) as HTMLInputElement).value).toBe('Trần Thị Mẫu');
 
     // Mặt sau không có QR: giữ kết quả đã điền.
     h.scan.mockResolvedValue({ status: 'notFound' });
@@ -630,7 +627,7 @@ describe('PartnerRegisterPage – wizard 6 bước (US-053, Figma Partner Regist
 
   it('bản nháp cũ gõ tự do → hiện dưới "Khác", giữ nguyên chữ ở bước Xem lại và khi gửi', async () => {
     h.post.mockResolvedValue({ data: { code: 'PA-2026-0044', status: 'Submitted', submittedAtUtc: '2026-11-20T03:00:00Z' } });
-    seedDraft({ position: 'giám đốc điều hành', representativeIsMe: false, legalRepresentativeName: 'Trần Minh', legalRepresentativePosition: 'Chủ tịch HĐQT' });
+    seedDraft({ position: 'giám đốc điều hành', legalRepresentativeName: 'Trần Minh', legalRepresentativePosition: 'Chủ tịch HĐQT' });
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: /Người đăng ký/ }));
     expect((screen.getByLabelText(/^Chức vụ$/) as HTMLSelectElement).value).toBe('__other__');
