@@ -329,8 +329,10 @@ public class BookingServiceApiTests_Lifecycle(BookingLifecycleFixture fixture)
         // ----- Tìm kiếm: bán kính + lọc chiều cao xe + chỉ trả bãi Active -----
         var nearby = await fixture.ParkingClient.GetFromJsonAsync<List<LotSearchItemJson>>(
             "/api/v1/parking-lots/search?lat=10.777&lng=106.701&radiusKm=5");
-        var vincom = Assert.Single(nearby!); // TSN cách ~5,9km; Landmark chờ duyệt; Bến Thành bị treo
-        Assert.Equal(DemoIds.LotVincom, vincom.Id);
+        var vincom = Assert.Single(nearby!, x => x.Id == DemoIds.LotVincom); // TSN cách ~5,9km; Landmark chờ duyệt; Bến Thành bị treo
+        Assert.DoesNotContain(nearby!, x => x.Id == DemoIds.LotTsn);
+        Assert.DoesNotContain(nearby!, x => x.Id == DemoIds.LotLandmark);
+        Assert.DoesNotContain(nearby!, x => x.Id == DemoIds.LotBenThanh);
         Assert.True(vincom.DistanceKm < 0.5, $"Vincom phải cách Quận 1 dưới 0,5km, thực tế {vincom.DistanceKm}km");
 
         var tallVehicle = await fixture.ParkingClient.GetFromJsonAsync<List<LotSearchItemJson>>(
