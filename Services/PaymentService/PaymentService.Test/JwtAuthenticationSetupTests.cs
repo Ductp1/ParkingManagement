@@ -53,7 +53,7 @@ public class JwtAuthenticationSetupTests
             .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract && t != typeof(OwnerRevenueReportsController)
                         && t != typeof(AdminCommissionController) && t != typeof(AdminSettlementsController)
                         && t != typeof(AdminFinancialAdjustmentsController) && t != typeof(OwnerSettlementsController)
-                        && t != typeof(HolidaysController))
+                        && t != typeof(HolidaysController) && t != typeof(RateCardsController))
             .ToList();
 
         Assert.Contains(typeof(PaymentsController), controllers);
@@ -88,6 +88,17 @@ public class JwtAuthenticationSetupTests
         var method = typeof(HolidaysController).GetMethod(action)!;
         Assert.Equal(expectedPolicy, method.GetCustomAttribute<AuthorizeAttribute>(inherit: true)?.Policy);
         Assert.Null(method.GetCustomAttribute<AllowAnonymousAttribute>());
+    }
+
+    /// <summary>US-070 / US-072: bảng giá – xem cần Admin hoặc LotOwner; tạo / sửa chỉ chủ bãi.</summary>
+    [Fact]
+    public void RateCardsController_RequiresLogin_WriteActionsRequireOwner()
+    {
+        var controller = typeof(RateCardsController);
+        Assert.Equal("Admin,LotOwner", controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true)?.Roles);
+        Assert.Equal("RequireOwner", controller.GetMethod(nameof(RateCardsController.Create))!.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+        Assert.Equal("RequireOwner", controller.GetMethod(nameof(RateCardsController.Update))!.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+        Assert.DoesNotContain(controller.GetMethods(), m => m.GetCustomAttribute<AllowAnonymousAttribute>() is not null);
     }
 
     [Fact]

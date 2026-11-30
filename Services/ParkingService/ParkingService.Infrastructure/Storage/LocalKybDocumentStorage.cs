@@ -86,6 +86,7 @@ public sealed class LocalKybDocumentStorage(
             ".png" => "image/png",
             ".jpg" or ".jpeg" => "image/jpeg",
             ".webp" => "image/webp",
+            ".heic" or ".heif" => "image/heic",
             _ => "application/octet-stream"
         };
 

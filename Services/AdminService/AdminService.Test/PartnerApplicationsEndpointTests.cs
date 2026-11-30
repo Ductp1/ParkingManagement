@@ -52,6 +52,12 @@ public class PartnerApplicationsEndpointTests
         Field("consentAccepted", r.ConsentAccepted);
         Field("legalRepresentativeIdNumber", r.LegalRepresentativeIdNumber);
         Field("legalRepresentativeDateOfBirth", r.LegalRepresentativeDateOfBirth?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        static string? Day(DateOnly? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        Field("legalRepresentativeAddress", r.RepresentativeCard?.Address);
+        Field("legalRepresentativeIdIssueDate", Day(r.RepresentativeCard?.IssueDate));
+        Field("legalRepresentativeIdIssuePlace", r.RepresentativeCard?.IssuePlace);
+        Field("legalRepresentativeIdExpiryDate", Day(r.RepresentativeCard?.ExpiryDate));
+        Field("legalRepresentativeGender", r.RepresentativeCard?.Gender);
         Field("payoutBankBin", r.PayoutBank?.Bin); Field("payoutBankName", r.PayoutBank?.Name);
         Field("payoutBankAccountNumber", r.PayoutBank?.AccountNumber); Field("payoutBankAccountName", r.PayoutBank?.AccountName);
         void File(string name, byte[] bytes, string fileName, string type)

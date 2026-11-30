@@ -14,6 +14,7 @@ import { KybDetailPage } from './pages/operations/kyb/KybDetailPage';
 import { ContractTemplateEditorPage } from './pages/operations/contract-templates/ContractTemplateEditorPage';
 import { ContractTemplateListPage } from './pages/operations/contract-templates/ContractTemplateListPage';
 import { LotContractListPage } from './pages/operations/lot-contracts/LotContractListPage';
+import { ContractPreviewPage } from './pages/operations/lot-contracts/ContractPreviewPage';
 import { UsersListPage } from './pages/operations/users/UsersListPage';
 import { UserDetailPage } from './pages/operations/users/UserDetailPage';
 import { BookingDetailPage } from './pages/operations/bookings/BookingDetailPage';
@@ -80,6 +81,7 @@ export const AdminRoutes: React.FC = () => {
         {/* US-005: duyệt CCCD/GPLX của người dùng (UserService). */}
         <Route path="operations/identity-review" element={<IdentityReviewPage />} />
         <Route path="operations/lot-contracts" element={<LotContractListPage />} />
+        <Route path="operations/lot-contracts/preview" element={<ContractPreviewPage />} />
         <Route path="operations/contract-templates" element={<ContractTemplateListPage />} />
         <Route path="operations/contract-templates/:id" element={<ContractTemplateEditorPage />} />
         <Route path="operations/users" element={<UsersListPage />} />

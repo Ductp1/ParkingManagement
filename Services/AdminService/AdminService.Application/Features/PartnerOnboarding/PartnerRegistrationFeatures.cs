@@ -29,7 +29,7 @@ public sealed record SubmitPartnerApplicationRequest(
     string? LegalRepresentativeName, string? LegalRepresentativePosition,
     int? LotCount, string? PrimaryLotAddress, int? EstimatedCarSlots, int? EstimatedMotorbikeSlots, string? OperatingHours,
     bool ConsentAccepted, string? LegalRepresentativeIdNumber = null, DateOnly? LegalRepresentativeDateOfBirth = null,
-    PartnerBankAccountRequest? PayoutBank = null);
+    PartnerBankAccountRequest? PayoutBank = null, RepresentativeCardInput? RepresentativeCard = null);
 
 /// <summary>Một file giấy tờ kèm loại giấy tờ.</summary>
 public sealed record PartnerDocumentUpload(PartnerDocumentType Type, UploadedFile File);
@@ -72,7 +72,13 @@ public interface IPartnerDocumentQueries
     Task<IReadOnlyList<PartnerDocumentRecord>> ListAsync(int applicationId, CancellationToken cancellationToken);
 
     Task<PartnerDocumentRecord?> FindAsync(int applicationId, int documentId, CancellationToken cancellationToken);
+
+    /// <summary>Q7: hồ sơ đối tác đã cấp tài khoản cho chủ bãi này (mới nhất), null nếu chủ bãi không đi qua Partner Onboarding.</summary>
+    Task<PartnerApplicationRef?> FindIssuedByOwnerAsync(int ownerProfileId, CancellationToken cancellationToken);
 }
+
+/// <summary>Định danh hồ sơ đối tác đủ để hiện "Đã nộp khi đăng ký đối tác PA-…" và so địa chỉ bãi.</summary>
+public sealed record PartnerApplicationRef(int Id, string Code, string BusinessName, string PrimaryLotAddress, DateTime SubmittedAtUtc);
 
 // ===== QUY TẮC GIẤY TỜ =====
 
@@ -241,7 +247,7 @@ public sealed partial class SubmitPartnerApplicationUseCase(
         app.OperatingHours = Optional(request.OperatingHours, "Giờ hoạt động", 100);
         // Mã hóa trước khi ghi file: thiếu khóa thì dừng sớm.
         var identity = RepresentativeIdentity.Parse(request.LegalRepresentativeIdNumber, request.LegalRepresentativeDateOfBirth,
-            ContractSupport.TodayInVietnam(now));
+            ContractSupport.TodayInVietnam(now), request.RepresentativeCard);
         identity.EnsureComplete();
         identity.ApplyTo(app, cipher);
         app.SetPayoutBank(payoutBank);

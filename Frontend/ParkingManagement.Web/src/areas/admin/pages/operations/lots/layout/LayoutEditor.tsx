@@ -39,6 +39,8 @@ import {
   type FloorModel,
   type LayoutModel,
   type Side,
+  changeSlotPrefix,
+  removeLastSlots,
 } from './layoutModel';
 import { useLayoutEditing, type Tool } from './useLayoutEditing';
 
@@ -59,6 +61,8 @@ interface LayoutEditorProps {
   floor: FloorModel;
   /** Mọi tầng của bãi – dùng cho xem trước 3D. */
   floors: FloorModel[];
+  /** Tổng số chỗ chủ bãi khai khi đăng ký bãi; vượt thì cảnh báo (không chặn xuất bản). */
+  declaredSlots?: number;
   onClose: () => void;
   onPublished: () => void;
 }
@@ -84,7 +88,7 @@ const EdgeStepper: React.FC<{ side: Side; model: LayoutModel; onChange: (delta: 
   );
 };
 
-const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floor, floors, draft, onClose, onPublished }) => {
+const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floor, floors, draft, declaredSlots, onClose, onPublished }) => {
   const toast = useAdminToast();
   const [saved, setSaved] = useState(() => snapshot(draft));
   const [prefix, setPrefix] = useState(() => detectPrefix(draft));
@@ -104,6 +108,14 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
   const renumbered = renumberSlots(model, published, prefix);
   const renamed = renumbered.cells.filter((c, i) => isSlot(c) && slotCode(c) !== slotCode(model.cells[i])).length;
   const standard = standardLayout(model.columns, model.rows, prefix);
+  // Vượt số chỗ đã khai: cộng ô đỗ của các tầng khác (sơ đồ đang áp dụng) với bản nháp tầng này.
+  const otherSlots = floors.filter((f) => f.floorId !== floor.floorId).reduce((n, f) => n + f.model.cells.filter(isSlot).length, 0);
+  const lotSlots = otherSlots + model.cells.filter(isSlot).length;
+  const overCapacity = declaredSlots && lotSlots > declaredSlots ? lotSlots - declaredSlots : 0;
+  // Đổi tiền tố: đề nghị đổi mã các ô đang dùng tiền tố cũ (ô mới luôn dùng tiền tố mới).
+  const usedPrefix = detectPrefix(model);
+  const newPrefix = prefix.trim().toUpperCase();
+  const renamable = newPrefix && newPrefix !== usedPrefix ? model.cells.filter((c) => isSlot(c) && slotCode(c).startsWith(usedPrefix)).length : 0;
 
   // Phím tắt nghe ở window vì Safari không focus nút khi bấm chuột. Ref giữ trạng thái mới nhất.
   const shortcuts = useRef({ editing, dialog });
@@ -188,8 +200,13 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
           </div>
           <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
             <div className="w-40">
-              <TextField label="New slot prefix" value={prefix} onChange={setPrefix} maxLength={10} />
+              <TextField label="Slot prefix" value={prefix} onChange={setPrefix} maxLength={10} />
             </div>
+            {renamable > 0 && (
+              <AdminButton variant="secondary" onClick={() => editing.apply((m) => changeSlotPrefix(m, usedPrefix, newPrefix))}>
+                {`Rename ${renamable} slots ${usedPrefix}… → ${newPrefix}…`}
+              </AdminButton>
+            )}
             <fieldset className="m-0 flex flex-wrap items-center gap-x-4 gap-y-2 border-0 p-0">
               <legend className="adm-type-body-regular-12 mb-1 text-(--admin-text-secondary)">{`Grid ${model.columns} × ${model.rows} – add or remove at`}</legend>
               {SIDES.map((side) => (
@@ -217,7 +234,7 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
             </AdminButton>
           </div>
           <span className="adm-type-body-small text-(--admin-text-secondary)">
-            Select: drag cells to move them, drag on empty space to select an area, Shift+click to add. Arrows move, Delete removes. Paint
+            Select: drag across cells to select an area, then drag the selection to move it; Shift+click adds or removes a cell. Arrows move, Delete removes. Paint
             tools: click or drag to paint, Shift+drag to fill an area, or drag a tool onto the grid. Arrow: click a road to turn it, drag
             along roads to set the driving direction; R turns the selected cells. Roads without an arrow are two-way. Renaming a slot code
             creates a new slot.
@@ -302,6 +319,19 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
 
       {errors.length > 0 && <Banner tone="danger">{errors.join(' ')}</Banner>}
       {warnings.length > 0 && <Banner tone="warning">{warnings.join(' ')}</Banner>}
+      {overCapacity > 0 && (
+        <Banner tone="warning">
+          {`The lot declares ${declaredSlots} parking spaces but the layout has ${lotSlots} (+${overCapacity}). `}
+          {'Remove the extra slots, or keep them if the field survey confirms the larger capacity. '}
+          <button
+            type="button"
+            className="cursor-pointer font-bold underline"
+            onClick={() => editing.apply((m) => removeLastSlots(m, Math.min(overCapacity, m.cells.filter(isSlot).length)))}
+          >
+            {`Remove the last ${overCapacity} slots`}
+          </button>
+        </Banner>
+      )}
       {apiError && <Banner tone="danger">{apiError}</Banner>}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -345,6 +375,9 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
             <DetailRow label="Changed type">{diff.retyped.join(', ') || '—'}</DetailRow>
           </DetailList>
           {warnings.length > 0 && <Banner tone="warning">{warnings.join(' ')}</Banner>}
+          {overCapacity > 0 && (
+            <Banner tone="warning">{`The lot will have ${lotSlots} slots, ${overCapacity} more than the ${declaredSlots} declared.`}</Banner>
+          )}
         </ActionDialog>
       )}
 

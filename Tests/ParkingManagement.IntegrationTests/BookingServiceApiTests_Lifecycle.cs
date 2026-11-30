@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text.RegularExpressions;
 using BookingService.API.Controllers;
 using BookingService.Application.Features.Bookings;
@@ -15,6 +16,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using ParkingManagement.SharedKernel.Contracts;
 using ParkingManagement.SharedKernel.Enums;
+using ParkingManagement.IntegrationTests.PerService;
 using ParkingService.API.Controllers;
 using ParkingService.Infrastructure.Persistence;
 using ParkingService.Domain.Entities;
@@ -49,6 +51,8 @@ public sealed class BookingLifecycleFixture : IAsyncLifetime
     public WebApplicationFactory<ParkingLotsController> ParkingFactory { get; private set; } = null!;
     public WebApplicationFactory<BookingsController> BookingFactory { get; private set; } = null!;
     public HttpClient ParkingClient { get; private set; } = null!;
+    /// <summary>Chủ bãi Vincom (OwnerProfileId trong token) – tạo bãi, nộp KYB giờ cần đúng chủ bãi đăng nhập.</summary>
+    public HttpClient OwnerParkingClient { get; private set; } = null!;
     public HttpClient BookingClient { get; private set; } = null!;
     /// <summary>Client mang khóa nội bộ của GateService – chỉ nó được gọi các endpoint cổng.</summary>
     public HttpClient GateClient { get; private set; } = null!;
@@ -99,7 +103,8 @@ public sealed class BookingLifecycleFixture : IAsyncLifetime
         await TestDatabaseProvisioner.CreateDatabaseAsync(_baseConnectionString, BookingDbName);
 
         ParkingFactory = BuildFactory<ParkingLotsController, ParkingDbContext>(
-            TestDatabaseProvisioner.ReplaceDatabase(_baseConnectionString, ParkingDbName));
+            TestDatabaseProvisioner.ReplaceDatabase(_baseConnectionString, ParkingDbName),
+            services => AdminDashboardTestSupport.UseTestSigningKey(services, Keys));
         BookingFactory = BuildFactory<BookingsController, BookingDbContext>(
             TestDatabaseProvisioner.ReplaceDatabase(_baseConnectionString, BookingDbName),
             // US-103: fixture dùng chung tạo/hủy nhiều booking cho cùng tài xế trong vài giây – nới ngưỡng chống lạm dụng
@@ -127,6 +132,9 @@ public sealed class BookingLifecycleFixture : IAsyncLifetime
         // Dựng host sớm ngay tại đây: migration + seed demo chạy xong trước test đầu tiên,
         // lỗi hạ tầng (PostgreSQL không chạy, thiếu secret...) báo ngay tại Initialize thay vì test đầu tiên.
         ParkingClient = ParkingFactory.CreateClient();
+        OwnerParkingClient = ParkingFactory.CreateClient();
+        OwnerParkingClient.DefaultRequestHeaders.Authorization = new("Bearer", Keys.MintToken(DemoIds.OwnerVincomUser,
+            "owner@it.test", null, [new Claim("OwnerProfileId", DemoIds.OwnerVincom.ToString())], "LotOwner"));
         BookingClient = BookingFactory.CreateClient();
         GateClient = BookingFactory.CreateClient();
         GateClient.DefaultRequestHeaders.Authorization = new("Bearer", GateKey);
@@ -742,7 +750,7 @@ public class BookingServiceApiTests_Lifecycle(BookingLifecycleFixture fixture)
     {
         // ----- 1. Chủ bãi đăng ký bãi mới (PendingApproval) -----
         var lotName = $"Bãi IT {Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
-        var createLot = await fixture.ParkingClient.PostAsJsonAsync("/api/v1/parking-lots", new
+        var lotRequest = new
         {
             ownerProfileId = DemoIds.OwnerVincom,
             name = lotName,
@@ -757,7 +765,11 @@ public class BookingServiceApiTests_Lifecycle(BookingLifecycleFixture fixture)
             closeTime = "22:00:00",
             integrationTier = "Manual",
             description = "Bãi đỗ tạo bởi integration test",
-        });
+        };
+        // Không đăng nhập thì không tạo được bãi (trước đây endpoint mở cho mọi người).
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await fixture.ParkingClient.PostAsJsonAsync("/api/v1/parking-lots", lotRequest)).StatusCode);
+        var createLot = await fixture.OwnerParkingClient.PostAsJsonAsync("/api/v1/parking-lots", lotRequest);
         Assert.Equal(HttpStatusCode.Created, createLot.StatusCode);
         var lotId = (await createLot.Content.ReadFromJsonAsync<CreatedLotJson>())!.Id;
 
@@ -770,7 +782,7 @@ public class BookingServiceApiTests_Lifecycle(BookingLifecycleFixture fixture)
         Assert.Empty(emptyHierarchy!.Zones);
 
         // ----- 3. Nộp hồ sơ KYB 4 bước (GPS của ảnh trùng tọa độ bãi nên không vượt bán kính 500m) -----
-        var submitKyb = await fixture.ParkingClient.PostAsJsonAsync($"/api/v1/parking-lots/{lotId}/kyb/submit", new
+        var submitKyb = await fixture.OwnerParkingClient.PostAsJsonAsync($"/api/v1/parking-lots/{lotId}/kyb/submit", new
         {
             ownerProfileId = DemoIds.OwnerVincom,
             businessLicenseUrl = "https://docs.it.test/gpkd.pdf",
@@ -786,7 +798,7 @@ public class BookingServiceApiTests_Lifecycle(BookingLifecycleFixture fixture)
         Assert.NotNull(kyb.SubmittedAtUtc);
 
         // Nộp lại khi đang thẩm định → 409
-        var resubmit = await fixture.ParkingClient.PostAsJsonAsync($"/api/v1/parking-lots/{lotId}/kyb/submit", new
+        var resubmit = await fixture.OwnerParkingClient.PostAsJsonAsync($"/api/v1/parking-lots/{lotId}/kyb/submit", new
         {
             ownerProfileId = DemoIds.OwnerVincom,
             businessLicenseUrl = "https://docs.it.test/gpkd.pdf",

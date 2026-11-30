@@ -92,7 +92,7 @@ public class KybReviewTests
         k.ReviewedByUserId, k.ReviewedAtUtc, k.RejectReason, k.ReviewNote, k.ParkingLotId, k.ParkingLot.Name, k.ParkingLot.Address,
         k.ParkingLot.City, k.ParkingLot.District, k.ParkingLot.Latitude, k.ParkingLot.Longitude, k.ParkingLot.TotalSlots,
         k.ParkingLot.MaxHeightCm, k.ParkingLot.OpenTime, k.ParkingLot.CloseTime, k.ParkingLot.Status, k.ParkingLot.OwnerProfileId,
-        activeSlots);
+        activeSlots, k.BusinessLicenseFromPartner, k.FieldSurveyPassed, k.FieldSurveyorName);
 
     private static AuditRecorded SingleAudit(FakeReviewRepo repo) => Assert.Single(repo.Saved.OfType<AuditRecorded>());
 
@@ -281,14 +281,32 @@ public class KybReviewTests
     public void RecordFieldSurveyResult_BeforeScheduleOrBeforeTime_ThrowsConflict()
     {
         var app = Kyb(KybStatus.UnderReview);
-        Assert.Throws<ConflictException>(() => app.RecordFieldSurveyResult("Đạt", Now));
+        Assert.Throws<ConflictException>(() => app.RecordFieldSurveyResult(true, "Nguyễn Văn Khảo", "Đạt", Now));
 
         app.ScheduleFieldSurvey(Now.AddHours(1), null, Now);
-        Assert.Throws<ConflictException>(() => app.RecordFieldSurveyResult("Đạt", Now));
-        Assert.Throws<ValidationException>(() => app.RecordFieldSurveyResult(" ", Now.AddHours(2)));
+        Assert.Throws<ConflictException>(() => app.RecordFieldSurveyResult(true, "Nguyễn Văn Khảo", "Đạt", Now));
+        Assert.Throws<ValidationException>(() => app.RecordFieldSurveyResult(true, "Nguyễn Văn Khảo", " ", Now.AddHours(2)));
+        Assert.Throws<ValidationException>(() => app.RecordFieldSurveyResult(true, "  ", "Đạt", Now.AddHours(2)));
 
-        app.RecordFieldSurveyResult("Đạt yêu cầu", Now.AddHours(2));
+        app.RecordFieldSurveyResult(true, " Nguyễn Văn Khảo ", "Đạt yêu cầu", Now.AddHours(2));
         Assert.Equal(Now.AddHours(2), app.FieldSurveyCompletedAtUtc);
+        Assert.True(app.FieldSurveyPassed);
+        Assert.Equal("Nguyễn Văn Khảo", app.FieldSurveyorName);
+    }
+
+    [Fact]
+    public void FailedSurvey_BlocksApproval_AndRescheduleClearsOutcome()
+    {
+        var app = Kyb(KybStatus.UnderReview, Lot(totalSlots: 120));
+        app.ScheduleFieldSurvey(Now.AddHours(1), null, Now);
+        app.RecordFieldSurveyResult(false, "Trần Thị Khảo", "Lối thoát hiểm bị chắn", Now.AddHours(2));
+
+        Assert.Throws<ConflictException>(() => app.Approve(AdminId, app.ParkingLot, 10, null, Now.AddHours(3)));
+
+        app.ScheduleFieldSurvey(Now.AddDays(2), null, Now.AddHours(3));
+        Assert.Null(app.FieldSurveyPassed);
+        Assert.Null(app.FieldSurveyorName);
+        Assert.Null(app.FieldSurveyCompletedAtUtc);
     }
 
     [Fact]
@@ -296,7 +314,7 @@ public class KybReviewTests
     {
         var app = Kyb(KybStatus.UnderReview, Lot(totalSlots: 120));
         app.ScheduleFieldSurvey(Now.AddHours(1), null, Now);
-        app.RecordFieldSurveyResult("Đạt", Now.AddHours(2));
+        app.RecordFieldSurveyResult(true, "Nguyễn Văn Khảo", "Đạt", Now.AddHours(2));
 
         app.Approve(AdminId, app.ParkingLot, 10, null, Now.AddHours(3));
 
@@ -527,10 +545,17 @@ public class KybReviewTests
         var repo = new FakeReviewRepo(app);
         var useCase = new RecordKybFieldSurveyResultUseCase(repo, new FakeQueries(app), new FixedClock(later));
 
-        var dto = await useCase.ExecuteAsync(app.Id, new RecordKybFieldSurveyResultRequest("Đạt"), AdminId);
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            useCase.ExecuteAsync(app.Id, new RecordKybFieldSurveyResultRequest("Đạt", null, "Nguyễn Văn Khảo"), AdminId));
+
+        var dto = await useCase.ExecuteAsync(app.Id, new RecordKybFieldSurveyResultRequest("Đạt", true, "Nguyễn Văn Khảo"), AdminId);
 
         Assert.Equal(later, dto.FieldSurveyCompletedAtUtc);
-        Assert.Equal("KybApplication.FieldSurveyCompleted", SingleAudit(repo).Action);
+        Assert.True(dto.FieldSurveyPassed);
+        Assert.Equal("Nguyễn Văn Khảo", dto.FieldSurveyorName);
+        var audit = SingleAudit(repo);
+        Assert.Equal("KybApplication.FieldSurveyCompleted", audit.Action);
+        Assert.True(JsonDocument.Parse(audit.NewValuesJson!).RootElement.GetProperty("fieldSurveyPassed").GetBoolean());
     }
 
     [Fact]
@@ -585,12 +610,14 @@ public class KybReviewTests
     public void Detail_ComputesGpsDistanceWarningAndBlockers()
     {
         var app = Kyb(KybStatus.UnderReview, Lot(totalSlots: 80));
-        app.PhotoLatitude = 10.85 + 0.0018;   // ~200 m về phía bắc
+        app.PhotoLatitude = 10.85 + 0.0054;   // ~600 m về phía bắc (ngưỡng cảnh báo 500 m)
 
         var dto = AdminKybMapper.ToDto(Row(app, activeSlots: 0));
 
-        Assert.InRange(dto.GpsDistanceMeters!.Value, 190, 210);
+        Assert.InRange(dto.GpsDistanceMeters!.Value, 590, 610);
         Assert.True(dto.GpsWarning);
+        app.PhotoLatitude = 10.85 + 0.0018;   // ~200 m: trong ngưỡng
+        Assert.False(AdminKybMapper.ToDto(Row(app, activeSlots: 0)).GpsWarning);
         Assert.True(dto.FieldSurveyMandatory);
         Assert.Equal(["/uploads/kyb/1.jpg"], dto.SitePhotoUrls);
         Assert.Equal(2, dto.ApprovalBlockers.Count);    // chưa khảo sát + chưa có ô đỗ

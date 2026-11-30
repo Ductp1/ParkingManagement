@@ -4,6 +4,12 @@ import {
   canRemoveEdge, cellAt, commit, detectPrefix, diffSlots, fillRect, fromDto, lineBetween, moveCells, nextSlotCode, openSide, paint,
   redo, renumberSlots, resizeEdge, standardLayout, startHistory, toCells, undo, validateLayout,
   VEHICLE_TYPES, autoDirections, directAlong, rotateAt, type LayoutModel,
+  standardSlotCount,
+  gridForSlots,
+  changeSlotPrefix,
+  removeLastSlots,
+  isSlot,
+  slotCode,
 } from './layoutModel';
 
 const slot = (x: number, y: number, code: string, state = 'Available') => ({
@@ -201,5 +207,40 @@ describe('driving directions and ramps', () => {
   it('sends direction and ramp target only for drivable cells', () => {
     const cells = toCells({ columns: 3, rows: 1, cells: [cell(0, 0, 'road', { direction: 's' }), cell(1, 0, 'ramp'), cell(2, 0, 'wall', { direction: 'e' })] });
     expect(cells.map((c) => [c.direction, c.rampTo])).toEqual([['s', null], [null, 'up'], [null, null]]);
+  });
+});
+
+describe('slot-count helpers (Add floor, declared capacity)', () => {
+  it('standardSlotCount matches the slots of standardLayout', () => {
+    for (const [c, r] of [[5, 5], [12, 6], [12, 8], [17, 11], [30, 20]]) {
+      expect(standardSlotCount(c, r)).toBe(standardLayout(c, r, 'S-')!.cells.filter(isSlot).length);
+    }
+    expect(standardSlotCount(4, 9)).toBe(0);
+  });
+
+  it('gridForSlots returns the smallest grid that holds the target', () => {
+    const grid = gridForSlots(60)!;
+    expect(grid.slots).toBeGreaterThanOrEqual(60);
+    expect(standardSlotCount(grid.columns, grid.rows)).toBe(grid.slots);
+    expect(grid.columns).toBeGreaterThanOrEqual(grid.rows);
+    expect(gridForSlots(0)).toBeNull();
+    expect(gridForSlots(100_000)).toBeNull();
+  });
+
+  it('changeSlotPrefix keeps the number and leaves other codes alone', () => {
+    const model = standardLayout(8, 6, 'S-')!;
+    const renamed = changeSlotPrefix(model, 'S-', 'g-');
+    expect(renamed.cells.filter(isSlot).every((c) => slotCode(c).startsWith('G-'))).toBe(true);
+    expect(slotCode(renamed.cells.filter(isSlot)[0]).slice(2)).toBe(slotCode(model.cells.filter(isSlot)[0]).slice(2));
+  });
+
+  it('removeLastSlots drops slots from the bottom-right', () => {
+    const model = standardLayout(12, 8, 'S-')!;
+    const before = model.cells.filter(isSlot);
+    const after = removeLastSlots(model, 5).cells.filter(isSlot);
+    expect(after).toHaveLength(before.length - 5);
+    const maxY = Math.max(...before.map((c) => c.y));
+    expect(before.filter((c) => c.y === maxY).length).toBeGreaterThanOrEqual(5);
+    expect(after.filter((c) => c.y === maxY)).toHaveLength(before.filter((c) => c.y === maxY).length - 5);
   });
 });

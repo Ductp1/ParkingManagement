@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Unicode;
 using System.Text.RegularExpressions;
 using AdminService.Application.Features.PartnerOnboarding;
+using Net.Codecrete.QrCodeGenerator;
 
 namespace AdminService.Infrastructure.Documents;
 
@@ -114,6 +115,9 @@ public sealed partial class HtmlContractRenderer : IContractRenderer
 
         var contractNumber = Encoder.Encode(Value(values, "ContractNumber"));
         var version = Encoder.Encode(Value(values, "Version"));
+        var code = Encoder.Encode(Value(values, "VerificationCode"));
+        var codeText = code.Length > 0 ? $" · Mã kiểm tra {code}" : string.Empty;
+        var qr = QrSvg(Value(values, "ContractNumber"), Value(values, "Version"), Value(values, "VerificationCode"));
         var title = $"Hợp đồng {contractNumber} – phiên bản {version}";
         var watermark = previewWatermark
             ? "<div class=\"watermark\" aria-hidden=\"true\">BẢN XEM TRƯỚC<br>KHÔNG CÓ GIÁ TRỊ PHÁP LÝ</div>\n"
@@ -149,14 +153,15 @@ public sealed partial class HtmlContractRenderer : IContractRenderer
             .gap { height: 8px; }
             .page-break { break-after: page; height: 24px; }
             .watermark { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 44pt; font-weight: bold; color: rgba(180, 0, 0, 0.08); transform: rotate(-30deg); pointer-events: none; line-height: 1.3; }
-            footer { margin-top: 40px; font-size: 9pt; color: #555; border-top: 1px solid #ccc; padding-top: 6px; text-align: left; }
+            footer { margin-top: 40px; font-size: 9pt; color: #555; border-top: 1px solid #ccc; padding-top: 6px; text-align: left; overflow: hidden; }
+            footer .qr { float: right; width: 20mm; height: 20mm; margin-left: 8px; }
             @media print { body { margin: 0; padding: 0; max-width: none; } footer { position: fixed; bottom: -14mm; left: 0; right: 0; } }
             </style>
             </head>
             <body>
             {{watermark}}<main>
             {{html}}</main>
-            <footer>Hợp đồng số {{contractNumber}} · Phiên bản {{version}} · Mẫu hợp đồng v{{templateVersion}}<br>Ký nháy: Bên A ……… Bên B ………</footer>
+            <footer>{{qr}}Hợp đồng số {{contractNumber}} · Phiên bản {{version}}{{codeText}} · Mẫu hợp đồng v{{templateVersion}}<br>Ký nháy: Bên A ……… Bên B ………</footer>
             </body>
             </html>
             """;
@@ -225,6 +230,25 @@ public sealed partial class HtmlContractRenderer : IContractRenderer
         var encoded = Bold().Replace(Encoder.Encode(text), "<strong>$1</strong>");
         return Placeholder().Replace(encoded,
             m => values.TryGetValue(m.Groups[1].Value, out var value) ? Encoder.Encode(value) : m.Value);
+    }
+
+    /// <summary>Nội dung QR ở chân trang (mục 14) – quét ra đúng số hợp đồng, phiên bản và mã kiểm tra.</summary>
+    public static string QrPayload(string contractNumber, string version, string verificationCode)
+        => $"PM-CONTRACT|{contractNumber}|v{version}|{verificationCode}";
+
+    /// <summary>
+    /// SVG nội tuyến (không dùng &lt;img src="data:…"&gt;: trang xem trước có CSP chặn ảnh). Chưa có số hợp đồng / phiên bản → không vẽ.
+    /// Nội dung QR là văn bản thuần, chỉ nằm trong thuộc tính d của path nên không chèn được HTML.
+    /// </summary>
+    private static string QrSvg(string contractNumber, string version, string verificationCode)
+    {
+        if (contractNumber.Length == 0 || version.Length == 0) return string.Empty;
+        var code = QrCode.EncodeText(QrPayload(contractNumber, version, verificationCode), QrCode.Ecc.Medium);
+        const int border = 2;
+        var size = code.Size + border * 2;
+        return $"<svg class=\"qr\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {size} {size}\" role=\"img\" "
+               + $"aria-label=\"QR hợp đồng {Encoder.Encode(contractNumber)} phiên bản {Encoder.Encode(version)}\">"
+               + $"<rect width=\"{size}\" height=\"{size}\" fill=\"#fff\"/><path d=\"{code.ToGraphicsPath(border)}\" fill=\"#000\"/></svg>";
     }
 
     private static string Value(IReadOnlyDictionary<string, string> values, string key)

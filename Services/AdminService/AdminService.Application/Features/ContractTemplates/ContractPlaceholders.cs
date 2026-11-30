@@ -20,6 +20,7 @@ public static partial class ContractPlaceholders
     [
         new("ContractNumber", "Contract", "Contract number, same for every version", Required: true),
         new("Version", "Contract", "Version number of this contract file"),
+        new("VerificationCode", "Contract", "Check code printed in the footer; changes with the version and terms"),
         new("VersionNote", "Contract", "\"Phiên bản 2 – thay thế phiên bản 1 ngày …\""),
         new("IssuedDate", "Contract", "Issue date dd/MM/yyyy"),
         new("IssuedDateLong", "Contract", "Issue date in words: \"ngày 21 tháng 10 năm 2026\""),
@@ -37,6 +38,9 @@ public static partial class ContractPlaceholders
         new("LegalRepresentativeName", "Party B", "Partner legal representative"),
         new("LegalRepresentativePosition", "Party B", "Partner representative's position"),
         new("LegalRepresentativeIdNumber", "Party B", "Partner representative's citizen ID number"),
+        new("LegalRepresentativeIdIssueDate", "Party B", "Citizen ID issue date dd/MM/yyyy"),
+        new("LegalRepresentativeIdIssuePlace", "Party B", "Citizen ID issuing authority"),
+        new("LegalRepresentativeAddress", "Party B", "Representative's permanent residence"),
         new("Email", "Party B", "Partner email"),
         new("Phone", "Party B", "Partner phone"),
         new("LotName", "Parking lot", "Lot name", Required: true),

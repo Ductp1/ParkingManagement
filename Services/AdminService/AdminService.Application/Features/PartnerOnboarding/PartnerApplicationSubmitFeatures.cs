@@ -20,11 +20,13 @@ public sealed record AdminCreatePartnerApplicationRequest(
     PartnerBusinessType? BusinessType, string? BusinessName, string? TaxCode, string? BusinessAddress,
     string? LegalRepresentativeName, string? LegalRepresentativePosition,
     int? LotCount, string? PrimaryLotAddress, int? EstimatedCarSlots, int? EstimatedMotorbikeSlots, string? OperatingHours,
-    bool ConsentAccepted, string? IntakeNote, string? LegalRepresentativeIdNumber = null, DateOnly? LegalRepresentativeDateOfBirth = null)
+    bool ConsentAccepted, string? IntakeNote, string? LegalRepresentativeIdNumber = null, DateOnly? LegalRepresentativeDateOfBirth = null,
+    RepresentativeCardInput? RepresentativeCard = null)
 {
     public SubmitPartnerApplicationRequest ToSubmit() => new(FullName, Email, Phone, Position, BusinessType, BusinessName, TaxCode,
         BusinessAddress, LegalRepresentativeName, LegalRepresentativePosition, LotCount, PrimaryLotAddress, EstimatedCarSlots,
-        EstimatedMotorbikeSlots, OperatingHours, ConsentAccepted, LegalRepresentativeIdNumber, LegalRepresentativeDateOfBirth);
+        EstimatedMotorbikeSlots, OperatingHours, ConsentAccepted, LegalRepresentativeIdNumber, LegalRepresentativeDateOfBirth,
+        RepresentativeCard: RepresentativeCard);
 }
 
 // ===== Kiểm tra + chuẩn hóa =====
@@ -95,7 +97,7 @@ public sealed record PartnerApplicationInput(
         var motorbikes = Slots(r.EstimatedMotorbikeSlots, "Số chỗ xe máy");
         var hours = Optional(r.OperatingHours, "Giờ hoạt động", 100);
 
-        if (!r.ConsentAccepted) errors.Add("Cần đồng ý cho ParkMaster xử lý dữ liệu đăng ký (Nghị định 13/2023).");
+        if (!r.ConsentAccepted) errors.Add("Cần đồng ý cho ParkMaster xử lý dữ liệu đăng ký (Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và Nghị định 356/2025/NĐ-CP).");
         if (errors.Count > 0) throw new ValidationException(string.Join(" ", errors));
 
         return new PartnerApplicationInput(fullName, email, phone, position, businessType, businessName, taxCode, businessAddress,
@@ -256,8 +258,9 @@ public sealed class CreatePartnerApplicationUseCase(IPartnerApplicationIntakeRep
         var note = request.IntakeNote?.Trim();
         if (note?.Length > MaxIntakeNoteLength) throw new ValidationException($"Ghi chú tiếp nhận tối đa {MaxIntakeNoteLength} ký tự.");
         var input = PartnerApplicationInput.From(request.ToSubmit());
+        // Admin nhập hộ qua điện thoại: mọi trường CCCD tùy chọn.
         var identity = RepresentativeIdentity.Parse(request.LegalRepresentativeIdNumber, request.LegalRepresentativeDateOfBirth,
-            ContractSupport.TodayInVietnam(clock.GetUtcNow().UtcDateTime));
+            ContractSupport.TodayInVietnam(clock.GetUtcNow().UtcDateTime), request.RepresentativeCard);
 
         var app = await PartnerIntake.CreateAsync(repository, input, clock.GetUtcNow().UtcDateTime, performedByUserId, "CreatedByAdmin",
             string.IsNullOrEmpty(note) ? "Admin nhập hồ sơ thay đối tác" : $"Admin nhập hồ sơ thay đối tác: {note}",

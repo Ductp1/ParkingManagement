@@ -4,6 +4,7 @@ using MassTransit;
 using AdminService.API.Controllers;
 using AdminService.Application.Features.Decorations;
 using AdminService.Application.Features.PartnerOnboarding;
+using AdminService.Application.Features.Sanctions;
 using AdminService.Application.Features.Users;
 using AdminService.Domain.Entities;
 using AdminService.Domain.Enums;
@@ -16,6 +17,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using ParkingManagement.IntegrationTests;
 using ParkingManagement.SharedKernel.Contracts;
@@ -50,6 +52,12 @@ public sealed class AdminApiFixture : IAsyncLifetime
     public string Sid { get; } = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
 
     public IServiceProvider AdminServices => AdminFactory.Services;
+
+    /// <summary>
+    /// Thông báo AdminService gửi trong test. Không thay thì AdminAlerts gọi Gateway mặc định localhost:5000 = môi trường
+    /// đang chạy thật → admin thật nhận hàng loạt "Hồ sơ đối tác mới" giả (sự cố 29/11/2026).
+    /// </summary>
+    public RecordingNotificationClient Notifications { get; } = new();
 
     /// <summary>US-099: client mang JWT của <paramref name="userId"/> với role cho trước (kiểm tra phân quyền).</summary>
     public HttpClient CreateClientWithRole(int userId, string role)
@@ -134,6 +142,8 @@ public sealed class AdminApiFixture : IAsyncLifetime
                 // US-059: không có ParkingService trong host này; file vật trang trí giữ trong bộ nhớ.
                 services.AddSingleton<ILotFloorDirectory, StubLotFloors>();
                 services.AddSingleton<IFileStorage, InMemoryFileStorage>();
+                services.RemoveAll<INotificationClient>();
+                services.AddSingleton<INotificationClient>(Notifications);
                 services.AddScoped<IUserServiceClient>(sp =>
                 {
                     var accessor = sp.GetRequiredService<IHttpContextAccessor>();
@@ -451,3 +461,17 @@ public sealed record SystemConfigDetailJson(string Key, string Value, string Dat
 
 public sealed record SystemConfigChangeJson(int Id, string Key, string Value, string PreviousValue,
     DateTime EffectiveFromUtc, string? Status);
+
+/// <summary>Ghi lại thông báo thay vì gửi qua Gateway.</summary>
+public sealed class RecordingNotificationClient : INotificationClient
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<OwnerNotification> _sent = new();
+
+    public IReadOnlyCollection<OwnerNotification> Sent => _sent;
+
+    public Task SendAsync(OwnerNotification notification, CancellationToken cancellationToken)
+    {
+        _sent.Enqueue(notification);
+        return Task.CompletedTask;
+    }
+}

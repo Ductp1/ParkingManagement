@@ -19,7 +19,8 @@ public class PartnerRegistrationTests
         "Nguyễn Văn An", "An.Nguyen@BaiXe.vn", "090 123 4567", "Giám đốc", PartnerBusinessType.Company, "Công ty TNHH Bãi xe An Phú",
         "0312345678", "12 Lê Lợi, Quận 1, TP.HCM", "Nguyễn Văn An", "Giám đốc", 2, "45 Nguyễn Huệ, Quận 1", 40, 120, "06:00-22:00",
         consent, "079090001234", new DateOnly(1990, 5, 20),
-        new PartnerBankAccountRequest("970436", "Vietcombank", "0011000000099", "CONG TY TNHH BAI XE AN PHU"));
+        new PartnerBankAccountRequest("970436", "Vietcombank", "0011000000099", "CONG TY TNHH BAI XE AN PHU"),
+        PartnerApplicationSubmitTests.Card);
 
     private static PartnerDocumentUpload Doc(PartnerDocumentType type, byte[] content, string name = "giay-to.pdf")
         => new(type, new UploadedFile(name, content.Length, content));
@@ -374,6 +375,33 @@ public class PartnerRegistrationTests
 
         public Task<PartnerDocumentRecord?> FindAsync(int applicationId, int documentId, CancellationToken cancellationToken)
             => Task.FromResult(rows.FirstOrDefault(r => r.PartnerApplicationId == applicationId && r.Id == documentId));
+
+        /// <summary>Chủ bãi #9 có hồ sơ #7 đã cấp tài khoản.</summary>
+        public Task<PartnerApplicationRef?> FindIssuedByOwnerAsync(int ownerProfileId, CancellationToken cancellationToken)
+            => Task.FromResult(ownerProfileId == 9 ? new PartnerApplicationRef(7, "PA-2026-0007", "Hộ kinh doanh Mẫu", "1 Đường Mẫu", Now) : null);
+    }
+
+    [Fact]
+    public async Task Owner_partner_documents_reuse_business_and_id_documents_only_for_own_application()
+    {
+        var storage = new FakeStorage();
+        storage.Files[LicenseRow.FileKey] = Pdf;
+        PartnerDocumentRecord other = new(4, 7, PartnerDocumentType.Other, "partner-applications/abc/other.pdf", "application/pdf", "pccc.pdf", 9, Now);
+        PartnerDocumentRecord idFront = new(5, 7, PartnerDocumentType.IdCardFront, "partner-applications/abc/front.png", "image/png", "front.png", 9, Now);
+        PartnerDocumentRecord foreign = new(6, 8, PartnerDocumentType.BusinessLicense, "partner-applications/x/dkkd.pdf", "application/pdf", "x.pdf", 9, Now);
+        var queries = new FakeDocumentQueries(LicenseRow, other, idFront, foreign);
+        var useCase = new GetOwnerPartnerDocumentsUseCase(queries, new GetPartnerDocumentFileUseCase(queries, storage));
+
+        var mine = await useCase.ExecuteAsync(9);
+
+        Assert.NotNull(mine);
+        Assert.Equal("PA-2026-0007", mine.ApplicationCode);
+        Assert.Equal(["BusinessLicense", "IdCardFront"], mine.Documents.Select(d => d.DocumentType));
+        Assert.Null(await useCase.ExecuteAsync(10));
+        Assert.Equal(Pdf, (await useCase.GetFileAsync(9, 3)).Content);
+        await Assert.ThrowsAsync<NotFoundException>(() => useCase.GetFileAsync(9, 6));   // tệp của hồ sơ khác
+        await Assert.ThrowsAsync<NotFoundException>(() => useCase.GetFileAsync(10, 3));  // không có hồ sơ đối tác
+        await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(0));
     }
 
     private static readonly PartnerDocumentRecord LicenseRow =

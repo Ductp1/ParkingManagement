@@ -386,6 +386,17 @@ namespace AdminService.Infrastructure.Persistence.Migrations
                     b.Property<int>("KybApplicationId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("LegalRepresentativeAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateOnly?>("LegalRepresentativeIdIssueDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LegalRepresentativeIdIssuePlace")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("LegalRepresentativeIdNumberEncrypted")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -758,8 +769,26 @@ namespace AdminService.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("InfoRequestedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("LegalRepresentativeAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<DateOnly?>("LegalRepresentativeDateOfBirth")
                         .HasColumnType("date");
+
+                    b.Property<string>("LegalRepresentativeGender")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateOnly?>("LegalRepresentativeIdExpiryDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("LegalRepresentativeIdIssueDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LegalRepresentativeIdIssuePlace")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("LegalRepresentativeIdNumberEncrypted")
                         .HasMaxLength(200)

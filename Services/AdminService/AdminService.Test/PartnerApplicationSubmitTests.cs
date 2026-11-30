@@ -21,7 +21,12 @@ public class PartnerApplicationSubmitTests
         BusinessAddress: "12 Võ Văn Ngân, TP. Thủ Đức", LegalRepresentativeName: "Trần Minh", LegalRepresentativePosition: "Giám đốc",
         LotCount: 2, PrimaryLotAddress: "45 Kha Vạn Cân, TP. Thủ Đức", EstimatedCarSlots: 40, EstimatedMotorbikeSlots: 200,
         OperatingHours: "06:00–22:00", ConsentAccepted: true,
-        LegalRepresentativeIdNumber: "079090001234", LegalRepresentativeDateOfBirth: new DateOnly(1990, 5, 20));
+        LegalRepresentativeIdNumber: "079090001234", LegalRepresentativeDateOfBirth: new DateOnly(1990, 5, 20),
+        RepresentativeCard: Card);
+
+    /// <summary>Thông tin thẻ giả (form công khai bắt buộc thường trú, ngày cấp, nơi cấp).</summary>
+    internal static readonly RepresentativeCardInput Card = new("Số 1 Đường Giả, Phường Mẫu, TP. Thử", new DateOnly(2021, 6, 1),
+        "Cục Cảnh sát quản lý hành chính về trật tự xã hội", new DateOnly(2030, 5, 20), "Nam");
 
     private static AdminCreatePartnerApplicationRequest AdminBody(SubmitPartnerApplicationRequest r, string? note) => new(
         r.FullName, r.Email, r.Phone, r.Position, r.BusinessType, r.BusinessName, r.TaxCode, r.BusinessAddress, r.LegalRepresentativeName,
@@ -152,7 +157,7 @@ public class PartnerApplicationSubmitTests
         Assert.Contains("Mã số thuế", ex.Message);
         Assert.Contains("Số bãi đỗ phải từ 1 đến 100", ex.Message);
         Assert.Contains("Loại hình kinh doanh", ex.Message);
-        Assert.Contains("Nghị định 13/2023", ex.Message);
+        Assert.Contains("Nghị định 356/2025", ex.Message);
         Assert.Contains("Số chỗ ô tô", ex.Message);
     }
 

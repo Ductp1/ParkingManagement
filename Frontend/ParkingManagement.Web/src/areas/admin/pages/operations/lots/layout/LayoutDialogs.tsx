@@ -10,27 +10,47 @@ import { SelectField, TextField, ToggleField } from '../../../../components/Form
 import { QueryState } from '../../../../components/PageLayout';
 import { useAdminQuery } from '../../../../hooks/useAdminQuery';
 import { formatDateTimeIct } from '../../../../utils/format';
-import { MAX_GRID, type FloorModel } from './layoutModel';
+import { MAX_GRID, gridForSlots, standardSlotCount, type FloorModel } from './layoutModel';
 
 const NEW_ZONE = 'new';
 
 interface AddFloorDialogProps {
   lotId: number;
   zones: ZoneHierarchyDto[];
+  /** Tổng số chỗ chủ bãi khai và số ô đã có ở các tầng khác – gợi ý số chỗ cho tầng mới. */
+  declaredSlots: number;
+  existingSlots: number;
   onClose: () => void;
   onDone: (floorId: number) => void;
 }
 
 /** Thêm tầng vào khu có sẵn, hoặc tạo khu mới rồi thêm tầng. */
-export const AddFloorDialog: React.FC<AddFloorDialogProps> = ({ lotId, zones, onClose, onDone }) => {
+export const AddFloorDialog: React.FC<AddFloorDialogProps> = ({ lotId, zones, declaredSlots, existingSlots, onClose, onDone }) => {
+  const suggested = Math.max(1, declaredSlots - existingSlots);
+  const initialGrid = gridForSlots(suggested);
   const [zoneId, setZoneId] = useState(zones.length ? String(zones[0].id) : NEW_ZONE);
   const [zoneCode, setZoneCode] = useState('');
   const [zoneName, setZoneName] = useState('');
   const [outdoor, setOutdoor] = useState(false);
   const [name, setName] = useState('');
   const [level, setLevel] = useState('0');
-  const [columns, setColumns] = useState('12');
-  const [rows, setRows] = useState('6');
+  // Nhập số chỗ → tự tính lưới đủ chứa bằng bố cục chuẩn; sửa tay cột / hàng thì thôi tự tính.
+  const [slots, setSlots] = useState(String(suggested));
+  const [columns, setColumns] = useState(String(initialGrid?.columns ?? 12));
+  const [rows, setRows] = useState(String(initialGrid?.rows ?? 6));
+  const [gridTouched, setGridTouched] = useState(false);
+  const onSlots = (value: string) => {
+    setSlots(value);
+    const grid = gridTouched ? null : gridForSlots(Number(value));
+    if (grid) {
+      setColumns(String(grid.columns));
+      setRows(String(grid.rows));
+    }
+  };
+  const gridC = Number(columns);
+  const gridR = Number(rows);
+  const gridOk = Number.isInteger(gridC) && Number.isInteger(gridR) && gridC > 0 && gridR > 0;
+  const fits = gridOk ? standardSlotCount(gridC, gridR) : 0;
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -109,9 +129,44 @@ export const AddFloorDialog: React.FC<AddFloorDialogProps> = ({ lotId, zones, on
       <div className="grid grid-cols-2 gap-4">
         <TextField label="Floor name" required value={name} onChange={setName} maxLength={100} placeholder="B1" error={show(errors.name)} />
         <TextField label="Level" type="number" required value={level} onChange={setLevel} helper="0 = ground, -1 = basement 1" error={show(errors.level)} />
-        <TextField label="Grid columns" type="number" required value={columns} onChange={setColumns} error={show(errors.columns)} />
-        <TextField label="Grid rows" type="number" required value={rows} onChange={setRows} error={show(errors.rows)} />
       </div>
+      <TextField
+        label="Parking slots on this floor"
+        type="number"
+        value={slots}
+        onChange={onSlots}
+        helper={`The lot declares ${declaredSlots} spaces; other floors already have ${existingSlots}. The grid below is sized to fit.`}
+      />
+      <div className="grid grid-cols-2 gap-4">
+        <TextField
+          label="Grid columns"
+          type="number"
+          required
+          value={columns}
+          onChange={(v) => {
+            setGridTouched(true);
+            setColumns(v);
+          }}
+          error={show(errors.columns)}
+        />
+        <TextField
+          label="Grid rows"
+          type="number"
+          required
+          value={rows}
+          onChange={(v) => {
+            setGridTouched(true);
+            setRows(v);
+          }}
+          error={show(errors.rows)}
+        />
+      </div>
+      {gridOk && (
+        <p className="adm-type-body-small m-0 text-(--admin-text-secondary)">
+          {`${gridC} × ${gridR} = ${gridC * gridR} grid cells → about ${fits} parking slots with “Generate standard layout” (walls, aisles and pillars take the rest).`}
+          {Number(slots) > fits && fits > 0 && ` That is ${Number(slots) - fits} fewer than you asked for – enlarge the grid.`}
+        </p>
+      )}
     </AdminDialog>
   );
 };

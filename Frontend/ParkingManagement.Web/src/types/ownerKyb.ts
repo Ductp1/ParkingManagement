@@ -36,6 +36,8 @@ export interface KybApplicationDto {
   submittedAtUtc: string | null;
   reviewedAtUtc: string | null;
   rejectReason: string | null;
+  /** Q7: ĐKKD dùng bản đã nộp khi đăng ký đối tác (businessLicenseUrl bỏ trống). */
+  businessLicenseFromPartner?: boolean;
 }
 
 /**
@@ -50,6 +52,7 @@ export interface SaveKybDraftRequest {
   fireSafetyCertificateUrl?: string | null;
   fieldSurveyAtUtc?: string | null;
   fieldSurveyNote?: string | null;
+  usePartnerBusinessLicense?: boolean | null;
 }
 
 /**
@@ -57,13 +60,15 @@ export interface SaveKybDraftRequest {
  */
 export interface SubmitKybApplicationRequest {
   ownerProfileId: number;
-  businessLicenseUrl: string;
+  /** Bỏ trống khi usePartnerBusinessLicense = true. */
+  businessLicenseUrl: string | null;
   sitePhotoUrls: string[];
   photoLatitude?: number | null;
   photoLongitude?: number | null;
   fireSafetyCertificateUrl: string;
   fieldSurveyAtUtc?: string | null;
   fieldSurveyNote?: string | null;
+  usePartnerBusinessLicense?: boolean;
 }
 
 /**

@@ -34,7 +34,12 @@ export const LotContractVersions: React.FC<{ contract: LotContractDetailDto; onE
       key: 'version',
       header: 'Version',
       width: 190,
-      render: (v) => <CellTwoLine primary={`v${v.version}`} secondary={v.templateName ?? `Template #${v.templateVersion}`} />,
+      render: (v) => (
+        <CellTwoLine
+          primary={v.verificationCode ? `v${v.version} · ${v.verificationCode}` : `v${v.version}`}
+          secondary={v.templateName ?? `Template #${v.templateVersion}`}
+        />
+      ),
     },
     { key: 'status', header: 'Status', width: 110, render: (v) => <CellStatus value={v.status} /> },
     { key: 'terms', header: 'Terms', render: (v) => <CellTwoLine primary={percentText(v.commissionRate)} secondary={termText(v)} /> },

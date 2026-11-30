@@ -23,6 +23,7 @@ public sealed class AdminLotContractsController(
     ICreateLotContractUseCase create,
     IReviseLotContractUseCase revise,
     ISignLotContractUseCase sign,
+    IApproveKybWithContractUseCase approveKyb,
     ICancelLotContractUseCase cancel,
     ICurrentUser currentUser) : ControllerBase
 {
@@ -98,9 +99,9 @@ public sealed class AdminLotContractsController(
         => ContractFile(await getFile.ExecuteAsync(id, version, cancellationToken), asAttachment: true);
 
     /// <summary>
-    /// POST /api/v1/admin/lot-contracts/5/sign (L3) – multipart/form-data: signedFile (PDF / JPG / PNG ≤ 10 MB) + confirmedVersion + note.
-    /// Ký hợp đồng = duyệt KYB (design v9): ParkingService duyệt KYB và kích hoạt bãi rồi hợp đồng chuyển Signed.
-    /// Kích hoạt bãi bên ParkingService rồi chuyển hợp đồng sang Signed.
+    /// POST /api/v1/admin/lot-contracts/5/sign (L3) – multipart/form-data: signedFile (PDF / JPG / PNG ≤ 10 MB) + confirmedVersion
+    /// + checklist (lặp lại: pages, verificationCode, signatures, dates, seal) + note. Chỉ lưu bản đã ký: Pending → Signed;
+    /// duyệt KYB là bước riêng /approve-kyb (tách khỏi design v9 ngày 30/11).
     /// </summary>
     [HttpPost("{id:int}/sign")]
     [Consumes("multipart/form-data")]
@@ -127,9 +128,23 @@ public sealed class AdminLotContractsController(
             signedFile = new UploadedFile(file.FileName, file.Length, content);
         }
 
-        return await AsAdmin(adminId => sign.ExecuteAsync(id, new SignLotContractRequest(form.ConfirmedVersion, signedFile, form.Note), adminId,
-            cancellationToken));
+        return await AsAdmin(adminId => sign.ExecuteAsync(id,
+            new SignLotContractRequest(form.ConfirmedVersion, signedFile, form.Note, form.Checklist), adminId, cancellationToken));
     }
+
+    /// <summary>
+    /// POST /api/v1/admin/lot-contracts/5/approve-kyb { note } (L5) – hợp đồng đã Signed: ParkingService duyệt KYB và mở bãi.
+    /// 409 khi chưa lưu bản ký, chưa có bảng giá đang hiệu lực, chưa khảo sát / chưa có ô đỗ (ParkingService).
+    /// </summary>
+    [HttpPost("{id:int}/approve-kyb")]
+    [ProducesResponseType<LotContractDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public Task<ActionResult<LotContractDetailDto>> ApproveKyb(int id, [FromBody] ApproveKybWithContractRequest request,
+        CancellationToken cancellationToken)
+        => AsAdmin(adminId => approveKyb.ExecuteAsync(id, request, adminId, cancellationToken));
 
     /// <summary>POST /api/v1/admin/lot-contracts/5/cancel { reason } (L4).</summary>
     [HttpPost("{id:int}/cancel")]
@@ -152,6 +167,8 @@ public sealed class SignLotContractForm
 {
     public IFormFile? SignedFile { get; init; }
     public int? ConfirmedVersion { get; init; }
-    /// <summary>Ghi chú duyệt KYB (tùy chọn).</summary>
+    /// <summary>Các mục Admin đã kiểm trên bản scan (SignedScanChecklist).</summary>
+    public List<string>? Checklist { get; init; }
+    /// <summary>Ghi chú (tùy chọn).</summary>
     public string? Note { get; init; }
 }

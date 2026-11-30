@@ -16,6 +16,7 @@ namespace ParkingService.API.Controllers;
 public sealed class AdminKybApplicationsController(
     IListAdminKybApplicationsUseCase listApplications,
     IGetAdminKybApplicationUseCase getApplication,
+    IGetKybSitePhotosUseCase getSitePhotos,
     IStartKybReviewUseCase startReview,
     IScheduleKybFieldSurveyUseCase scheduleSurvey,
     IRecordKybFieldSurveyResultUseCase recordSurveyResult,
@@ -34,6 +35,13 @@ public sealed class AdminKybApplicationsController(
         => Ok(await listApplications.ExecuteAsync(status, search, page, pageSize, cancellationToken));
 
     /// <summary>GET /api/v1/parking-lots/kyb-applications/5 – hồ sơ 4 phần + bãi chờ duyệt + so khớp GPS + điều kiện duyệt.</summary>
+    /// <summary>GET /api/v1/parking-lots/kyb-applications/31/site-photos – EXIF từng ảnh hiện trường: vị trí, giờ chụp, thiết bị, khoảng cách tới bãi.</summary>
+    [HttpGet("{id:int}/site-photos")]
+    [ProducesResponseType<IReadOnlyList<KybSitePhotoDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<KybSitePhotoDto>>> GetSitePhotos(int id, CancellationToken cancellationToken)
+        => Ok(await getSitePhotos.ExecuteAsync(id, cancellationToken));
+
     [HttpGet("{id:int}")]
     [ProducesResponseType<AdminKybApplicationDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

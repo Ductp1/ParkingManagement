@@ -72,15 +72,15 @@ export const useLayoutEditing = (draft: LayoutModel, prefix: string) => {
       return change((m) => paint(m, tool, at.x, at.y, prefix), stroke);
     }
     const cell = cellAt(model, at.x, at.y);
-    if (!cell) {
+    if (cell && shift) return toggle(cell);
+    // Kéo từ ô trống hoặc ô chưa chọn = quét chọn vùng (lưới kín ô đỗ không còn chỗ trống để bắt đầu quét);
+    // kéo từ ô đã chọn = di chuyển cả vùng đang chọn.
+    if (!cell || !selected.includes(cell)) {
       const keep = shift ? selected : [];
-      setSelection(keep);
+      setSelection(cell ? [...keep, cell] : keep);
       return setDrag({ kind: 'marquee', from: at, to: at, keep });
     }
-    if (shift) return toggle(cell);
-    const cells = selected.includes(cell) ? selected : [cell];
-    setSelection(cells);
-    setDrag({ kind: 'move', from: at, to: at, cells });
+    setDrag({ kind: 'move', from: at, to: at, cells: selected });
   };
 
   const move = (to: Point) => {

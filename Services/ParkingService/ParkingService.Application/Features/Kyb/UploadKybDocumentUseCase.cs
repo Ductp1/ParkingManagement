@@ -23,10 +23,12 @@ public interface IUploadKybDocumentUseCase
 /// </summary>
 public sealed class UploadKybDocumentUseCase(
     IParkingLotManagementRepository lotRepository,
-    IKybDocumentStorage storage) : IUploadKybDocumentUseCase
+    IKybDocumentStorage storage,
+    IPhotoMetadataReader? photoMetadata = null) : IUploadKybDocumentUseCase
 {
     public const long MaxDocumentBytes = 10 * 1024 * 1024; // 10 MB
     public const long MaxPhotoBytes = 5 * 1024 * 1024;      // 5 MB
+    private static readonly HashSet<string> HeifBrands = ["heic", "heix", "hevc", "heim", "heis", "mif1", "msf1"];
 
     public async Task<UploadKybDocumentResultDto> ExecuteAsync(
         int lotId,
@@ -97,12 +99,23 @@ public sealed class UploadKybDocumentUseCase(
 
         var fileId = Path.GetFileName(documentUrl);
 
+        // Ảnh hiện trường: trả vị trí / giờ chụp từ EXIF để chủ bãi khỏi nhập tay tọa độ (server lưu nguyên byte nên EXIF còn).
+        PhotoMetadata? meta = null;
+        if (documentType is KybDocumentType.SitePhoto && photoMetadata is not null)
+        {
+            memoryStream.Position = 0;
+            meta = photoMetadata.Read(memoryStream);
+        }
+
         return new UploadKybDocumentResultDto(
             FileId: fileId,
             DocumentUrl: documentUrl,
             OriginalFileName: Path.GetFileName(originalFileName),
             SizeBytes: memoryStream.Length,
-            ContentType: detectedMimeType);
+            ContentType: detectedMimeType,
+            PhotoLatitude: meta?.Latitude,
+            PhotoLongitude: meta?.Longitude,
+            TakenAtUtc: meta?.TakenAtUtc);
     }
 
     private static (string normalizedExt, string mimeType) ValidateAndDetectFormat(
@@ -118,6 +131,9 @@ public sealed class UploadKybDocumentUseCase(
         bool isPng = header.Length >= 8 && header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47 && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A;
         bool isJpeg = header.Length >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF;
         bool isWebp = header.Length >= 12 && header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46 && header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50;
+        // HEIF / HEIC (ảnh iPhone): hộp "ftyp" ở byte 4–7 và brand họ HEIF ở byte 8–11.
+        bool isHeic = header.Length >= 12 && header[4] == 0x66 && header[5] == 0x74 && header[6] == 0x79 && header[7] == 0x70
+            && HeifBrands.Contains(System.Text.Encoding.ASCII.GetString(header, 8, 4));
 
         if (type is KybDocumentType.BusinessLicense or KybDocumentType.FireSafetyCertificate)
         {
@@ -131,7 +147,8 @@ public sealed class UploadKybDocumentUseCase(
             if (isPng && ext == ".png") return (".png", "image/png");
             if (isJpeg && ext is ".jpg" or ".jpeg") return (".jpg", "image/jpeg");
             if (isWebp && ext == ".webp") return (".webp", "image/webp");
-            throw new ValidationException("Ảnh hiện trường bãi xe chỉ chấp nhận file JPG, PNG hoặc WebP hợp lệ.");
+            if (isHeic && ext is ".heic" or ".heif") return (ext, "image/heic");
+            throw new ValidationException("Ảnh hiện trường bãi xe chỉ chấp nhận file JPG, PNG, WebP hoặc HEIC hợp lệ.");
         }
     }
 }

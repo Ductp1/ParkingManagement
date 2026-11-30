@@ -147,13 +147,18 @@ public sealed class ResubmitPartnerApplicationUseCase(IPartnerApplicationIntakeR
         var requested = app.InfoRequestItems;
         // Để trống số CCCD / ngày sinh = giữ giá trị cũ, trừ khi Admin yêu cầu đúng mục đó.
         var identity = RepresentativeIdentity.Parse(request.LegalRepresentativeIdNumber, request.LegalRepresentativeDateOfBirth,
-            ContractSupport.TodayInVietnam(now));
-        if (requested.Contains("legalRepresentativeIdNumber") && identity.IdNumber is null)
-            throw new ValidationException("Vui lòng nhập số CCCD người đại diện.");
+            ContractSupport.TodayInVietnam(now), request.RepresentativeCard);
+        // Mục "CCCD người đại diện" gồm số + nơi thường trú + ngày cấp + nơi cấp (giới hạn 20 mục email nên không tách mục mới).
+        if (requested.Contains("legalRepresentativeIdNumber"))
+        {
+            if (identity.IdNumber is null) throw new ValidationException("Vui lòng nhập số CCCD người đại diện.");
+            identity.EnsureCardDetails();
+        }
         if (requested.Contains("legalRepresentativeDateOfBirth") && identity.DateOfBirth is null)
             throw new ValidationException("Vui lòng nhập ngày sinh người đại diện.");
-        var idNumberChanged = identity.IdNumber is { } number
-                              && (app.LegalRepresentativeIdNumberEncrypted is not { } stored || cipher.Decrypt(stored) != number);
+        var idNumberChanged = (identity.IdNumber is { } number
+                               && (app.LegalRepresentativeIdNumberEncrypted is not { } stored || cipher.Decrypt(stored) != number))
+                              || identity.CardDiffersFrom(app);
         var birthDateChanged = identity.DateOfBirth is { } birth && app.LegalRepresentativeDateOfBirth != birth;
         EnsureOnlyRequestedChanged(app, input, requested, idNumberChanged, birthDateChanged);
         BankAccount? payoutBank = null;

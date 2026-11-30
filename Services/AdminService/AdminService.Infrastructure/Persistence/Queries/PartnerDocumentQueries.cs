@@ -1,4 +1,5 @@
 using AdminService.Application.Features.PartnerOnboarding;
+using AdminService.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace AdminService.Infrastructure.Persistence.Queries;
@@ -22,5 +23,14 @@ public sealed class PartnerDocumentQueries(AdminDbContext db) : IPartnerDocument
             .Where(d => d.Id == documentId && d.PartnerApplicationId == applicationId)
             .Select(d => new PartnerDocumentRecord(d.Id, d.PartnerApplicationId, d.DocumentType, d.FileKey, d.ContentType,
                 d.OriginalFileName, d.SizeBytes, d.CreatedAtUtc))
+            .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>Cùng điều kiện hồ sơ dùng để sinh hợp đồng bãi (LotContractRepository.FindPartnerByOwnerProfileAsync).</summary>
+    public Task<PartnerApplicationRef?> FindIssuedByOwnerAsync(int ownerProfileId, CancellationToken cancellationToken)
+        => db.PartnerApplications.AsNoTracking()
+            .Where(a => a.CreatedOwnerProfileId == ownerProfileId
+                        && (a.Status == PartnerApplicationStatus.AccountIssued || a.Status == PartnerApplicationStatus.Activated))
+            .OrderByDescending(a => a.Id)
+            .Select(a => new PartnerApplicationRef(a.Id, a.Code, a.BusinessName, a.PrimaryLotAddress, a.CreatedAtUtc))
             .FirstOrDefaultAsync(cancellationToken);
 }

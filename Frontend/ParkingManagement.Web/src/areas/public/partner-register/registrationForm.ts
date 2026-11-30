@@ -5,7 +5,7 @@ import {
   type PartnerDocumentKind,
   type PartnerRegistrationFields,
 } from '@/api/partnerRegistrationApi';
-import { isAdultBirthDate, isCitizenId } from '@/utils/representativeIdentity';
+import { isAdultBirthDate, isCitizenId, isResidence } from '@/utils/representativeIdentity';
 import { bankAccountProblems, type BankAccountValue } from '@/utils/vietnamBanks';
 
 /**
@@ -14,15 +14,19 @@ import { bankAccountProblems, type BankAccountValue } from '@/utils/vietnamBanks
  * Figma tách địa chỉ (tỉnh / phường / số nhà) và giờ mở – đóng cửa nhưng API chỉ có một chuỗi → FE ghép khi gửi (toSubmitFields).
  */
 
-export type StepId = 1 | 2 | 3 | 4 | 5;
+export type StepId = 1 | 2 | 3 | 4 | 5 | 6;
 
+/** Bước "Người đại diện" tách khỏi bước Doanh nghiệp (plan quét QR CCCD): tải ảnh CCCD là đọc QR và điền sẵn thông tin. */
 export const STEPS: ReadonlyArray<{ id: StepId; title: string; description: string }> = [
   { id: 1, title: 'Người đăng ký', description: 'Cho chúng tôi biết cách liên hệ với Bạn.' },
   { id: 2, title: 'Doanh nghiệp / hộ kinh doanh', description: 'Điền thông tin pháp lý để ParkMaster thẩm định hồ sơ.' },
-  { id: 3, title: 'Bãi đỗ dự kiến', description: 'Giới thiệu bãi đỗ chính mà Bạn dự kiến hợp tác.' },
-  { id: 4, title: 'Giấy tờ pháp lý', description: 'Tải lên giấy tờ rõ nét và còn hiệu lực.' },
-  { id: 5, title: 'Xem lại & gửi', description: 'Kiểm tra thông tin và xác nhận trước khi gửi hồ sơ.' },
+  { id: 3, title: 'Người đại diện', description: 'Tải ảnh CCCD hai mặt – thông tin trên mã QR được điền sẵn để Bạn kiểm tra.' },
+  { id: 4, title: 'Bãi đỗ dự kiến', description: 'Giới thiệu bãi đỗ chính mà Bạn dự kiến hợp tác.' },
+  { id: 5, title: 'Giấy tờ pháp lý', description: 'Tải lên giấy tờ rõ nét và còn hiệu lực.' },
+  { id: 6, title: 'Xem lại & gửi', description: 'Kiểm tra thông tin và xác nhận trước khi gửi hồ sơ.' },
 ];
+
+export const REVIEW_STEP: StepId = 6;
 
 export interface AddressParts {
   province: string;
@@ -46,6 +50,14 @@ export interface RegistrationForm {
   /** Không lưu vào bản nháp (registrationDraft). */
   legalRepresentativeIdNumber: string;
   legalRepresentativeDateOfBirth: string;
+  /** Thông tin thẻ CCCD – không lưu vào bản nháp. Ngày dạng yyyy-MM-dd. */
+  legalRepresentativeAddress: string;
+  legalRepresentativeIdIssueDate: string;
+  legalRepresentativeIdIssuePlace: string;
+  legalRepresentativeIdExpiryDate: string;
+  /** true khi người dùng tự sửa hạn thẻ → không tính lại nữa. */
+  legalRepresentativeIdExpiryEdited: boolean;
+  legalRepresentativeGender: string;
   payoutBankBin: string;
   payoutBankName: string;
   /** Không lưu vào bản nháp (registrationDraft). */
@@ -78,6 +90,12 @@ export const createEmptyForm = (): RegistrationForm => ({
   legalRepresentativePosition: '',
   legalRepresentativeIdNumber: '',
   legalRepresentativeDateOfBirth: '',
+  legalRepresentativeAddress: '',
+  legalRepresentativeIdIssueDate: '',
+  legalRepresentativeIdIssuePlace: '',
+  legalRepresentativeIdExpiryDate: '',
+  legalRepresentativeIdExpiryEdited: false,
+  legalRepresentativeGender: '',
   payoutBankBin: '',
   payoutBankName: '',
   payoutBankAccountNumber: '',
@@ -109,6 +127,11 @@ export type FieldKey =
   | 'legalRepresentativePosition'
   | 'legalRepresentativeIdNumber'
   | 'legalRepresentativeDateOfBirth'
+  | 'legalRepresentativeAddress'
+  | 'legalRepresentativeIdIssueDate'
+  | 'legalRepresentativeIdIssuePlace'
+  | 'legalRepresentativeIdExpiryDate'
+  | 'legalRepresentativeGender'
   | 'payoutBank'
   | 'payoutBankAccountNumber'
   | 'payoutBankAccountName'
@@ -132,25 +155,30 @@ export const FIELD_STEP: Record<FieldKey, StepId> = {
   taxCode: 2,
   businessName: 2,
   businessAddress: 2,
-  legalRepresentativeName: 2,
-  legalRepresentativePosition: 2,
-  legalRepresentativeIdNumber: 2,
-  legalRepresentativeDateOfBirth: 2,
   payoutBank: 2,
   payoutBankAccountNumber: 2,
   payoutBankAccountName: 2,
-  lotCount: 3,
-  lotAddress: 3,
-  operatingHours: 3,
-  estimatedCarSlots: 3,
-  estimatedMotorbikeSlots: 3,
-  'doc-businessLicense': 4,
-  'doc-lotLegalProof': 4,
-  'doc-idCardFront': 4,
-  'doc-idCardBack': 4,
-  'doc-other': 4,
-  documents: 4,
-  consentAccepted: 5,
+  legalRepresentativeName: 3,
+  legalRepresentativePosition: 3,
+  legalRepresentativeIdNumber: 3,
+  legalRepresentativeDateOfBirth: 3,
+  legalRepresentativeAddress: 3,
+  legalRepresentativeIdIssueDate: 3,
+  legalRepresentativeIdIssuePlace: 3,
+  legalRepresentativeIdExpiryDate: 3,
+  legalRepresentativeGender: 3,
+  'doc-idCardFront': 3,
+  'doc-idCardBack': 3,
+  lotCount: 4,
+  lotAddress: 4,
+  operatingHours: 4,
+  estimatedCarSlots: 4,
+  estimatedMotorbikeSlots: 4,
+  'doc-businessLicense': 5,
+  'doc-lotLegalProof': 5,
+  'doc-other': 5,
+  documents: 5,
+  consentAccepted: 6,
 };
 
 /** Lựa chọn "Chức vụ"; chữ ngoài danh sách (kể cả nháp / hồ sơ cũ) hiện dưới "Khác". Server chỉ nhận chuỗi. */
@@ -181,6 +209,11 @@ export const fieldLabel = (key: FieldKey, type: PartnerBusinessType): string => 
     legalRepresentativePosition: 'Chức vụ người đại diện',
     legalRepresentativeIdNumber: 'Số CCCD người đại diện',
     legalRepresentativeDateOfBirth: 'Ngày sinh người đại diện',
+    legalRepresentativeAddress: 'Nơi thường trú',
+    legalRepresentativeIdIssueDate: 'Ngày cấp CCCD',
+    legalRepresentativeIdIssuePlace: 'Nơi cấp CCCD',
+    legalRepresentativeIdExpiryDate: 'Có giá trị đến',
+    legalRepresentativeGender: 'Giới tính',
     payoutBank: 'Ngân hàng',
     payoutBankAccountNumber: 'Số tài khoản',
     payoutBankAccountName: 'Tên chủ tài khoản',
@@ -332,6 +365,11 @@ export const toSubmitFields = (form: RegistrationForm): PartnerRegistrationField
     legalRepresentativePosition: rep.position.trim(),
     legalRepresentativeIdNumber: form.legalRepresentativeIdNumber.replace(/\s/g, ''),
     legalRepresentativeDateOfBirth: form.legalRepresentativeDateOfBirth,
+    legalRepresentativeAddress: form.legalRepresentativeAddress.trim().replace(/\s+/g, ' '),
+    legalRepresentativeIdIssueDate: form.legalRepresentativeIdIssueDate,
+    legalRepresentativeIdIssuePlace: form.legalRepresentativeIdIssuePlace.trim(),
+    legalRepresentativeIdExpiryDate: form.legalRepresentativeIdExpiryDate,
+    legalRepresentativeGender: form.legalRepresentativeGender,
     lotCount: String(form.lotCount),
     primaryLotAddress: composeAddress(lotAddressOf(form)),
     estimatedCarSlots: form.estimatedCarSlots.trim(),
@@ -387,7 +425,6 @@ export const validateStep = (step: StepId, form: RegistrationForm, files: Partne
             : undefined,
       });
     case 2: {
-      const rep = representativeOf(form);
       const bank = bankAccountProblems(bankOf(form));
       return clean({
         taxCode: !form.taxCode.trim()
@@ -397,6 +434,16 @@ export const validateStep = (step: StepId, form: RegistrationForm, files: Partne
             : undefined,
         businessName: required(form.businessName, `Vui lòng nhập ${labels.name.toLowerCase()}`, 200, labels.name),
         businessAddress: address(form.businessAddress, 'Vui lòng nhập đầy đủ địa chỉ trụ sở', 'Địa chỉ trụ sở'),
+        payoutBank: bank.bank,
+        payoutBankAccountNumber: bank.accountNumber,
+        payoutBankAccountName: bank.accountName,
+      });
+    }
+    case 3: {
+      const rep = representativeOf(form);
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+      const issued = form.legalRepresentativeIdIssueDate;
+      const errors: FieldErrors = clean({
         legalRepresentativeName: required(rep.name, `Vui lòng nhập ${labels.representative.toLowerCase()}`, 200, labels.representative),
         legalRepresentativePosition: optionalMax(rep.position, 100, 'Chức vụ người đại diện'),
         legalRepresentativeIdNumber: !form.legalRepresentativeIdNumber.trim()
@@ -409,12 +456,28 @@ export const validateStep = (step: StepId, form: RegistrationForm, files: Partne
           : !isAdultBirthDate(form.legalRepresentativeDateOfBirth)
             ? 'Người đại diện phải đủ 18 tuổi'
             : undefined,
-        payoutBank: bank.bank,
-        payoutBankAccountNumber: bank.accountNumber,
-        payoutBankAccountName: bank.accountName,
+        legalRepresentativeAddress: !form.legalRepresentativeAddress.trim()
+          ? 'Vui lòng nhập nơi thường trú'
+          : !isResidence(form.legalRepresentativeAddress)
+            ? 'Nơi thường trú phải từ 5 đến 300 ký tự'
+            : undefined,
+        legalRepresentativeIdIssueDate: !issued
+          ? 'Vui lòng nhập ngày cấp CCCD'
+          : issued > today
+            ? 'Ngày cấp không được ở tương lai'
+            : form.legalRepresentativeDateOfBirth && issued <= form.legalRepresentativeDateOfBirth
+              ? 'Ngày cấp phải sau ngày sinh'
+              : undefined,
+        legalRepresentativeIdIssuePlace: required(form.legalRepresentativeIdIssuePlace, 'Vui lòng chọn nơi cấp CCCD', 200, 'Nơi cấp'),
+        legalRepresentativeIdExpiryDate:
+          form.legalRepresentativeIdExpiryDate && issued && form.legalRepresentativeIdExpiryDate <= issued ? 'Hạn thẻ phải sau ngày cấp' : undefined,
       });
+      DOCUMENTS.filter((d) => d.imageOnly).forEach((d) => {
+        if (files[d.kind].length === 0) errors[`doc-${d.kind}`] = `Vui lòng tải lên ${d.label.charAt(0).toLowerCase()}${d.label.slice(1)}`;
+      });
+      return errors;
     }
-    case 3:
+    case 4:
       return clean({
         lotCount: !Number.isInteger(form.lotCount) || form.lotCount < 1 || form.lotCount > 100 ? 'Số bãi dự kiến phải từ 1 đến 100' : undefined,
         lotAddress: address(lotAddressOf(form), 'Vui lòng nhập đầy đủ địa chỉ bãi chính', 'Địa chỉ bãi chính'),
@@ -427,20 +490,20 @@ export const validateStep = (step: StepId, form: RegistrationForm, files: Partne
         estimatedCarSlots: slots(form.estimatedCarSlots, 'Số chỗ ô tô'),
         estimatedMotorbikeSlots: slots(form.estimatedMotorbikeSlots, 'Số chỗ xe máy'),
       });
-    case 4: {
+    case 5: {
       const errors: FieldErrors = {};
-      DOCUMENTS.forEach((d) => {
+      DOCUMENTS.filter((d) => !d.imageOnly).forEach((d) => {
         if (d.required && files[d.kind].length === 0) errors[`doc-${d.kind}`] = `Vui lòng tải lên ${d.label.charAt(0).toLowerCase()}${d.label.slice(1)}`;
       });
       return errors;
     }
-    case 5:
+    case 6:
       return clean({ consentAccepted: form.consentAccepted ? undefined : 'Vui lòng xác nhận thông tin để gửi hồ sơ' });
   }
 };
 
 export const validateAll = (form: RegistrationForm, files: PartnerDocumentFiles): FieldErrors =>
-  ([1, 2, 3, 4, 5] as StepId[]).reduce<FieldErrors>((acc, s) => ({ ...acc, ...validateStep(s, form, files) }), {});
+  STEPS.map((s) => s.id).reduce<FieldErrors>((acc, s) => ({ ...acc, ...validateStep(s, form, files) }), {});
 
 // ---------- Lỗi 400 của server → ô nhập ----------
 
@@ -454,6 +517,11 @@ const SERVER_PREFIXES: ReadonlyArray<[string, FieldKey]> = [
   ['Chức vụ người đại diện', 'legalRepresentativePosition'],
   ['Số CCCD người đại diện', 'legalRepresentativeIdNumber'],
   ['Ngày sinh người đại diện', 'legalRepresentativeDateOfBirth'],
+  ['Nơi thường trú người đại diện', 'legalRepresentativeAddress'],
+  ['Ngày cấp CCCD', 'legalRepresentativeIdIssueDate'],
+  ['Nơi cấp CCCD', 'legalRepresentativeIdIssuePlace'],
+  ['Hạn CCCD', 'legalRepresentativeIdExpiryDate'],
+  ['Giới tính', 'legalRepresentativeGender'],
   ['BIN ngân hàng', 'payoutBank'],
   ['Tên ngân hàng', 'payoutBank'],
   ['Số tài khoản', 'payoutBankAccountNumber'],

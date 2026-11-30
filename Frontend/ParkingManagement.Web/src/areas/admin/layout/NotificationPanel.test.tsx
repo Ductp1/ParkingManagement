@@ -60,6 +60,19 @@ describe('NotificationPanel', () => {
     expect(screen.getByText('Application screen')).toBeTruthy();
   });
 
+  it('shows one row per application and marks every unread item of it read', () => {
+    const { onRead } = renderPanel([
+      { ...item(1, 'KYB submitted', '{"adminPath":"/admin/operations/partner-onboarding/13"}'), createdAtUtc: '2026-11-27T00:00:00Z' },
+      { ...item(2, 'Survey recorded', '{"adminPath":"/admin/operations/partner-onboarding/13#field-survey"}'), createdAtUtc: '2026-11-27T01:00:00Z' },
+    ]);
+
+    expect(screen.getByText('Earlier: KYB submitted')).toBeTruthy();
+    fireEvent.click(screen.getByText('Survey recorded'));
+
+    expect(onRead).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Application screen')).toBeTruthy();
+  });
+
   it.each([
     ['no data', null],
     ['broken data', '{'],

@@ -126,6 +126,11 @@ export const NewPartnerApplicationDialog: React.FC<NewPartnerApplicationDialogPr
           {text('legalRepresentativeIdNumber', 'Representative ID number', { maxLength: 14, helper: 'Optional on a phone intake. 12 digits.' })}
           {text('legalRepresentativeDateOfBirth', 'Representative date of birth', { type: 'date' })}
         </Row>
+        {text('legalRepresentativeAddress', 'Representative permanent residence', { maxLength: 300, helper: 'Optional on a phone intake.' })}
+        <Row>
+          {text('legalRepresentativeIdIssueDate', 'ID card issue date', { type: 'date' })}
+          {text('legalRepresentativeIdIssuePlace', 'ID card issued by', { maxLength: 200, placeholder: 'Bộ Công an' })}
+        </Row>
       </Section>
 
       <Section title="Expected scale">
@@ -144,7 +149,7 @@ export const NewPartnerApplicationDialog: React.FC<NewPartnerApplicationDialogPr
 
       <Section title="Consent and call note">
         <div className="flex flex-col gap-1">
-          <ToggleField label="The partner agreed on the call to ParkMaster processing this data (Decree 13/2023)" checked={form.consentAccepted} onChange={set('consentAccepted')} />
+          <ToggleField label="The partner agreed on the call to ParkMaster processing this data (Personal Data Protection Law 91/2025/QH15, Decree 356/2025)" checked={form.consentAccepted} onChange={set('consentAccepted')} />
           {error('consentAccepted') && (
             <span role="alert" className="adm-type-body-small text-(--admin-status-danger)">
               {error('consentAccepted')}

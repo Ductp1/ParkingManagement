@@ -74,9 +74,15 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ section, activeTab, de
             className="adm-press relative flex size-8 items-center justify-center rounded-[2px] border border-(--admin-border-default) text-(--admin-text-nav) hover:bg-(--admin-surface-selected)"
           >
             <AdminIcon icon={{ src: iconBell, width: 16, height: 16 }} />
-            {/* key theo số chưa đọc: có thông báo mới thì chấm đỏ pop lại một lần */}
+            {/* key theo số chưa đọc: có thông báo mới thì huy hiệu pop lại một lần */}
             {unreadCount > 0 && (
-              <span key={unreadCount} className="adm-motion-pop absolute top-[4px] left-[19px] size-2 rounded-full bg-(--admin-status-danger)" />
+              <span
+                key={unreadCount}
+                aria-hidden="true"
+                className="adm-motion-pop absolute -top-[6px] -right-[6px] flex h-4 min-w-4 items-center justify-center rounded-full bg-(--admin-status-danger) px-1 text-[10px] leading-none font-bold text-white"
+              >
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
             )}
           </button>
           <button

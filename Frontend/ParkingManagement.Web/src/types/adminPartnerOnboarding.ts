@@ -47,6 +47,12 @@ export interface PartnerApplicationDetailDto {
   legalRepresentativeIdNumber?: string | null;
   /** yyyy-MM-dd */
   legalRepresentativeDateOfBirth?: string | null;
+  /** Thông tin trên CCCD (QR hoặc nhập tay); null = hồ sơ cũ / Admin nhập hộ. Ngày dạng yyyy-MM-dd. */
+  legalRepresentativeAddress?: string | null;
+  legalRepresentativeIdIssueDate?: string | null;
+  legalRepresentativeIdIssuePlace?: string | null;
+  legalRepresentativeIdExpiryDate?: string | null;
+  legalRepresentativeGender?: string | null;
   businessLicenseUrl: string | null;
   lotCount: number;
   primaryLotAddress: string;
@@ -93,7 +99,7 @@ export const PARTNER_INFO_ITEMS: ReadonlyArray<{ key: string; label: string; gro
   { key: 'businessAddress', label: 'Business address', group: 'field' },
   { key: 'legalRepresentativeName', label: 'Legal representative', group: 'field' },
   { key: 'legalRepresentativePosition', label: 'Representative position', group: 'field' },
-  { key: 'legalRepresentativeIdNumber', label: 'Representative ID number', group: 'field' },
+  { key: 'legalRepresentativeIdNumber', label: 'Representative ID card details', group: 'field' },
   { key: 'legalRepresentativeDateOfBirth', label: 'Representative date of birth', group: 'field' },
   { key: 'lotCount', label: 'Lot count', group: 'field' },
   { key: 'primaryLotAddress', label: 'Primary lot address', group: 'field' },
@@ -136,6 +142,7 @@ export interface AdminCreatePartnerApplicationRequest {
   /** Tùy chọn khi Admin nhập hộ. */
   legalRepresentativeIdNumber: string | null;
   legalRepresentativeDateOfBirth: string | null;
+  representativeCard: { address: string | null; issueDate: string | null; issuePlace: string | null } | null;
   lotCount: number;
   primaryLotAddress: string;
   estimatedCarSlots: number | null;

@@ -141,6 +141,28 @@ public class KybDocumentUploadAndAuthTests : IDisposable
     }
 
     [Fact]
+    public async Task UploadKybDocument_HeicSitePhoto_IsAcceptedAndReturnsExifLocation()
+    {
+        var lotRepo = new FakeLotManagementRepo();
+        await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10));
+        var useCase = new UploadKybDocumentUseCase(lotRepo, new FakeKybDocumentStorage(), new FixedPhotoMetadata());
+
+        // Ảnh iPhone: hộp "ftyp" + brand "heic".
+        byte[] heic = [0, 0, 0, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'h', (byte)'e', (byte)'i', (byte)'c', 0, 0, 0, 0];
+        using var stream = new MemoryStream(heic);
+
+        var result = await useCase.ExecuteAsync(1, KybDocumentType.SitePhoto, "IMG_6824.HEIC", "image/heic", heic.Length, stream, 10);
+
+        Assert.Equal("image/heic", result.ContentType);
+        Assert.Equal((10.84, 106.79), (result.PhotoLatitude, result.PhotoLongitude));
+    }
+
+    private sealed class FixedPhotoMetadata : IPhotoMetadataReader
+    {
+        public PhotoMetadata Read(Stream image) => new(10.84, 106.79, null, "Apple iPhone 14 Pro");
+    }
+
+    [Fact]
     public async Task UploadKybDocument_ValidWebpSitePhoto_Succeeds()
     {
         var lotRepo = new FakeLotManagementRepo();
@@ -376,13 +398,12 @@ public class KybDocumentUploadAndAuthTests : IDisposable
     }
 
     [Fact]
-    public void KybApplicationsController_Submit_HasAllowAnonymousAttribute()
+    public void KybApplicationsController_Submit_RequiresLogin()
     {
-        var type = typeof(KybApplicationsController);
-        var submitMethod = type.GetMethod(nameof(KybApplicationsController.Submit));
+        // Nộp hồ sơ từng [AllowAnonymous] với chủ bãi lấy từ body → ai cũng nộp hộ được; nay chủ bãi lấy từ token.
+        var submitMethod = typeof(KybApplicationsController).GetMethod(nameof(KybApplicationsController.Submit));
         Assert.NotNull(submitMethod);
-        var allowAnon = submitMethod.GetCustomAttribute<AllowAnonymousAttribute>();
-        Assert.NotNull(allowAnon);
+        Assert.Null(submitMethod.GetCustomAttribute<AllowAnonymousAttribute>());
     }
 
     // ==================== FAKE REPOSITORIES & STORAGE ====================

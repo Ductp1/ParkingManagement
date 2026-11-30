@@ -43,6 +43,11 @@ public sealed class PartnerApplicationQueries(AdminDbContext db, IRepresentative
                 a.InfoRequestItemsJson,
                 a.LegalRepresentativeIdNumberEncrypted,
                 a.LegalRepresentativeDateOfBirth,
+                a.LegalRepresentativeAddress,
+                a.LegalRepresentativeIdIssueDate,
+                a.LegalRepresentativeIdIssuePlace,
+                a.LegalRepresentativeIdExpiryDate,
+                a.LegalRepresentativeGender,
                 Dto = new PartnerApplicationDetailDto(a.Id, a.Code, a.Status.ToString(), a.FullName, a.Email, a.Phone, a.Position,
                     a.BusinessType.ToString(), a.BusinessName, a.TaxCode, a.BusinessAddress, a.LegalRepresentativeName,
                     a.LegalRepresentativePosition, a.BusinessLicenseUrl, a.LotCount, a.PrimaryLotAddress, a.EstimatedCarSlots,
@@ -64,6 +69,11 @@ public sealed class PartnerApplicationQueries(AdminDbContext db, IRepresentative
                 NextStatuses = PartnerApplication.NextStatuses(row.Status).Select(s => s.ToString()).ToList(),
                 LegalRepresentativeIdNumber = row.LegalRepresentativeIdNumberEncrypted is { } encrypted ? cipher.Decrypt(encrypted) : null,
                 LegalRepresentativeDateOfBirth = row.LegalRepresentativeDateOfBirth,
+                LegalRepresentativeAddress = row.LegalRepresentativeAddress,
+                LegalRepresentativeIdIssueDate = row.LegalRepresentativeIdIssueDate,
+                LegalRepresentativeIdIssuePlace = row.LegalRepresentativeIdIssuePlace,
+                LegalRepresentativeIdExpiryDate = row.LegalRepresentativeIdExpiryDate,
+                LegalRepresentativeGender = row.LegalRepresentativeGender,
                 // byte[] / JSON không dịch được sang SQL → đổi ở bộ nhớ.
                 RowVersion = Convert.ToBase64String(row.RowVersion),
                 InfoRequestItems = string.IsNullOrEmpty(row.InfoRequestItemsJson)

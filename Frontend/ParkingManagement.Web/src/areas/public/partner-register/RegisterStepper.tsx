@@ -68,7 +68,7 @@ export function RegisterStepper({ current, statusOf, onSelect, disabled }: Stepp
   );
 }
 
-/** Mobile / tablet (Figma 221:140…): "Bước x/5 · Tên bước" + thanh 5 đoạn. */
+/** Mobile / tablet (Figma 221:140…): "Bước x/6 · Tên bước" + thanh 6 đoạn. */
 export function CompactStepper({ current, statusOf }: Pick<StepperProps, 'current' | 'statusOf'>) {
   const step = STEPS[current - 1];
   return (
@@ -79,7 +79,7 @@ export function CompactStepper({ current, statusOf }: Pick<StepperProps, 'curren
         </span>
         <span className="text-(--admin-text-secondary)">{step.title}</span>
       </p>
-      <ol className="mt-2 grid grid-cols-5 gap-1" aria-label="Tiến độ đăng ký">
+      <ol className="mt-2 grid grid-cols-6 gap-1" aria-label="Tiến độ đăng ký">
         {STEPS.map((s) => {
           const status = statusOf(s.id);
           return (

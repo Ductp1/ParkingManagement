@@ -21,6 +21,7 @@ import {
   fieldLabel,
   mapServerError,
   maskEmail,
+  REVIEW_STEP,
   STEPS,
   toSubmitFields,
   validateAll,
@@ -33,7 +34,8 @@ import {
 import { clearDraft, formatClock, loadDraft, saveDraft } from './partner-register/registrationDraft';
 import { CompactStepper, RegisterStepper, type StepStatus } from './partner-register/RegisterStepper';
 import { AfterSubmitAccordion, AfterSubmitCard, PrepareCard, SupportText } from './partner-register/SidebarCards';
-import { ApplicantStep, BusinessStep, DocumentsStep, LotStep, ReviewStep } from './partner-register/Steps';
+import { ApplicantStep, BusinessStep, DocumentsStep, LotStep, RepresentativeStep, ReviewStep } from './partner-register/Steps';
+import { useCitizenCardScan } from './partner-register/useCitizenCardScan';
 import { SuccessView } from './partner-register/SuccessView';
 import { BrandLink } from './partner-register/PublicTopBar';
 import { Notice } from './partner-register/ui';
@@ -59,7 +61,7 @@ const AUTOSAVE_MS = 800;
 
 /**
  * US-053 / US-116: trang public "Đăng ký trở thành đối tác" – KHÔNG cần đăng nhập (đang đăng nhập thì hồ sơ gắn với tài khoản đó).
- * Wizard 5 bước theo Figma "Partner Registration" (221:139…221:161). Gửi một lần multipart tới
+ * Wizard 6 bước (thêm bước "Người đại diện" có quét QR CCCD) theo Figma "Partner Registration" (221:139…221:161). Gửi một lần multipart tới
  * POST /api/v1/admin/partner-registrations (tên field giữ nguyên). Bản nháp chỉ lưu chữ / số trong localStorage 7 ngày.
  */
 export function PartnerRegisterPage() {
@@ -146,6 +148,7 @@ export function PartnerRegisterPage() {
       return next;
     });
   };
+  const cardScan = useCitizenCardScan({ apply: update, applicantName: form.fullName, representativeIsMe: form.representativeIsMe });
 
   const stepErrors = (s: StepId, source: FieldErrors = errors) => (Object.keys(source) as FieldKey[]).filter((k) => FIELD_STEP[k] === s);
 
@@ -169,6 +172,9 @@ export function PartnerRegisterPage() {
   };
 
   const onPick = (kind: PartnerDocumentKind, picked: File[], replacing?: File) => {
+    // Ảnh CCCD: đọc QR ngay trên máy để điền sẵn thông tin người đại diện.
+    if ((kind === 'idCardFront' || kind === 'idCardBack') && picked[0] && !checkFile(DOCUMENTS.find((d) => d.kind === kind)!, picked[0], files, replacing))
+      cardScan.scan(picked[0]);
     const spec = DOCUMENTS.find((d) => d.kind === kind)!;
     const next: PartnerDocumentFiles = { ...files, [kind]: [...files[kind]] };
     let problem: string | null = null;
@@ -213,6 +219,7 @@ export function PartnerRegisterPage() {
 
   const startOver = () => {
     setRound((r) => r + 1);
+    cardScan.reset();
     clearDraft();
     dirty.current = false;
     setForm({ ...createEmptyForm(), email: signedInEmail ?? '', fullName: user?.fullName ?? '', phone: user?.phone ?? '' });
@@ -272,7 +279,7 @@ export function PartnerRegisterPage() {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    if (step === 5) {
+    if (step === REVIEW_STEP) {
       void submit();
       return;
     }
@@ -307,7 +314,7 @@ export function PartnerRegisterPage() {
   const summaryKeys = showSummary ? stepErrors(step) : [];
   const stepProps = { form, update, errors, disabled: submitting };
   const savedText = savedAt ? `Đã lưu nháp lúc ${formatClock(savedAt)}` : '';
-  const primaryLabel = step < 5 ? 'Tiếp tục' : submitError?.kind === 'network' ? 'Thử lại' : 'Gửi hồ sơ đăng ký';
+  const primaryLabel = step < REVIEW_STEP ? 'Tiếp tục' : submitError?.kind === 'network' ? 'Thử lại' : 'Gửi hồ sơ đăng ký';
 
   return (
     <div className="admin-scope public-scope min-h-screen bg-(--admin-surface-page)">
@@ -330,7 +337,7 @@ export function PartnerRegisterPage() {
       ) : (
         <main className="mx-auto max-w-[1120px] px-4 pt-8 pb-48 md:px-8 md:pb-12 lg:pt-12">
           <h1 className="text-2xl font-bold tracking-tight text-(--admin-text-primary) md:text-[32px] md:leading-10">Đăng ký trở thành đối tác</h1>
-          <p className="mt-2 text-sm text-(--admin-text-secondary)">Đưa bãi đỗ của Bạn lên ParkMaster. Hoàn tất hồ sơ theo 5 bước dưới đây.</p>
+          <p className="mt-2 text-sm text-(--admin-text-secondary)">Đưa bãi đỗ của Bạn lên ParkMaster. Hoàn tất hồ sơ theo {STEPS.length} bước dưới đây.</p>
 
           <div className="mt-6 lg:hidden">
             <CompactStepper current={step} statusOf={statusOf} />
@@ -391,12 +398,12 @@ export function PartnerRegisterPage() {
                       </div>
                     )}
 
-                    {step === 5 && submitting && (
+                    {step === REVIEW_STEP && submitting && (
                       <Notice tone="info" role="status" title="Đang gửi hồ sơ của Bạn...">
                         Vui lòng giữ trang này mở cho đến khi hoàn tất.{progress > 0 && progress < 100 ? ` Đã tải lên ${progress}%.` : ''}
                       </Notice>
                     )}
-                    {step === 5 && submitError && (
+                    {step === REVIEW_STEP && submitError && (
                       <div role="alert">
                         {submitError.kind === 'network' ? (
                           <Notice tone="danger" title="Không thể gửi hồ sơ lúc này">
@@ -412,9 +419,12 @@ export function PartnerRegisterPage() {
                       <ApplicantStep key={round} {...stepProps} signedInEmail={signedInEmail} onSignOut={() => void signOut()} signingOut={signingOut} />
                     )}
                     {step === 2 && <BusinessStep {...stepProps} />}
-                    {step === 3 && <LotStep {...stepProps} />}
-                    {step === 4 && <DocumentsStep files={files} errors={errors} disabled={submitting} onPick={onPick} onRemove={onRemove} />}
-                    {step === 5 && <ReviewStep {...stepProps} files={files} onEdit={goTo} emailShown={signedInEmail ? maskEmail(signedInEmail) : form.email} />}
+                    {step === 3 && (
+                      <RepresentativeStep {...stepProps} files={files} onPick={onPick} onRemove={onRemove} scanSlot={cardScan.slot} />
+                    )}
+                    {step === 4 && <LotStep {...stepProps} />}
+                    {step === 5 && <DocumentsStep files={files} errors={errors} disabled={submitting} onPick={onPick} onRemove={onRemove} />}
+                    {step === REVIEW_STEP && <ReviewStep {...stepProps} files={files} onEdit={goTo} emailShown={signedInEmail ? maskEmail(signedInEmail) : form.email} />}
                   </div>
                 </section>
 
@@ -424,7 +434,7 @@ export function PartnerRegisterPage() {
                     <button
                       type="submit"
                       className={`${buttonClass('primary')} order-1 w-full md:order-2 md:ml-auto md:w-auto`}
-                      disabled={submitting || (step === 5 && !form.consentAccepted)}
+                      disabled={submitting || (step === REVIEW_STEP && !form.consentAccepted)}
                       aria-busy={submitting || undefined}
                     >
                       {submitting ? (

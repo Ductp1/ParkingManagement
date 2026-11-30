@@ -55,7 +55,8 @@ public sealed class PartnerRegistrationsController(
         var request = new SubmitPartnerApplicationRequest(form.FullName, form.Email, form.Phone, form.Position, form.BusinessType,
             form.BusinessName, form.TaxCode, form.BusinessAddress, form.LegalRepresentativeName, form.LegalRepresentativePosition,
             form.LotCount, form.PrimaryLotAddress, form.EstimatedCarSlots, form.EstimatedMotorbikeSlots, form.OperatingHours,
-            form.ConsentAccepted, form.LegalRepresentativeIdNumber, form.LegalRepresentativeDateOfBirth, form.PayoutBank());
+            form.ConsentAccepted, form.LegalRepresentativeIdNumber, form.LegalRepresentativeDateOfBirth, form.PayoutBank(),
+            form.RepresentativeCard());
         var applicant = currentUser.UserId is { } userId ? new PartnerApplicant(userId, IsLotOwner()) : null;
         var receipt = await submit.ExecuteAsync(applicant, request, documents, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, receipt);
@@ -109,6 +110,12 @@ public sealed class PartnerRegistrationForm
     public string? LegalRepresentativeIdNumber { get; init; }
     /// <summary>yyyy-MM-dd.</summary>
     public DateOnly? LegalRepresentativeDateOfBirth { get; init; }
+    /// <summary>Thông tin CCCD người đại diện (đọc từ QR hoặc nhập tay). Ngày dạng yyyy-MM-dd; giới tính "Nam" / "Nữ".</summary>
+    public string? LegalRepresentativeAddress { get; init; }
+    public DateOnly? LegalRepresentativeIdIssueDate { get; init; }
+    public string? LegalRepresentativeIdIssuePlace { get; init; }
+    public DateOnly? LegalRepresentativeIdExpiryDate { get; init; }
+    public string? LegalRepresentativeGender { get; init; }
     public int? LotCount { get; init; }
     public string? PrimaryLotAddress { get; init; }
     public int? EstimatedCarSlots { get; init; }
@@ -119,6 +126,9 @@ public sealed class PartnerRegistrationForm
     public string? PayoutBankName { get; init; }
     public string? PayoutBankAccountNumber { get; init; }
     public string? PayoutBankAccountName { get; init; }
+
+    public RepresentativeCardInput RepresentativeCard() => new(LegalRepresentativeAddress, LegalRepresentativeIdIssueDate,
+        LegalRepresentativeIdIssuePlace, LegalRepresentativeIdExpiryDate, LegalRepresentativeGender);
 
     /// <summary>Null khi cả 4 trường để trống (link bổ sung không yêu cầu tài khoản thì không được gửi).</summary>
     public PartnerBankAccountRequest? PayoutBank()

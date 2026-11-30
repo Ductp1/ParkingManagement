@@ -68,12 +68,12 @@ export const GpsCoordinateChecker: React.FC<GpsCoordinateCheckerProps> = ({
               <MapPin size={16} className="text-blue-600" />
               Đối chiếu Tọa độ GPS Ảnh Hiện Trường
             </h4>
-            <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
-              Biên ≤ 500m
+            <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+              Tham khảo
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Tọa độ trích xuất từ ảnh hoặc vị trí chụp phải nằm trong bán kính <strong>500 mét</strong> so với tọa độ bãi xe đã đăng ký.
+            Vị trí chụp ảnh để Admin đối chiếu với tọa độ bãi. Lệch quá <strong>500 mét</strong> vẫn nộp được, Admin sẽ kiểm tra kỹ hơn.
           </p>
         </div>
 
@@ -158,9 +158,9 @@ export const GpsCoordinateChecker: React.FC<GpsCoordinateCheckerProps> = ({
                 Vị trí hợp lệ (~{distanceMeters} m so với bãi xe)
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-bold text-xs animate-pulse">
-                <AlertTriangle size={14} className="text-rose-600" />
-                Lệch {distanceMeters} m (&gt; 500 m) – Vượt quá bán kính cho phép!
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold text-xs">
+                <AlertTriangle size={14} className="text-amber-600" />
+                Lệch {distanceMeters} m (&gt; 500 m) – Admin sẽ đối chiếu thêm
               </span>
             )
           ) : (

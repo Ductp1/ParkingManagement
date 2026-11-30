@@ -8,14 +8,23 @@ import { buttonClass } from './styles';
 
 const HCMC: L.LatLngTuple = [10.7769, 106.7009];
 
+interface LotMapProps {
+  onAddress: (address: AddressParts) => void;
+  /** Toạ độ điểm vừa ghim (gọi trước khi tra địa chỉ, kể cả khi tra lỗi) – hộp tạo bãi của chủ bãi dùng làm toạ độ bãi. */
+  onPick?: (lat: number, lng: number) => void;
+  /** Điểm đã ghim trước đó: mở bản đồ tại đây và hiện sẵn ghim. */
+  initial?: { lat: number; lng: number } | null;
+}
+
 /** Bản đồ chọn vị trí bãi → điền ba ô địa chỉ. Ô nhập tay vẫn dùng được khi bản đồ / dịch vụ lỗi. */
-function LotMap({ onAddress }: { onAddress: (address: AddressParts) => void }) {
+function LotMap({ onAddress, onPick, initial }: LotMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState('');
 
   const request = useRef<AbortController | null>(null);
   const lastAt = useRef(0);
   const marker = useRef<L.CircleMarker | null>(null);
+  const initialRef = useRef(initial);
 
   const pick = useEffectEvent(async (map: L.Map, at: L.LatLng) => {
     if (Date.now() - lastAt.current < 1000) return; // giới hạn 1 yêu cầu/giây của Nominatim
@@ -25,6 +34,7 @@ function LotMap({ onAddress }: { onAddress: (address: AddressParts) => void }) {
     request.current = controller;
     marker.current?.remove();
     marker.current = L.circleMarker(at, { radius: 8, color: '#2c5cf2', fillOpacity: 0.8 }).addTo(map);
+    onPick?.(at.lat, at.wrap().lng);
     setStatus('Đang tìm địa chỉ…');
     try {
       const found = await reverseGeocode(at.lat, at.wrap().lng, controller.signal);
@@ -38,7 +48,9 @@ function LotMap({ onAddress }: { onAddress: (address: AddressParts) => void }) {
   });
 
   useEffect(() => {
-    const map = L.map(container.current!).setView(HCMC, 13);
+    const start = initialRef.current;
+    const map = L.map(container.current!).setView(start ? [start.lat, start.lng] : HCMC, start ? 17 : 13);
+    if (start) marker.current = L.circleMarker([start.lat, start.lng], { radius: 8, color: '#2c5cf2', fillOpacity: 0.8 }).addTo(map);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -78,15 +90,15 @@ function LotMap({ onAddress }: { onAddress: (address: AddressParts) => void }) {
   );
 }
 
-export function LotMapPicker({ onAddress, disabled }: { onAddress: (address: AddressParts) => void; disabled?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function LotMapPicker({ onAddress, onPick, initial, disabled, defaultOpen = false }: LotMapProps & { disabled?: boolean; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="flex flex-col gap-3">
       <button type="button" className={`${buttonClass('secondary')} w-fit`} aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
         <MapPin size={16} aria-hidden="true" />
         {open ? 'Ẩn bản đồ' : 'Chọn trên bản đồ'}
       </button>
-      {open && <LotMap onAddress={onAddress} />}
+      {open && <LotMap onAddress={onAddress} onPick={onPick} initial={initial} />}
     </div>
   );
 }

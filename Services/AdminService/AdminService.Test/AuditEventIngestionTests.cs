@@ -1,3 +1,4 @@
+using AdminService.Application.Features.Notifications;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -54,8 +55,52 @@ public class AuditEventIngestionTests
         return envelope;
     }
 
-    private static RecordAuditEventUseCase CreateUseCase(FakeInboxRepository repo) => new(repo, new FixedTimeProvider(Now),
-        NullLogger<RecordAuditEventUseCase>.Instance);
+    private static RecordAuditEventUseCase CreateUseCase(FakeInboxRepository repo, FakeNotificationClient? notifications = null)
+        => new(repo, new FixedTimeProvider(Now), NullLogger<RecordAuditEventUseCase>.Instance,
+            new KybAuditAlerts(TestAdminAlerts.Create(notifications, 1, 2)));
+
+    // ==================== Mục 15: báo Admin theo hồ sơ KYB ====================
+
+    [Fact]
+    public async Task Kyb_submit_and_survey_events_notify_admins_once_except_the_actor()
+    {
+        var repo = new FakeInboxRepository();
+        var notifications = new FakeNotificationClient();
+        var useCase = CreateUseCase(repo, notifications);
+        var submitted = new AuditRecorded("ParkingService", 55, "KybApplication.Submitted", "KybApplication", "7", "{}",
+            "{\"status\":\"Submitted\",\"lotName\":\"Bãi Mẫu\",\"totalSlots\":60,\"fieldSurveyAtUtc\":\"2026-12-02T02:00:00Z\"}", null)
+        { OccurredAtUtc = Now.UtcDateTime.AddMinutes(-1) };
+
+        await useCase.ExecuteAsync(Command(submitted));
+        await useCase.ExecuteAsync(Command(submitted));   // gửi lặp → không báo thêm
+
+        Assert.Equal([1, 2], notifications.Sent.Select(n => n.UserId));
+        var first = notifications.Sent[0];
+        Assert.Equal("KYB_SUBMITTED", first.TemplateKey);
+        Assert.Contains("Bãi \"Bãi Mẫu\" (60 chỗ)", first.Body);
+        Assert.Contains("09:00 02/12/2026", first.Body);   // giờ Việt Nam
+        Assert.Contains("/admin/operations/kyb-review/7", first.DataJson);
+
+        notifications.Sent.Clear();
+        var recorded = new AuditRecorded("ParkingService", 1, "KybApplication.FieldSurveyCompleted", "KybApplication", "7", "{}",
+            "{\"fieldSurveyPassed\":false,\"fieldSurveyorName\":\"Nguyễn Văn Khảo\",\"lotName\":\"Bãi Mẫu\"}", null)
+        { OccurredAtUtc = Now.UtcDateTime.AddMinutes(-1) };
+        await useCase.ExecuteAsync(Command(recorded));
+
+        var alert = Assert.Single(notifications.Sent);   // Admin #1 vừa ghi kết quả → chỉ báo Admin #2
+        Assert.Equal(2, alert.UserId);
+        Assert.Equal("KYB_FIELD_SURVEY_RECORDED", alert.TemplateKey);
+        Assert.Contains("KHÔNG ĐẠT", alert.Body);
+        Assert.Contains("Nguyễn Văn Khảo", alert.Body);
+    }
+
+    [Fact]
+    public async Task Other_audit_events_do_not_notify()
+    {
+        var notifications = new FakeNotificationClient();
+        await CreateUseCase(new FakeInboxRepository(), notifications).ExecuteAsync(Command(KybApproved() with { EventId = EventId }));
+        Assert.Empty(notifications.Sent);
+    }
 
     // ==================== Ghi đúng mapping ====================
 

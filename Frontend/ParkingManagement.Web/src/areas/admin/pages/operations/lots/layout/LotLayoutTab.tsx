@@ -72,6 +72,8 @@ export const LayoutTab: React.FC<{
     <AddFloorDialog
       lotId={lotId}
       zones={tree.data.zones}
+      declaredSlots={tree.data.totalSlots}
+      existingSlots={tree.data.zones.reduce((n, z) => n + z.floors.reduce((m, f) => m + f.slots.length, 0), 0)}
       onClose={() => setDialog(null)}
       onDone={(id) => {
         setDialog(null);
@@ -128,6 +130,7 @@ export const LayoutTab: React.FC<{
         key={floor.floorId}
         floor={floor}
         floors={floors}
+        declaredSlots={tree.data.totalSlots}
         onClose={() => setEditing(false)}
         onPublished={() => {
           setEditing(false);

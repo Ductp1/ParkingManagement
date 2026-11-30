@@ -14,12 +14,15 @@ import {
   ownerPricingApi,
   type CreateRateRuleRequest,
 } from '@/api/ownerPricingApi';
+import { vnMidnightIso, vnToday } from '@/utils/rateCardPhase';
 
 interface RateCardModalProps {
   isOpen: boolean;
   onClose: () => void;
   parkingLotId: number;
   ownerProfileId: number;
+  /** Bãi chưa từng có giá hiệu lực → cho chọn "Áp dụng ngay" (đổi giá về sau phải báo trước 12 giờ – US-072). */
+  canStartNow?: boolean;
   onSuccess: () => void;
 }
 
@@ -28,12 +31,12 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
   onClose,
   parkingLotId,
   ownerProfileId,
+  canStartNow = false,
   onSuccess,
 }) => {
   const [name, setName] = useState('Bảng giá tiêu chuẩn');
-  const [effectiveFrom, setEffectiveFrom] = useState(
-    new Date().toISOString().split('T')[0]
-  );
+  const [startNow, setStartNow] = useState(true);
+  const [effectiveFrom, setEffectiveFrom] = useState(vnToday());
   const [overnightSurcharge, setOvernightSurcharge] = useState<number>(20000);
   const [weekendMultiplier, setWeekendMultiplier] = useState<number>(1.2);
   const [holidayMultiplier, setHolidayMultiplier] = useState<number>(1.5);
@@ -120,7 +123,8 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
     setError(null);
 
     try {
-      const fromUtc = new Date(effectiveFrom).toISOString();
+      // Ngày chọn là 00:00 giờ VN (new Date('yyyy-MM-dd') là 00:00 UTC = 07:00 sáng giờ VN).
+      const fromUtc = canStartNow && startNow ? new Date().toISOString() : vnMidnightIso(effectiveFrom);
       await ownerPricingApi.createRateCard({
         parkingLotId,
         ownerProfileId,
@@ -207,14 +211,34 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
               <label className="block font-semibold text-slate-700 mb-1">
                 Ngày bắt đầu hiệu lực <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="date"
-                required
-                disabled={submitting}
-                value={effectiveFrom}
-                onChange={(e) => setEffectiveFrom(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900"
-              />
+              {canStartNow && (
+                <label className="flex items-center gap-2 mb-1.5 text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={startNow}
+                    disabled={submitting}
+                    onChange={(e) => setStartNow(e.target.checked)}
+                  />
+                  Áp dụng ngay (bãi chưa có bảng giá nào đang chạy)
+                </label>
+              )}
+              {!(canStartNow && startNow) && (
+                <>
+                  <input
+                    type="date"
+                    required
+                    disabled={submitting}
+                    min={vnToday()}
+                    value={effectiveFrom}
+                    onChange={(e) => setEffectiveFrom(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Hiệu lực từ 00:00 ngày đã chọn (giờ Việt Nam).
+                    {!canStartNow && ' Đổi giá phải báo trước khách ít nhất 12 giờ.'}
+                  </p>
+                </>
+              )}
             </div>
           </div>
 

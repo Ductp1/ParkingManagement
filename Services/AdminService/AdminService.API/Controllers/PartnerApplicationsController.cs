@@ -60,7 +60,8 @@ public sealed class PartnerApplicationsController(IGetPartnerApplicationForEditU
         var request = new SubmitPartnerApplicationRequest(form.FullName, form.Email, form.Phone, form.Position, form.BusinessType,
             form.BusinessName, form.TaxCode, form.BusinessAddress, form.LegalRepresentativeName, form.LegalRepresentativePosition,
             form.LotCount, form.PrimaryLotAddress, form.EstimatedCarSlots, form.EstimatedMotorbikeSlots, form.OperatingHours,
-            form.ConsentAccepted, form.LegalRepresentativeIdNumber, form.LegalRepresentativeDateOfBirth, form.PayoutBank());
+            form.ConsentAccepted, form.LegalRepresentativeIdNumber, form.LegalRepresentativeDateOfBirth, form.PayoutBank(),
+            form.RepresentativeCard());
         return Ok(await resubmit.ExecuteAsync(code, Request.Headers[EditTokenHeader].ToString(), request, documents, cancellationToken));
     }
 

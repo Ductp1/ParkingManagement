@@ -83,6 +83,7 @@ describe('Lot layout tab', () => {
   it('drags a slot to another cell keeping its code, then undoes and redoes the move', async () => {
     const grid = await openEditor();
 
+    drag(grid, [0, 0], [0, 0]); // chọn ô trước – kéo từ ô chưa chọn là quét chọn vùng
     drag(grid, [0, 0], [1, 1]);
 
     expect(cell('Column 2, row 2: slot A-01 Standard')).toBeTruthy();
@@ -90,6 +91,14 @@ describe('Lot layout tab', () => {
     expect(cell('Column 1, row 1: slot A-01 Standard')).toBeTruthy();
     fireEvent.keyDown(document.body, { key: 'y', ctrlKey: true });
     expect(cell('Column 2, row 2: slot A-01 Standard')).toBeTruthy();
+  });
+
+  it('dragging from an unselected slot selects an area instead of moving it', async () => {
+    const grid = await openEditor();
+
+    drag(grid, [0, 0], [1, 1]);
+    expect(cell('Column 1, row 1: slot A-01 Standard')).toBeTruthy();
+    expect(screen.getByDisplayValue('A-01')).toBeTruthy();
   });
 
   it('selects an area, moves it with the arrow keys and deletes it', async () => {

@@ -4,7 +4,7 @@ import type { AdminKybApplicationDetailDto } from '@/types/adminKyb';
 import { ActionDialog } from '../../../components/ActionDialog';
 import { AdminDialog, DialogSummary } from '../../../components/AdminDialog';
 import { Banner } from '../../../components/Banner';
-import { DateTimeField, TextAreaField } from '../../../components/FormFields';
+import { DateTimeField, RadioField, TextAreaField, TextField } from '../../../components/FormFields';
 import { formatDate, formatNumber, localInputToUtcIso } from '../../../utils/format';
 import { kybCode, ownerLabel } from './kybFormat';
 
@@ -80,8 +80,90 @@ const ScheduleSurveyDialog: React.FC<{
   );
 };
 
+/** Ghi kết quả khảo sát (mục 6): đạt / không đạt, người khảo sát và biên bản tóm tắt – cả ba bắt buộc. */
+const RecordSurveyDialog: React.FC<{
+  open: boolean;
+  summary: React.ReactNode;
+  scheduledAtUtc: string | null;
+  onClose: () => void;
+  onSubmit: (passed: boolean, surveyorName: string, note: string) => Promise<void>;
+}> = ({ open, summary, scheduledAtUtc, onClose, onSubmit }) => {
+  const [outcome, setOutcome] = useState('');
+  const [surveyor, setSurveyor] = useState('');
+  const [note, setNote] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  const confirm = async () => {
+    setSubmitted(true);
+    if (!outcome || !surveyor.trim() || !note.trim()) return;
+    setSubmitting(true);
+    setApiError(null);
+    try {
+      await onSubmit(outcome === 'passed', surveyor.trim(), note.trim());
+      setOutcome('');
+      setSurveyor('');
+      setNote('');
+      setSubmitted(false);
+      onClose();
+    } catch (err: unknown) {
+      setApiError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <AdminDialog
+      open={open}
+      title="Record field survey result"
+      description="Records the site visit as done now. Lots over 50 slots need a passed survey before approval."
+      onClose={onClose}
+      onConfirm={confirm}
+      confirmLabel="Save result"
+      submitting={submitting}
+      error={apiError}
+    >
+      {summary}
+      <Banner tone="info">Scheduled {formatDate(scheduledAtUtc)}.</Banner>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="adm-type-body-strong mb-1 text-(--admin-text-primary)">Outcome *</legend>
+        <RadioField
+          name="survey-outcome"
+          value={outcome}
+          onChange={setOutcome}
+          options={[
+            { value: 'passed', label: 'Passed – the site matches the application' },
+            { value: 'failed', label: 'Failed – blocks approval (request more info, reschedule or reject)' },
+          ]}
+        />
+        {submitted && !outcome && <span className="adm-type-body-small text-(--admin-status-danger)">Choose passed or failed.</span>}
+      </fieldset>
+      <TextField
+        label="Surveyor"
+        required
+        value={surveyor}
+        onChange={setSurveyor}
+        maxLength={200}
+        placeholder="Who visited the site"
+        error={submitted && !surveyor.trim() ? 'The surveyor is required.' : null}
+      />
+      <TextAreaField
+        label="Survey findings"
+        required
+        value={note}
+        onChange={setNote}
+        maxLength={2000}
+        placeholder="Entrance, signage, fire equipment, slot layout…"
+        error={submitted && !note.trim() ? 'Describe what the survey found.' : null}
+      />
+    </AdminDialog>
+  );
+};
+
 /**
- * Dialog của màn KYB Detail: Start review / Reject / Request more info / Schedule field survey / Record survey result.
+ * Dialog của màn KYB Detail: Claim review (StartReview) / Reject / Request more info / Schedule field survey / Record survey result.
  * Duyệt KYB nằm ở panel hợp đồng bãi (tải bản hợp đồng đã ký = duyệt, US-116 design v9).
  * Lỗi 400 / 409 từ ParkingService (thông điệp tiếng Việt) hiện ngay trên dialog.
  */
@@ -95,13 +177,13 @@ export const KybDialogs: React.FC<KybDialogsProps> = ({ kyb, open, onClose, onDo
     <>
       <ActionDialog
         open={open === 'startReview'}
-        title="Start review"
-        description="The review moves to Under review and you become the reviewer."
-        confirmLabel="Start review"
+        title="Claim this review"
+        description="You become the reviewer and the owner can no longer edit the application until you request more info. Needed before you can schedule the survey, design the layout or create the lot contract."
+        confirmLabel="Claim review"
         onClose={onClose}
         onSubmit={async () => {
           await adminKybApi.startReview(kyb.id);
-          onDone('Review started', `${kybCode(kyb.id)} is now Under review.`);
+          onDone('Review claimed', `${kybCode(kyb.id)} is now Under review – you are the reviewer.`);
         }}
       >
         {summary}
@@ -163,28 +245,16 @@ export const KybDialogs: React.FC<KybDialogsProps> = ({ kyb, open, onClose, onDo
         }}
       />
 
-      <ActionDialog
+      <RecordSurveyDialog
         open={open === 'recordSurvey'}
-        title="Record field survey result"
-        description="Records the site visit as done now. Required before approving lots over 50 slots."
-        confirmLabel="Save result"
-        field={{
-          label: 'Survey result',
-          required: true,
-          requiredMessage: 'Describe what the survey found.',
-          placeholder: 'Entrance, signage, fire equipment, slot layout…',
-          helper: 'Saved to KybApplications.FieldSurveyNote',
-          maxLength: 2000,
-        }}
+        summary={summary}
+        scheduledAtUtc={kyb.fieldSurveyAtUtc}
         onClose={onClose}
-        onSubmit={async (note) => {
-          await adminKybApi.recordSurveyResult(kyb.id, { note });
-          onDone('Survey recorded', `${kybCode(kyb.id)} field survey is done.`);
+        onSubmit={async (passed, surveyorName, note) => {
+          await adminKybApi.recordSurveyResult(kyb.id, { passed, surveyorName, note });
+          onDone('Survey recorded', `${kybCode(kyb.id)} field survey ${passed ? 'passed' : 'failed'}.`);
         }}
-      >
-        {summary}
-        <Banner tone="info">Scheduled {formatDate(kyb.fieldSurveyAtUtc)}.</Banner>
-      </ActionDialog>
+      />
     </>
   );
 };

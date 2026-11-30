@@ -19,7 +19,7 @@ public sealed record LotContractSummaryDto(int Id, string ContractNumber, string
 public sealed record LotContractVersionDto(int Id, int Version, int TemplateVersion, decimal CommissionRate, DateOnly? EffectiveFrom,
     DateOnly? EffectiveTo, int? TermMonths, string FileContentType, string FileSha256, string Status, string? RevisionReason,
     DateTime CreatedAtUtc, int CreatedByAdminId, string? SpecialTerms, int? TemplateId, string? TemplateName, string? TemplateKind,
-    string? TemplateStatus);
+    string? TemplateStatus, string VerificationCode = "");
 
 /// <summary>Chi tiết hợp đồng bãi (L0b): ảnh chụp bãi + Bên B lúc lập, trạng thái ký, các phiên bản (mới nhất trước).</summary>
 public sealed record LotContractDetailDto(

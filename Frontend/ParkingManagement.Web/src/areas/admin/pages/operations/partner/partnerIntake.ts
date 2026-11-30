@@ -18,6 +18,9 @@ export interface PartnerIntakeForm {
   legalRepresentativePosition: string;
   legalRepresentativeIdNumber: string;
   legalRepresentativeDateOfBirth: string;
+  legalRepresentativeAddress: string;
+  legalRepresentativeIdIssueDate: string;
+  legalRepresentativeIdIssuePlace: string;
   lotCount: string;
   primaryLotAddress: string;
   estimatedCarSlots: string;
@@ -51,6 +54,9 @@ export const emptyIntake = (): PartnerIntakeForm => ({
   legalRepresentativePosition: '',
   legalRepresentativeIdNumber: '',
   legalRepresentativeDateOfBirth: '',
+  legalRepresentativeAddress: '',
+  legalRepresentativeIdIssueDate: '',
+  legalRepresentativeIdIssuePlace: '',
   lotCount: '1',
   primaryLotAddress: '',
   estimatedCarSlots: '',
@@ -131,6 +137,15 @@ export const toCreateRequest = (f: PartnerIntakeForm): AdminCreatePartnerApplica
   legalRepresentativePosition: orNull(f.legalRepresentativePosition),
   legalRepresentativeIdNumber: orNull(f.legalRepresentativeIdNumber.replace(/\s/g, '')),
   legalRepresentativeDateOfBirth: orNull(f.legalRepresentativeDateOfBirth),
+  // Nhập hộ qua điện thoại: thông tin thẻ tùy chọn; không nhập ô nào thì không gửi.
+  representativeCard:
+    f.legalRepresentativeAddress.trim() || f.legalRepresentativeIdIssueDate || f.legalRepresentativeIdIssuePlace.trim()
+      ? {
+          address: orNull(f.legalRepresentativeAddress),
+          issueDate: orNull(f.legalRepresentativeIdIssueDate),
+          issuePlace: orNull(f.legalRepresentativeIdIssuePlace),
+        }
+      : null,
   lotCount: Number(f.lotCount),
   primaryLotAddress: f.primaryLotAddress.trim(),
   estimatedCarSlots: numberOrNull(f.estimatedCarSlots),

@@ -9,6 +9,8 @@ public class KybApplication : BaseEntity
 {
     /// <summary>Bãi trên ngưỡng này là Tier 1: bắt buộc khảo sát thực địa trước khi duyệt (US-054, US-055 AC4).</summary>
     public const int FieldSurveySlotThreshold = 50;
+    /// <summary>Ảnh hiện trường lệch quá ngưỡng này so với tọa độ bãi → Admin thấy cảnh báo. Chỉ cảnh báo, không chặn nộp.</summary>
+    public const double PhotoGpsWarningMeters = 500;
 
     /// <summary>Lý do từ chối tự động khi chủ bãi bị cấm vì khai báo gian lận (US-056 AC2).</summary>
     public const string OwnerBannedRejectReason = "Chủ bãi bị cấm do khai báo gian lận";
@@ -33,6 +35,11 @@ public class KybApplication : BaseEntity
 
     // Bước 1 – Pháp lý
     public string? BusinessLicenseUrl { get; set; }
+    /// <summary>
+    /// Q7 (30/11): ĐKKD + CCCD dùng bản đã nộp trong hồ sơ đối tác (AdminService) – chỉ tham chiếu, không sao chép tệp.
+    /// True thì BusinessLicenseUrl bỏ trống; Admin xem giấy tờ đối tác ngay trong KYB review.
+    /// </summary>
+    public bool BusinessLicenseFromPartner { get; set; }
     // Bước 2 – Địa điểm (ảnh thực tế + GPS EXIF)
     public string? SitePhotoUrlsJson { get; set; }
     public double? PhotoLatitude { get; set; }
@@ -45,6 +52,10 @@ public class KybApplication : BaseEntity
     public string? FieldSurveyNote { get; set; }
     /// <summary>Admin xác nhận đã khảo sát thực địa (US-055 AC4). Null = chưa khảo sát.</summary>
     public DateTime? FieldSurveyCompletedAtUtc { get; set; }
+    /// <summary>Kết quả khảo sát: true = đạt, false = không đạt (chặn duyệt). Null = chưa khảo sát hoặc dữ liệu cũ chỉ có ghi chú.</summary>
+    public bool? FieldSurveyPassed { get; set; }
+    /// <summary>Người đi khảo sát (họ tên, có thể là nhân viên hiện trường không có tài khoản). Admin ghi kết quả có trong audit log.</summary>
+    public string? FieldSurveyorName { get; set; }
 
     public DateTime? SubmittedAtUtc { get; set; }
     /// <summary>Admin đang/đã thẩm định (gán khi bắt đầu xem xét, cập nhật khi quyết định).</summary>
@@ -85,17 +96,23 @@ public class KybApplication : BaseEntity
         FieldSurveyAtUtc = surveyAtUtc;
         FieldSurveyNote = SurveyNote(note, required: false);
         FieldSurveyCompletedAtUtc = null;
+        FieldSurveyPassed = null;
+        FieldSurveyorName = null;
     }
 
-    /// <summary>Ghi nhận đã khảo sát thực địa (sau giờ hẹn) kèm kết quả.</summary>
-    public void RecordFieldSurveyResult(string note, DateTime nowUtc)
+    /// <summary>Ghi nhận đã khảo sát thực địa (sau giờ hẹn): đạt / không đạt, người khảo sát, ghi chú.</summary>
+    public void RecordFieldSurveyResult(bool passed, string surveyorName, string note, DateTime nowUtc)
     {
         EnsureStatus(KybStatus.UnderReview, "ghi nhận kết quả khảo sát");
         if (FieldSurveyAtUtc is null)
             throw new ConflictException("Hồ sơ chưa có lịch khảo sát thực địa.");
         if (FieldSurveyAtUtc > nowUtc)
             throw new ConflictException("Chưa tới giờ khảo sát thực địa đã hẹn.");
+        var surveyor = Normalize(surveyorName) ?? throw new ValidationException("Người khảo sát không được để trống.");
+        if (surveyor.Length > 200) throw new ValidationException("Tên người khảo sát tối đa 200 ký tự.");
         FieldSurveyNote = SurveyNote(note, required: true);
+        FieldSurveyPassed = passed;
+        FieldSurveyorName = surveyor;
         FieldSurveyCompletedAtUtc = nowUtc;
     }
 
@@ -113,6 +130,8 @@ public class KybApplication : BaseEntity
             throw new ConflictException($"Bãi đang ở trạng thái {lot.Status}, không phải chờ duyệt.");
         if (IsFieldSurveyMandatory(lot.TotalSlots) && FieldSurveyCompletedAtUtc is null)
             throw new ConflictException($"Bãi trên {FieldSurveySlotThreshold} chỗ phải được khảo sát thực địa trước khi duyệt.");
+        if (FieldSurveyPassed == false)
+            throw new ConflictException("Khảo sát thực địa không đạt – hãy yêu cầu bổ sung, dời lịch khảo sát lại hoặc từ chối hồ sơ.");
         if (activeSlotCount <= 0)
             throw new ConflictException("Bãi chưa có sơ đồ ô đỗ đang hoạt động, chưa thể duyệt.");
 

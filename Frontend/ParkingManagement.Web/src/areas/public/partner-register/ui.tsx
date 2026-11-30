@@ -90,6 +90,8 @@ export function TextInput({ id, label, required, helper, error, compact, suffix,
 
 const OTHER = '__other__';
 
+const POSITION_TEXT = { empty: 'Chọn chức vụ', placeholder: 'Nhập chức vụ', autoComplete: 'organization-title' };
+
 /** Chọn chức vụ từ danh sách; "Khác" mở ô gõ tự do. Chỉ đọc / khoá thì hiện như ô chữ. */
 export function PositionSelect({
   id,
@@ -102,10 +104,15 @@ export function PositionSelect({
   disabled,
   readOnly,
   locked,
+  required,
+  text = POSITION_TEXT,
 }: {
   id: string;
   label: string;
   otherLabel: string;
+  required?: boolean;
+  /** Chữ của ô khi danh sách không phải chức vụ (vd nơi cấp CCCD). */
+  text?: typeof POSITION_TEXT;
   options: readonly string[];
   value: string;
   onChange: (value: string) => void;
@@ -119,7 +126,7 @@ export function PositionSelect({
   const other = value ? pickedOther || !options.includes(value) : pickedOther;
   const invalid = { 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? messageId(id) : undefined };
   return (
-    <Field id={id} label={label} error={error}>
+    <Field id={id} label={label} required={required} error={error}>
       <div className="relative">
         <select
           id={id}
@@ -133,7 +140,7 @@ export function PositionSelect({
           }}
           {...invalid}
         >
-          <option value="">Chọn chức vụ</option>
+          <option value="">{text.empty}</option>
           {options.map((option) => (
             <option key={option}>{option}</option>
           ))}
@@ -147,8 +154,8 @@ export function PositionSelect({
           className={inputClass(error)}
           value={value}
           maxLength={100}
-          placeholder="Nhập chức vụ"
-          autoComplete="organization-title"
+          placeholder={text.placeholder}
+          autoComplete={text.autoComplete}
           disabled={disabled}
           onChange={(e) => {
             // Giữ ô nhập khi chữ đang gõ trùng một mục trong danh sách.

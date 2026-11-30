@@ -2,11 +2,25 @@ import { createEmptyForm, type RegistrationForm, type StepId } from './registrat
 
 /**
  * Bản nháp đăng ký đối tác (Figma 13 draft restored): chỉ lưu trường chữ / số của RegistrationForm + bước đang làm.
- * KHÔNG lưu file giấy tờ, ảnh CCCD, số CCCD, ngày sinh hay số tài khoản ngân hàng. Hết hạn sau 7 ngày, xoá khi gửi thành công hoặc bấm "Bắt đầu lại".
+ * KHÔNG lưu file giấy tờ, ảnh CCCD, thông tin trên CCCD (số, ngày sinh, thường trú, ngày cấp, nơi cấp, hạn, giới tính)
+ * hay số tài khoản ngân hàng. Hết hạn sau 7 ngày, xoá khi gửi thành công hoặc bấm "Bắt đầu lại".
  * localStorage có thể bị chặn (chế độ riêng tư) → mọi thao tác đều nuốt lỗi, trang vẫn chạy bình thường.
  */
 export const DRAFT_KEY = 'parkmaster.partnerRegistration.draft.v1';
 export const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Dữ liệu cá nhân trên CCCD và số tài khoản: không bao giờ nằm trong localStorage. */
+const NOT_SAVED = {
+  legalRepresentativeIdNumber: '',
+  legalRepresentativeDateOfBirth: '',
+  legalRepresentativeAddress: '',
+  legalRepresentativeIdIssueDate: '',
+  legalRepresentativeIdIssuePlace: '',
+  legalRepresentativeIdExpiryDate: '',
+  legalRepresentativeIdExpiryEdited: false,
+  legalRepresentativeGender: '',
+  payoutBankAccountNumber: '',
+} satisfies Partial<RegistrationForm>;
 
 export interface RegistrationDraft {
   form: RegistrationForm;
@@ -18,7 +32,7 @@ export const saveDraft = (form: RegistrationForm, step: StepId, now = Date.now()
   try {
     // Không giữ dấu xác nhận (phải tick lại sau khi xem lại) và không giữ số CCCD / ngày sinh / số tài khoản trên máy.
     const draft: RegistrationDraft = {
-      form: { ...form, consentAccepted: false, legalRepresentativeIdNumber: '', legalRepresentativeDateOfBirth: '', payoutBankAccountNumber: '' },
+      form: { ...form, consentAccepted: false, ...NOT_SAVED },
       step,
       savedAt: now,
     };
@@ -53,11 +67,9 @@ export const loadDraft = (now = Date.now()): RegistrationDraft | null => {
       businessAddress: { ...empty.businessAddress, ...parsed.form.businessAddress },
       lotAddress: { ...empty.lotAddress, ...parsed.form.lotAddress },
       consentAccepted: false,
-      legalRepresentativeIdNumber: '',
-      legalRepresentativeDateOfBirth: '',
-      payoutBankAccountNumber: '',
+      ...NOT_SAVED,
     };
-    // Số CCCD / ngày sinh / số tài khoản không được lưu → khôi phục tối đa về bước 2 để nhập lại (file cũng chọn lại ở bước 4).
+    // Thông tin CCCD / số tài khoản không được lưu → khôi phục tối đa về bước 2 để nhập lại (ảnh CCCD chọn lại ở bước 3).
     const step = Math.min(Math.max(Number(parsed.step) || 1, 1), 2) as StepId;
     return { form, step, savedAt: parsed.savedAt };
   } catch {

@@ -194,6 +194,28 @@ public class PartnerApplicationFollowUpTests
         Assert.All(store.Audits, a => Assert.DoesNotContain("001090009999", $"{a.OldValuesJson}{a.NewValuesJson}{a.Reason}"));
     }
 
+    [Fact]
+    public async Task Resubmit_changes_card_details_only_when_the_card_item_is_requested()
+    {
+        await Seed(Valid());
+        var app = store.Applications[^1];
+        app.StartReview(AdminId);
+        app.RequestInfo(AdminId, "Sửa mã số thuế", ["taxCode"], Now.AddDays(7), new string('c', 64), Now); // không yêu cầu CCCD
+        var link = await EditLink.ExecuteAsync(app.Id, AdminId);
+        var moved = PartnerApplicationSubmitTests.Card with { Address = "Số 2 Đường Giả, TP. Thử" };
+
+        await Assert.ThrowsAsync<ValidationException>(() => Resubmit.ExecuteAsync(app.Code, link.Token, Valid() with { RepresentativeCard = moved }));
+
+        await Resubmit.ExecuteAsync(app.Code, link.Token, Valid());
+        app.RequestInfo(AdminId, "Bổ sung CCCD", ["legalRepresentativeIdNumber"], Now.AddDays(7), new string('d', 64), Now);
+        var second = await EditLink.ExecuteAsync(app.Id, AdminId);
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            Resubmit.ExecuteAsync(app.Code, second.Token, Valid() with { RepresentativeCard = moved with { IssuePlace = null } }));
+        await Resubmit.ExecuteAsync(app.Code, second.Token, Valid() with { RepresentativeCard = moved });
+        Assert.Equal("Số 2 Đường Giả, TP. Thử", app.LegalRepresentativeAddress);
+        Assert.All(store.Audits, a => Assert.DoesNotContain("Đường Giả", $"{a.OldValuesJson}{a.NewValuesJson}{a.Reason}"));
+    }
+
     // ==================== T8 ====================
 
     private sealed class Users(string? status, bool down = false) : IUserServiceClient

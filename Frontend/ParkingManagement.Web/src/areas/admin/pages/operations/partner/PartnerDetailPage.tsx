@@ -268,6 +268,20 @@ export const PartnerDetailPage: React.FC = () => {
                 </DetailRow>
                 <DetailRow label="Representative ID number">{orEmpty(app.legalRepresentativeIdNumber)}</DetailRow>
                 <DetailRow label="Representative date of birth">{formatDate(app.legalRepresentativeDateOfBirth)}</DetailRow>
+                <DetailRow label="Gender">{orEmpty(app.legalRepresentativeGender)}</DetailRow>
+                <DetailRow label="Permanent residence">{orEmpty(app.legalRepresentativeAddress)}</DetailRow>
+                <DetailRow label="ID card issued">
+                  {app.legalRepresentativeIdIssueDate
+                    ? `${formatDate(app.legalRepresentativeIdIssueDate)} · ${app.legalRepresentativeIdIssuePlace ?? '—'}`
+                    : '—'}
+                </DetailRow>
+                <DetailRow label="ID card valid until">
+                  {app.legalRepresentativeIdExpiryDate
+                    ? formatDate(app.legalRepresentativeIdExpiryDate)
+                    : app.legalRepresentativeIdIssueDate
+                      ? 'No expiry'
+                      : '—'}
+                </DetailRow>
                 <DetailRow label="Business licence">
                   {app.businessLicenseUrl ? (
                     <a href={app.businessLicenseUrl} target="_blank" rel="noreferrer" className="adm-type-link-default text-(--admin-brand-navy-900) hover:underline">

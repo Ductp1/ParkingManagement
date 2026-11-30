@@ -30,7 +30,9 @@ public sealed record PartnerApplicationDetailDto(
     IReadOnlyList<string>? InfoRequestItems = null, DateTime? InfoRequestedAtUtc = null, DateTime? InfoRequestDueAtUtc = null,
     DateTime? InfoProvidedAtUtc = null, string? InfoRequestEmailStatus = null, string? InfoRequestEmailError = null,
     // Chỉ trang chi tiết của Admin nhận số CCCD đầy đủ (để đối chiếu ảnh).
-    string? LegalRepresentativeIdNumber = null, DateOnly? LegalRepresentativeDateOfBirth = null);
+    string? LegalRepresentativeIdNumber = null, DateOnly? LegalRepresentativeDateOfBirth = null,
+    string? LegalRepresentativeAddress = null, DateOnly? LegalRepresentativeIdIssueDate = null, string? LegalRepresentativeIdIssuePlace = null,
+    DateOnly? LegalRepresentativeIdExpiryDate = null, string? LegalRepresentativeGender = null);
 
 // ===== PORT (đọc) =====
 

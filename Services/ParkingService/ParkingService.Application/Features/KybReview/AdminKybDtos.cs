@@ -22,13 +22,15 @@ public sealed record AdminKybApplicationDetailDto(
     double? PhotoLongitude, double? GpsDistanceMeters, bool GpsWarning, string? FireSafetyCertificateUrl, bool FieldSurveyRequired,
     bool FieldSurveyMandatory, DateTime? FieldSurveyAtUtc, DateTime? FieldSurveyCompletedAtUtc, string? FieldSurveyNote,
     DateTime CreatedAtUtc, DateTime? SubmittedAtUtc, int? ReviewedByUserId, DateTime? ReviewedAtUtc, string? RejectReason,
-    string? ReviewNote, IReadOnlyList<string> ApprovalBlockers, AdminKybLotDto ParkingLot);
+    string? ReviewNote, IReadOnlyList<string> ApprovalBlockers, AdminKybLotDto ParkingLot, bool BusinessLicenseFromPartner = false,
+    bool? FieldSurveyPassed = null, string? FieldSurveyorName = null);
 
 // ===== Request (người thao tác lấy từ JWT, không nằm trong body) =====
 
 public sealed record ScheduleKybFieldSurveyRequest(DateTime? FieldSurveyAtUtc, string? Note);
 
-public sealed record RecordKybFieldSurveyResultRequest(string? Note);
+/// <summary>Passed: đạt / không đạt (bắt buộc); SurveyorName: người đi khảo sát (bắt buộc); Note: biên bản tóm tắt (bắt buộc).</summary>
+public sealed record RecordKybFieldSurveyResultRequest(string? Note, bool? Passed = null, string? SurveyorName = null);
 
 /// <summary>approve (US-055 + US-116 v9): gọi khi hợp đồng bãi đã ký – số hợp đồng bắt buộc, ghi vào AuditRecorded.Reason.</summary>
 public sealed record ApproveKybApplicationRequest(string? Note, string? ContractNumber = null);

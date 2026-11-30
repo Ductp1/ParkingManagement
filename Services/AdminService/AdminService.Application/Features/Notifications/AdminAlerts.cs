@@ -20,11 +20,13 @@ public sealed record AdminAlertSettings(IReadOnlyList<int> AdminUserIds)
 /// </summary>
 public sealed class AdminAlerts(INotificationClient notifications, AdminAlertSettings settings, ILogger<AdminAlerts> logger)
 {
-    public async Task RaiseAsync(string templateKey, string title, string body, string adminPath)
+    /// <param name="exceptUserId">Admin vừa thực hiện thao tác – không tự báo cho chính mình.</param>
+    public async Task RaiseAsync(string templateKey, string title, string body, string adminPath, int? exceptUserId = null)
     {
         var data = JsonSerializer.Serialize(new { adminPath });
         foreach (var userId in settings.AdminUserIds)
         {
+            if (userId == exceptUserId) continue;
             try
             {
                 // Không nhận token của request: người gọi hủy request sau khi đã lưu thì thông báo vẫn phải đi.

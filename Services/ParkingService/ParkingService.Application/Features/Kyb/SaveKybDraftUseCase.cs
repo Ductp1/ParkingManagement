@@ -74,6 +74,12 @@ public sealed class SaveKybDraftUseCase(
                 : command.BusinessLicenseUrl.Trim();
         }
 
+        if (command.UsePartnerBusinessLicense is { } usePartner)
+        {
+            app.BusinessLicenseFromPartner = usePartner;
+            if (usePartner) app.BusinessLicenseUrl = null;
+        }
+
         // Bước 2: Hiện trường & Ảnh GPS
         if (command.SitePhotoUrls is not null)
         {

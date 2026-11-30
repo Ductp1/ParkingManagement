@@ -89,4 +89,38 @@ public class RepresentativeIdentityTests
         Assert.Throws<ValidationException>(empty.EnsureComplete);
         Assert.Equal("••••••••1234", RepresentativeIdentity.Mask("079090001234"));
     }
+
+    // ===== Thông tin thẻ (QR CCCD, 30/11) – dữ liệu giả =====
+
+    private static readonly DateOnly CardToday = new(2026, 11, 30);
+    private static readonly DateOnly Born = new(1990, 5, 20);
+
+    private static RepresentativeIdentity ParseCard(RepresentativeCardInput card)
+        => RepresentativeIdentity.Parse("079090001234", Born, CardToday, card);
+
+    [Fact]
+    public void Card_details_are_trimmed_and_kept()
+    {
+        var id = ParseCard(new("  Số 1   Đường Giả, TP. Thử ", new DateOnly(2021, 6, 1), " Bộ Công an ", new DateOnly(2030, 5, 20), "Nữ"));
+        Assert.Equal(("Số 1 Đường Giả, TP. Thử", "Bộ Công an", "Nữ"), (id.Address, id.IssuePlace, id.Gender));
+        id.EnsureComplete();
+    }
+
+    [Theory]
+    [InlineData("2027-01-01", null, null)]   // cấp ở tương lai
+    [InlineData("1990-05-20", null, null)]   // cấp không sau ngày sinh
+    [InlineData("2021-06-01", "2021-06-01", null)] // hạn không sau ngày cấp
+    [InlineData("2021-06-01", null, "Khác")] // giới tính lạ
+    public void Invalid_card_details_are_rejected(string issued, string? expiry, string? gender)
+        => Assert.Throws<ValidationException>(() => ParseCard(new("Số 1 Đường Giả", DateOnly.Parse(issued),
+            "Bộ Công an", expiry is null ? null : DateOnly.Parse(expiry), gender)));
+
+    [Fact]
+    public void Public_form_requires_residence_issue_date_and_place()
+    {
+        Assert.Throws<ValidationException>(() => ParseCard(new(null, new DateOnly(2021, 6, 1), "Bộ Công an")).EnsureComplete());
+        Assert.Throws<ValidationException>(() => ParseCard(new("Số 1 Đường Giả", null, "Bộ Công an")).EnsureComplete());
+        Assert.Throws<ValidationException>(() => ParseCard(new("Số 1 Đường Giả", new DateOnly(2021, 6, 1), null)).EnsureComplete());
+        Assert.Throws<ValidationException>(() => ParseCard(new("Ngắn", new DateOnly(2021, 6, 1), "Bộ Công an")));
+    }
 }

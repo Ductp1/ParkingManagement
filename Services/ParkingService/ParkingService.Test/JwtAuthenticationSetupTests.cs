@@ -57,10 +57,10 @@ public class JwtAuthenticationSetupTests
                      && !t.Name.StartsWith("Admin", StringComparison.Ordinal)
                      && t != typeof(FloorLayoutsController)
                      && t != typeof(ParkingLotStructureController)
-                     && t != typeof(KybApplicationsController))
+                     && t != typeof(KybApplicationsController)
+                     && t != typeof(ParkingLotsController))
             .ToList();
 
-        Assert.Contains(typeof(ParkingLotsController), controllers);
         foreach (var controller in controllers)
         {
             Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
@@ -99,11 +99,35 @@ public class JwtAuthenticationSetupTests
         Assert.Equal(10, actions.Count(a => a.GetCustomAttribute<HttpGetAttribute>() is null));
     }
 
+    /// <summary>Đọc / tìm bãi công khai; tạo, sửa bãi và rời nền tảng chỉ cho chủ bãi (chủ bãi lấy từ token) hoặc Admin.</summary>
+    [Fact]
+    public void ParkingLotsController_ReadsArePublic_AndOwnerActionsRequireLotOwnerOrAdmin()
+    {
+        var controller = typeof(ParkingLotsController);
+        Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+
+        string[] ownerActions =
+        [
+            nameof(ParkingLotsController.Create), nameof(ParkingLotsController.Update),
+            nameof(ParkingLotsController.GetOwnerExitImpact), nameof(ParkingLotsController.SuspendOwnerLots),
+        ];
+        foreach (var action in controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                     .Where(m => m.GetCustomAttribute<HttpMethodAttribute>() is not null))
+        {
+            var authorize = action.GetCustomAttribute<AuthorizeAttribute>(inherit: true);
+            if (ownerActions.Contains(action.Name)) Assert.Equal("LotOwner,Admin", authorize?.Roles);
+            else Assert.Null(authorize);
+        }
+        Assert.NotNull(controller.GetMethod(nameof(ParkingLotsController.Update))!.GetCustomAttribute<RequireLotOwnerAttribute>());
+    }
+
     [Fact]
     public void KybApplicationsController_RequiresAuthorization()
     {
         var controller = typeof(KybApplicationsController);
         Assert.NotNull(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        // Nộp hồ sơ từng để [AllowAnonymous] – chủ bãi lấy từ body nên ai cũng nộp hộ được.
+        Assert.DoesNotContain(controller.GetMethods(), m => m.GetCustomAttribute<AllowAnonymousAttribute>() is not null);
     }
 
     [Fact]

@@ -389,6 +389,82 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
 
     private sealed record HolidayJson(int Id, DateOnly Date, string Name, string? City);
 
+    // ----- Bảng giá: xem = Admin / LotOwner, tạo / sửa = chủ bãi (US-070, US-072) -----
+
+    private const string RateCardsUrl = "/api/v1/rate-cards";
+
+    private static object NewRateCard(int lotId, int claimedOwnerId) => new
+    {
+        parkingLotId = lotId, ownerProfileId = claimedOwnerId, name = "Bảng giá API", effectiveFromUtc = DateTime.UtcNow.AddDays(1),
+        overnightSurcharge = 0, weekendMultiplier = 1, holidayMultiplier = 1, oversizedMultiplier = 1, overstayMultiplier = 1,
+        rules = new[] { new { vehicleType = (int)VehicleType.Sedan, fromMinute = 0, blockMinutes = 60, pricePerBlock = 10_000, sortOrder = 1 } },
+        changedByUserId = 999,
+    };
+
+    [Theory]
+    [InlineData("GET", RateCardsUrl + "?parkingLotId=1")]
+    [InlineData("GET", RateCardsUrl + "/1")]
+    [InlineData("GET", RateCardsUrl + "/audit-logs?parkingLotId=1")]
+    [InlineData("POST", RateCardsUrl)]
+    [InlineData("PUT", RateCardsUrl + "/1")]
+    public async Task RateCards_WithoutToken_Returns401(string method, string url)
+    {
+        var response = await host.Client.SendAsync(new HttpRequestMessage(new HttpMethod(method), url));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Admin")]
+    [InlineData("Staff")]
+    [InlineData("Driver")]
+    public async Task RateCards_WriteByNonOwner_Returns403(string role)
+    {
+        var token = host.MintToken(role, OwnerA);
+
+        var create = await host.SendAsync(HttpMethod.Post, RateCardsUrl, token, NewRateCard(LotA1, OwnerA));
+        var update = await host.SendAsync(HttpMethod.Put, $"{RateCardsUrl}/1", token, new { id = 1, name = "x" });
+
+        Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.Forbidden), (create.StatusCode, update.StatusCode));
+    }
+
+    [Fact]
+    public async Task CreateRateCard_ForAnotherOwnersLot_Returns403()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, RateCardsUrl, host.MintToken("LotOwner", OwnerA), NewRateCard(LotB1, OwnerB));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.DoesNotContain(host.RateCards.RateCards, c => c.ParkingLotId == LotB1);
+    }
+
+    [Fact]
+    public async Task RateCards_OwnerAndUserComeFromToken_OtherOwnerCannotRenameOrReadLogs()
+    {
+        var ownerA = host.MintToken("LotOwner", OwnerA);
+        var ownerB = host.MintToken("LotOwner", OwnerB);
+
+        // Body khai chủ bãi B và userId 999 – server phải dùng giá trị trong token.
+        var create = await host.SendAsync(HttpMethod.Post, RateCardsUrl, ownerA, NewRateCard(LotA1, OwnerB));
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var card = Assert.Single(host.RateCards.RateCards, c => c.ParkingLotId == LotA1);
+        Assert.Equal(OwnerA, card.OwnerProfileId);
+        Assert.Equal(100, Assert.Single(host.RateCardAudit.SavedLogs).ChangedByUserId);
+
+        var rename = await host.SendAsync(HttpMethod.Put, $"{RateCardsUrl}/{card.Id}", ownerB,
+            new { id = card.Id, name = "Chiếm tên", weekendMultiplier = 1, holidayMultiplier = 1, oversizedMultiplier = 1, overstayMultiplier = 1, isActive = true });
+        Assert.Equal(HttpStatusCode.NotFound, rename.StatusCode);
+
+        var logsUrl = $"{RateCardsUrl}/audit-logs?parkingLotId={LotA1}";
+        Assert.Equal("[]", await (await host.GetAsync(logsUrl, ownerB)).Content.ReadAsStringAsync());
+        Assert.NotEqual("[]", await (await host.GetAsync(logsUrl, ownerA)).Content.ReadAsStringAsync());
+        Assert.NotEqual("[]", await (await host.GetAsync(logsUrl, host.MintToken("Admin", null))).Content.ReadAsStringAsync());
+    }
+
+    private sealed class FixedOwnerLots(params (int Owner, int Lot)[] owned) : IOwnerLotLookup
+    {
+        public Task<bool> OwnsLotAsync(int ownerProfileId, int parkingLotId, CancellationToken cancellationToken)
+            => Task.FromResult(owned.Contains((ownerProfileId, parkingLotId)));
+    }
+
     /// <summary>Host dùng chung cho cả lớp test: cặp khóa RSA test (UserService giả lập) + Kestrel cổng ngẫu nhiên.</summary>
     public sealed class ApiHost : IAsyncLifetime
     {
@@ -404,6 +480,9 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
         public InMemoryHolidays Holidays { get; } = new(
             (ReadOnlyHolidayId, ReadOnlyHolidayDate, "Tết Dương lịch"),
             (DeletableHolidayId, new DateOnly(2027, 5, 1), "Quốc tế Lao động"));
+
+        internal RateCardUseCaseTests.FakeRateCardManagementRepository RateCards { get; } = new();
+        internal RateCardPriceControlTests.InMemoryRateCardAuditLogs RateCardAudit { get; } = new();
 
         public HttpClient Client { get; private set; } = null!;
         public System.Text.Json.JsonSerializerOptions Json { get; } = new(System.Text.Json.JsonSerializerDefaults.Web)
@@ -435,6 +514,10 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
             builder.Services.AddPaymentApplication();
             builder.Services.AddSingleton<IRateCardRepository, FakeRateCards>();
             builder.Services.AddSingleton<IHolidayRepository, FakeHolidays>();
+            // US-070/072: chủ bãi A chỉ sở hữu LotA1.
+            builder.Services.AddSingleton<IRateCardManagementRepository>(RateCards);
+            builder.Services.AddSingleton<IRateCardAuditLogRepository>(RateCardAudit);
+            builder.Services.AddSingleton<IOwnerLotLookup>(new FixedOwnerLots((OwnerA, LotA1), (OwnerB, LotB1)));
             builder.Services.AddSingleton<IHolidayManagementRepository>(Holidays);
             builder.Services.AddSingleton<IPaymentQueries, FakePaymentQueries>();
             builder.Services.AddSingleton<IPaymentWriter, FakePaymentWriter>();

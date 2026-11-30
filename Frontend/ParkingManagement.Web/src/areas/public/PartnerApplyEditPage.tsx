@@ -5,7 +5,8 @@ import '@/areas/admin/theme/admin.css';
 import './public-theme.css';
 import { getPartnerApplicationForEdit, resubmitPartnerApplication, type PartnerApplicationEditView } from '@/api/partnerApplicationsApi';
 import type { PartnerBusinessType, PartnerDocumentFiles, PartnerRegistrationFields } from '@/api/partnerRegistrationApi';
-import { formatBirthDate, latestAdultBirthDate } from '@/utils/representativeIdentity';
+import { cardExpiry, formatBirthDate, GENDERS, ISSUE_PLACES, latestAdultBirthDate } from '@/utils/representativeIdentity';
+import { useCitizenCardScan, type CardField } from './partner-register/useCitizenCardScan';
 import { bankAccountProblems, type BankAccountValue } from '@/utils/vietnamBanks';
 import { takeHashParams } from './partnerApplyForm';
 import { BankFields } from './partner-register/BankFields';
@@ -15,6 +16,17 @@ import { UploadRow } from './partner-register/UploadRow';
 import { buttonClass } from './partner-register/styles';
 import { SupportText } from './partner-register/SidebarCards';
 import { APPLICANT_POSITIONS, applyPick, DOCUMENTS, EMPTY_FILES, formatBytes, REPRESENTATIVE_POSITIONS } from './partner-register/registrationForm';
+
+const EDIT_INPUT_IDS: Record<CardField, string> = {
+  legalRepresentativeName: 'edit-rep',
+  legalRepresentativeIdNumber: 'edit-repIdNumber',
+  legalRepresentativeDateOfBirth: 'edit-repBirthDate',
+  legalRepresentativeGender: 'edit-repGender',
+  legalRepresentativeAddress: 'edit-repAddress',
+  legalRepresentativeIdIssueDate: 'edit-repIssueDate',
+  legalRepresentativeIdIssuePlace: 'edit-repIssuePlace',
+  legalRepresentativeIdExpiryDate: 'edit-repExpiry',
+};
 
 const dueText = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : null;
@@ -113,6 +125,13 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
     // Số CCCD không trả về: để trống = giữ số đang lưu.
     legalRepresentativeIdNumber: '',
     legalRepresentativeDateOfBirth: text(view.legalRepresentativeDateOfBirth),
+    // Thông tin thẻ không trả về (như số CCCD): để trống = giữ giá trị đang lưu.
+    legalRepresentativeAddress: '',
+    legalRepresentativeIdIssueDate: '',
+    legalRepresentativeIdIssuePlace: '',
+    legalRepresentativeIdExpiryDate: '',
+    legalRepresentativeIdExpiryEdited: false,
+    legalRepresentativeGender: '',
     lotCount: view.lotCount,
     primaryLotAddress: text(view.primaryLotAddress),
     operatingHours: text(view.operatingHours),
@@ -134,8 +153,25 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
   }, [error]);
 
   const set = <K extends keyof typeof values>(key: K, value: (typeof values)[K]) => setValues((prev) => ({ ...prev, [key]: value }));
+  // Mục "CCCD người đại diện" gồm số + thường trú + ngày cấp + nơi cấp (server bắt buộc cả bốn khi Admin yêu cầu mục này).
+  const cardOpen = can('legalRepresentativeIdNumber');
+  const cardRequired = requested.includes('legalRepresentativeIdNumber');
+  const setDates = (patch: Partial<typeof values>) =>
+    setValues((prev) => {
+      const next = { ...prev, ...patch };
+      return next.legalRepresentativeIdExpiryEdited
+        ? next
+        : { ...next, legalRepresentativeIdExpiryDate: cardExpiry(next.legalRepresentativeDateOfBirth, next.legalRepresentativeIdIssueDate) ?? '' };
+    });
+  // Quét QR chỉ điền ô đang mở; ảnh chỉ để đọc thì không gửi lên.
+  const cardScan = useCitizenCardScan({
+    apply: (patch) => setValues((prev) => ({ ...prev, ...(patch as Partial<typeof values>) })),
+    allow: (field: CardField) =>
+      field === 'legalRepresentativeName' ? can('legalRepresentativeName') : field === 'legalRepresentativeDateOfBirth' ? can('legalRepresentativeDateOfBirth') : cardOpen,
+    inputId: (field) => EDIT_INPUT_IDS[field],
+  });
 
-  const text_ = (id: string, label: string, key: Exclude<keyof typeof values, 'lotCount'>, item: FieldKey, extra: { required?: boolean; maxLength?: number; inputMode?: 'numeric'; suffix?: string } = {}) => (
+  const text_ = (id: string, label: string, key: Exclude<keyof typeof values, 'lotCount' | 'legalRepresentativeIdExpiryEdited'>, item: FieldKey, extra: { required?: boolean; maxLength?: number; inputMode?: 'numeric'; suffix?: string } = {}) => (
     <TextInput
       id={id}
       label={label}
@@ -168,6 +204,7 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
   const onPick = (kind: (typeof DOCUMENTS)[number]['kind'], picked: File[], replacing?: File) => {
     const spec = DOCUMENTS.find((d) => d.kind === kind)!;
     const result = applyPick(files, spec, picked, replacing);
+    if ((kind === 'idCardFront' || kind === 'idCardBack') && !result.problem && picked[0]) cardScan.scan(picked[0]);
     setFiles(result.files);
     setDocErrors((prev) => {
       const { [`doc-${kind}`]: _removed, ...rest } = prev;
@@ -204,6 +241,13 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
       legalRepresentativePosition: values.legalRepresentativePosition,
       legalRepresentativeIdNumber: values.legalRepresentativeIdNumber,
       legalRepresentativeDateOfBirth: values.legalRepresentativeDateOfBirth,
+      ...(cardOpen && {
+        legalRepresentativeAddress: values.legalRepresentativeAddress.trim().replace(/\s+/g, ' '),
+        legalRepresentativeIdIssueDate: values.legalRepresentativeIdIssueDate,
+        legalRepresentativeIdIssuePlace: values.legalRepresentativeIdIssuePlace.trim(),
+        legalRepresentativeIdExpiryDate: values.legalRepresentativeIdExpiryDate,
+        legalRepresentativeGender: values.legalRepresentativeGender,
+      }),
       lotCount: String(values.lotCount),
       primaryLotAddress: values.primaryLotAddress,
       estimatedCarSlots: values.car,
@@ -313,13 +357,96 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
               type="date"
               max={latestAdultBirthDate()}
               value={values.legalRepresentativeDateOfBirth}
-              onChange={(e) => set('legalRepresentativeDateOfBirth', e.target.value)}
+              onChange={(e) => setDates({ legalRepresentativeDateOfBirth: e.target.value })}
               disabled={busy}
             />
           ) : (
             <TextInput id="edit-repBirthDate" label="Ngày sinh người đại diện" value={formatBirthDate(values.legalRepresentativeDateOfBirth)} readOnly locked />
           )}
         </div>
+        {cardOpen && (
+          <fieldset className="flex min-w-0 flex-col gap-5">
+            <legend className="mb-1 text-[13px] font-semibold text-(--admin-text-primary)">Thông tin trên CCCD người đại diện</legend>
+            <p className="text-xs text-(--admin-text-secondary)">
+              {cardRequired ? 'ParkMaster cần cập nhật các ô dưới đây.' : 'Để trống nếu không đổi.'} Chọn ảnh mặt trước CCCD để đọc mã QR và điền sẵn
+              (ảnh chỉ đọc trên máy của Bạn{docSpecs.some((d) => d.imageOnly) ? ', và được gửi khi Bạn tải lên ở mục Giấy tờ' : ', không gửi lên'}).
+            </p>
+            {!docSpecs.some((d) => d.kind === 'idCardFront') && (
+              <label className={`${buttonClass('secondary')} w-fit cursor-pointer`}>
+                Chọn ảnh để đọc QR
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  className="sr-only"
+                  disabled={busy}
+                  onChange={(e) => {
+                    const picked = e.target.files?.[0];
+                    if (picked) cardScan.scan(picked);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            )}
+            {cardScan.slot}
+            <TextInput
+              id="edit-repAddress"
+              label="Nơi thường trú"
+              required={cardRequired}
+              maxLength={300}
+              value={values.legalRepresentativeAddress}
+              onChange={(e) => set('legalRepresentativeAddress', e.target.value)}
+              disabled={busy}
+            />
+            <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+              <TextInput
+                id="edit-repIssueDate"
+                label="Ngày cấp"
+                required={cardRequired}
+                type="date"
+                value={values.legalRepresentativeIdIssueDate}
+                onChange={(e) => setDates({ legalRepresentativeIdIssueDate: e.target.value })}
+                disabled={busy}
+              />
+              <PositionSelect
+                id="edit-repIssuePlace"
+                label="Nơi cấp"
+                otherLabel="Nơi cấp khác"
+                options={ISSUE_PLACES}
+                text={{ empty: 'Chọn nơi cấp', placeholder: 'Nhập nơi cấp', autoComplete: 'off' }}
+                required={cardRequired}
+                value={values.legalRepresentativeIdIssuePlace}
+                onChange={(value) => set('legalRepresentativeIdIssuePlace', value)}
+                disabled={busy}
+              />
+              <TextInput
+                id="edit-repExpiry"
+                label="Có giá trị đến"
+                type="date"
+                helper="Tự tính từ ngày sinh và ngày cấp – sửa nếu khác trên thẻ"
+                value={values.legalRepresentativeIdExpiryDate}
+                onChange={(e) => setValues((prev) => ({ ...prev, legalRepresentativeIdExpiryDate: e.target.value, legalRepresentativeIdExpiryEdited: true }))}
+                disabled={busy}
+              />
+              <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-(--admin-text-primary)">
+                Giới tính
+                <select
+                  id="edit-repGender"
+                  className="h-10 rounded-md border border-(--public-border) bg-(--admin-surface-card) px-3 font-normal"
+                  value={values.legalRepresentativeGender}
+                  onChange={(e) => set('legalRepresentativeGender', e.target.value)}
+                  disabled={busy}
+                >
+                  <option value="">Không đổi</option>
+                  {GENDERS.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </fieldset>
+        )}
         {can('lotCount') ? (
           <NumberStepper id="edit-lotCount" label="Số bãi" required min={1} max={100} value={values.lotCount} onChange={(v) => set('lotCount', v)} disabled={busy} />
         ) : (

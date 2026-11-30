@@ -80,6 +80,7 @@ public static class DependencyInjection
         services.AddScoped<IListMyPartnerApplicationsUseCase, ListMyPartnerApplicationsUseCase>();
         services.AddScoped<IListPartnerDocumentsUseCase, ListPartnerDocumentsUseCase>();
         services.AddScoped<IGetPartnerDocumentFileUseCase, GetPartnerDocumentFileUseCase>();
+        services.AddScoped<IGetOwnerPartnerDocumentsUseCase, GetOwnerPartnerDocumentsUseCase>();   // Q7: KYB dùng lại giấy tờ đối tác
         // US-116: hợp đồng theo từng bãi (sau KYB) – lập, xem trước, sửa, tải file, ký (kích hoạt bãi), hủy
         services.AddScoped<IListLotContractsUseCase, ListLotContractsUseCase>();
         services.AddScoped<IGetLotContractUseCase, GetLotContractUseCase>();
@@ -89,6 +90,7 @@ public static class DependencyInjection
         services.AddScoped<ICreateLotContractUseCase, CreateLotContractUseCase>();
         services.AddScoped<IReviseLotContractUseCase, ReviseLotContractUseCase>();
         services.AddScoped<ISignLotContractUseCase, SignLotContractUseCase>();
+        services.AddScoped<IApproveKybWithContractUseCase, ApproveKybWithContractUseCase>();
         services.AddScoped<ICancelLotContractUseCase, CancelLotContractUseCase>();
         // US-116: mẫu hợp đồng bãi (loại hợp đồng) – tạo / nhập DOCX, form, xem trước, áp dụng, đổi tên, thôi áp dụng
         services.AddScoped<LotContractDocumentBuilder>();
@@ -116,6 +118,7 @@ public static class DependencyInjection
         services.AddScoped<IListOwnerPayoutAccountsUseCase, ListOwnerPayoutAccountsUseCase>();
         // US-077: cảnh báo Staff hủy No-show bất thường (GateService đẩy sang qua endpoint nội bộ).
         services.AddScoped<AdminAlerts>();
+        services.AddScoped<KybAuditAlerts>();
         services.AddScoped<IRaiseStaffCancellationAlertUseCase, RaiseStaffCancellationAlertUseCase>();
         services.AddScoped<Features.Decorations.ILotDecorationUseCase, Features.Decorations.LotDecorationUseCase>();   // US-059
         return services;

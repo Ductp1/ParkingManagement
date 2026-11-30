@@ -51,7 +51,7 @@ describe('registrationForm (US-053)', () => {
   });
 
   it('chỉ nhập một trong hai giờ → báo lỗi', () => {
-    const errors = validateStep(3, { ...createEmptyForm(), openTime: '06:00', lotAddress: { province: 'a', ward: 'b', street: 'c' } }, EMPTY_FILES);
+    const errors = validateStep(4, { ...createEmptyForm(), openTime: '06:00', lotAddress: { province: 'a', ward: 'b', street: 'c' } }, EMPTY_FILES);
     expect(errors.operatingHours).toBe('Vui lòng nhập cả giờ mở cửa và đóng cửa');
   });
 

@@ -124,8 +124,9 @@ public class LotContractTests
         public PreviewLotContractRevisionUseCase PreviewRevision() => new(Repository, Builder, Time);
         public ReviseLotContractUseCase Revise() => new(Repository, Queries, Builder, Storage, Time);
         public GetLotContractFileUseCase File() => new(Queries, Storage);
-        public SignLotContractUseCase Sign() => new(Repository, Queries, Parking, RateCards, Storage, Time);
-        public CancelLotContractUseCase Cancel() => new(Repository, Queries);
+        public SignLotContractUseCase Sign() => new(Repository, Queries, Storage, Time);
+        public ApproveKybWithContractUseCase ApproveKyb() => new(Repository, Queries, Parking, RateCards, Time);
+        public CancelLotContractUseCase Cancel() => new(Repository, Queries, Parking);
     }
 
     private static JsonElement Json(string? json) => JsonDocument.Parse(json!).RootElement;
@@ -552,83 +553,75 @@ public class LotContractTests
         await Assert.ThrowsAsync<NotFoundException>(() => fx.File().ExecuteAsync(5, 1));
     }
 
-    // ==================== L3 ký ====================
+    // ==================== L3 lưu bản đã ký ====================
 
     private static readonly byte[] Pdf = "%PDF-1.7 signed"u8.ToArray();
+    private static readonly string[] FullChecklist = ["pages", "verificationCode", "signatures", "dates"];
 
-    private static SignLotContractRequest SignRequest(int? version = 2, byte[]? content = null, long? length = null, string? note = null)
+    private static SignLotContractRequest SignRequest(int? version = 2, byte[]? content = null, long? length = null, string? note = null,
+        IReadOnlyList<string>? checklist = null)
     {
         var bytes = content ?? Pdf;
-        return new SignLotContractRequest(version, new UploadedFile("da-ky.pdf", length ?? bytes.Length, bytes), note);
+        return new SignLotContractRequest(version, new UploadedFile("da-ky.pdf", length ?? bytes.Length, bytes), note,
+            checklist ?? FullChecklist);
+    }
+
+    private static LotContract SignedContract()
+    {
+        var c = Contract(versions: 2);
+        c.Sign(AdminId, 2, new StoredFile("lot-contracts/hd-sp-2026-0007/signed-v2.pdf", "application/pdf", "x"), Now);
+        return c;
     }
 
     [Fact]
-    public async Task Sign_approves_kyb_then_signs_current_version()
+    public async Task Sign_stores_scan_without_touching_kyb_or_rate_card()
     {
         var c = Contract(versions: 2);
         var fx = new Fixture(c);
+        fx.RateCards.HasActive = false; // chưa có bảng giá vẫn lưu được bản ký (tách khỏi duyệt KYB, 30/11)
 
-        var dto = await fx.Sign().ExecuteAsync(5, SignRequest(note: "  Đạt khảo sát  "), AdminId);
+        var dto = await fx.Sign().ExecuteAsync(5, SignRequest(note: "  Nhận bản ký qua bưu điện  ", checklist: [.. FullChecklist, "seal"]), AdminId);
 
         Assert.Equal("Signed", dto.Status);
-        Assert.Equal([(KybId, Number, (string?)"Đạt khảo sát")], fx.Parking.Approvals);
-        Assert.Equal("Đạt khảo sát", fx.Repository.Audits.Single().Reason);
-        Assert.Equal(LotContractStatus.Signed, c.Status);
+        Assert.Empty(fx.Parking.Approvals);
+        Assert.Empty(fx.RateCards.Calls);
         Assert.Equal(LotContractVersionStatus.Signed, c.Versions.Single(v => v.Version == 2).Status);
         Assert.Equal(("lot-contracts/hd-sp-2026-0007/signed-v2.pdf", "application/pdf", Sha(Pdf)),
             (c.SignedFileKey, c.SignedFileContentType, c.SignedFileSha256));
         Assert.Equal(Now, c.SignedAtUtc);
         Assert.Equal(Pdf, fx.Storage.Files[c.SignedFileKey!]);
-        Assert.Equal("LotContract.Signed", Assert.Single(fx.Repository.Audits).Action);
+        var audit = Assert.Single(fx.Repository.Audits);
+        Assert.Equal("LotContract.Signed", audit.Action);
+        Assert.Equal("Checklist: pages, verificationCode, signatures, dates, seal · Nhận bản ký qua bưu điện", audit.Reason);
     }
 
-    [Fact]
-    public async Task Sign_without_active_rate_card_is_conflict_before_approving()
+    [Theory]
+    [InlineData("pages,signatures,dates")]                       // thiếu mã kiểm tra
+    [InlineData("pages,verificationCode,signatures,dates,ai")]   // mục lạ
+    public async Task Sign_requires_the_full_checklist(string checklist)
     {
-        var c = Contract(versions: 2);
-        var fx = new Fixture(c);
-        fx.RateCards.HasActive = false;
-
-        var ex = await Assert.ThrowsAsync<ConflictException>(() => fx.Sign().ExecuteAsync(5, SignRequest(), AdminId));
-
-        Assert.Contains("bảng giá", ex.Message);
-        Assert.Equal([(c.ParkingLotId, Now)], fx.RateCards.Calls);
-        Assert.Empty(fx.Parking.Approvals);
+        var fx = new Fixture(Contract(versions: 2));
+        await Assert.ThrowsAsync<ValidationException>(() => fx.Sign().ExecuteAsync(5, SignRequest(checklist: checklist.Split(',')), AdminId));
         Assert.Empty(fx.Storage.Files);
-        Assert.Equal(LotContractStatus.Pending, c.Status);
     }
 
     [Fact]
-    public async Task Sign_with_too_long_note_is_bad_request_before_approving()
+    public async Task Sign_with_too_long_note_is_bad_request_before_storing()
     {
         var fx = new Fixture(Contract(versions: 2));
 
         await Assert.ThrowsAsync<ValidationException>(() => fx.Sign().ExecuteAsync(5, SignRequest(note: new string('x', 1001)), AdminId));
-        Assert.Empty(fx.Parking.Approvals);
         Assert.Empty(fx.Storage.Files);
     }
 
     [Fact]
-    public async Task Kyb_approval_blocker_keeps_contract_pending_and_deletes_scan()
-    {
-        var c = Contract(versions: 2);
-        var fx = new Fixture(c);
-        fx.Parking.Failure = new ConflictException("Bãi trên 50 chỗ phải được khảo sát thực địa trước khi duyệt.");
-
-        var ex = await Assert.ThrowsAsync<ConflictException>(() => fx.Sign().ExecuteAsync(5, SignRequest(), AdminId));
-        Assert.Contains("khảo sát thực địa", ex.Message);
-        Assert.Equal(LotContractStatus.Pending, c.Status);
-        Assert.Empty(fx.Storage.Files);
-    }
-
-    [Fact]
-    public async Task Sign_old_version_is_conflict_without_activating()
+    public async Task Sign_old_version_is_conflict()
     {
         var fx = new Fixture(Contract(versions: 2));
 
         Assert.Equal("Phiên bản hợp đồng hiện tại là v2, không phải v1. Vui lòng kiểm tra lại bản đã ký.",
             (await Assert.ThrowsAsync<ConflictException>(() => fx.Sign().ExecuteAsync(5, SignRequest(version: 1), AdminId))).Message);
-        Assert.Empty(fx.Parking.Approvals);
+        Assert.Empty(fx.Storage.Files);
     }
 
     [Theory]
@@ -641,24 +634,12 @@ public class LotContractTests
     public async Task Sign_rejects_missing_unknown_or_large_scan()
     {
         var fx = new Fixture(Contract(versions: 2));
-        await Assert.ThrowsAsync<ValidationException>(() => fx.Sign().ExecuteAsync(5, new SignLotContractRequest(2, null), AdminId));
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            fx.Sign().ExecuteAsync(5, new SignLotContractRequest(2, null, null, FullChecklist), AdminId));
         await Assert.ThrowsAsync<ValidationException>(() => fx.Sign().ExecuteAsync(5, SignRequest(content: "MZ exe"u8.ToArray()), AdminId));
         await Assert.ThrowsAsync<ValidationException>(() =>
             fx.Sign().ExecuteAsync(5, SignRequest(content: [], length: SignedScanRules.MaxBytes + 1L), AdminId));
-        Assert.Empty(fx.Parking.Approvals);
-    }
-
-    [Fact]
-    public async Task Parking_service_failure_deletes_scan_and_keeps_contract_pending()
-    {
-        var c = Contract(versions: 2);
-        var fx = new Fixture(c);
-        fx.Parking.Failure = new DependencyUnavailableException("down");
-
-        await Assert.ThrowsAsync<DependencyUnavailableException>(() => fx.Sign().ExecuteAsync(5, SignRequest(), AdminId));
-        Assert.Equal(LotContractStatus.Pending, c.Status);
-        Assert.Equal(["lot-contracts/hd-sp-2026-0007/signed-v2.pdf"], fx.Storage.Deleted);
-        Assert.Empty(fx.Repository.Audits);
+        Assert.Empty(fx.Storage.Files);
     }
 
     [Fact]
@@ -669,6 +650,68 @@ public class LotContractTests
 
         await Assert.ThrowsAsync<ConflictException>(() => fx.Sign().ExecuteAsync(5, SignRequest(), AdminId));
         Assert.Empty(fx.Storage.Files);
+    }
+
+    // ==================== L5 duyệt KYB bằng hợp đồng đã ký ====================
+
+    [Fact]
+    public async Task Approve_kyb_with_signed_contract_calls_parking_service_and_audits()
+    {
+        var fx = new Fixture(SignedContract());
+
+        var dto = await fx.ApproveKyb().ExecuteAsync(5, new ApproveKybWithContractRequest("  Đạt khảo sát  "), AdminId);
+
+        Assert.Equal("Signed", dto.Status);
+        Assert.Equal([(KybId, Number, (string?)"Đạt khảo sát")], fx.Parking.Approvals);
+        var audit = Assert.Single(fx.Repository.Audits);
+        Assert.Equal(("LotContract.KybApproved", "Đạt khảo sát"), (audit.Action, audit.Reason));
+    }
+
+    [Fact]
+    public async Task Approve_kyb_requires_signed_contract()
+    {
+        var fx = new Fixture(Contract(versions: 2));
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => fx.ApproveKyb().ExecuteAsync(5, new ApproveKybWithContractRequest(null), AdminId));
+        Assert.Contains("chưa lưu bản đã ký", ex.Message);
+        Assert.Empty(fx.Parking.Approvals);
+    }
+
+    [Fact]
+    public async Task Approve_kyb_without_active_rate_card_is_conflict_before_parking_service()
+    {
+        var c = SignedContract();
+        var fx = new Fixture(c);
+        fx.RateCards.HasActive = false;
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => fx.ApproveKyb().ExecuteAsync(5, new ApproveKybWithContractRequest(null), AdminId));
+
+        Assert.Contains("bảng giá", ex.Message);
+        Assert.Equal([(c.ParkingLotId, Now)], fx.RateCards.Calls);
+        Assert.Empty(fx.Parking.Approvals);
+    }
+
+    [Fact]
+    public async Task Kyb_approval_blocker_keeps_contract_signed_without_audit()
+    {
+        var c = SignedContract();
+        var fx = new Fixture(c);
+        fx.Parking.Failure = new ConflictException("Bãi trên 50 chỗ phải được khảo sát thực địa trước khi duyệt.");
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => fx.ApproveKyb().ExecuteAsync(5, new ApproveKybWithContractRequest(null), AdminId));
+        Assert.Contains("khảo sát thực địa", ex.Message);
+        Assert.Equal(LotContractStatus.Signed, c.Status);
+        Assert.Empty(fx.Repository.Audits);
+    }
+
+    [Fact]
+    public void Verification_code_changes_with_version_and_terms()
+    {
+        var code = ContractVerification.Code(Number, 1, 7.5m, new DateOnly(2026, 11, 1), 12, null);
+        Assert.Matches("^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$", code);
+        Assert.Equal(code, ContractVerification.Code(Number, 1, 7.50m, new DateOnly(2026, 11, 1), 12, null));
+        Assert.NotEqual(code, ContractVerification.Code(Number, 2, 7.5m, new DateOnly(2026, 11, 1), 12, null));
+        Assert.NotEqual(code, ContractVerification.Code(Number, 1, 8m, new DateOnly(2026, 11, 1), 12, null));
     }
 
     // ==================== L4 hủy ====================
@@ -687,15 +730,25 @@ public class LotContractTests
     }
 
     [Fact]
-    public async Task Cancel_requires_reason_and_pending_status()
-    {
-        await Assert.ThrowsAsync<ValidationException>(() =>
+    public async Task Cancel_requires_reason()
+        => await Assert.ThrowsAsync<ValidationException>(() =>
             new Fixture(Contract()).Cancel().ExecuteAsync(5, new LotContractReasonRequest(" "), AdminId));
 
-        var signed = Contract();
-        signed.Sign(AdminId, 1, new StoredFile("lot-contracts/hd-sp-2026-0007/signed-v1.pdf", "application/pdf", "x"), Now);
-        await Assert.ThrowsAsync<ConflictException>(() =>
-            new Fixture(signed).Cancel().ExecuteAsync(5, new LotContractReasonRequest("Lý do"), AdminId));
+    [Fact]
+    public async Task Signed_contract_can_be_cancelled_until_the_kyb_is_approved()
+    {
+        var rejected = SignedContract();
+        var fx = new Fixture(rejected);
+        fx.Parking.Kyb = Kyb("Rejected");
+
+        var dto = await fx.Cancel().ExecuteAsync(5, new LotContractReasonRequest("KYB bị từ chối"), AdminId);
+
+        Assert.Equal("Cancelled", dto.Status);
+        Assert.DoesNotContain(rejected.Versions, v => v.Status == LotContractVersionStatus.Signed);
+
+        var used = new Fixture(SignedContract());
+        used.Parking.Kyb = Kyb("Approved", "Active");
+        await Assert.ThrowsAsync<ConflictException>(() => used.Cancel().ExecuteAsync(5, new LotContractReasonRequest("Lý do"), AdminId));
     }
 
     [Fact]
@@ -737,6 +790,20 @@ public class LotContractTests
         Assert.DoesNotContain("watermark\" aria-hidden", html);
         Assert.Contains("Ký nháy: Bên A", html);
         Assert.Contains("@page { size: A4", html);
+    }
+
+    [Fact]
+    public void Renderer_footer_has_qr_with_contract_number_version_and_check_code()
+    {
+        var values = new Dictionary<string, string> { ["ContractNumber"] = "HD-SP-2026-052", ["Version"] = "2", ["VerificationCode"] = "AB12-CD34-EF56" };
+
+        var html = Text(new HtmlContractRenderer().Render("Nội dung", 3, values, false).Content);
+        var none = Text(new HtmlContractRenderer().Render("Nội dung", 3, new Dictionary<string, string>(), false).Content);
+
+        Assert.Equal("PM-CONTRACT|HD-SP-2026-052|v2|AB12-CD34-EF56", HtmlContractRenderer.QrPayload("HD-SP-2026-052", "2", "AB12-CD34-EF56"));
+        Assert.Matches("<footer><svg class=\"qr\"[^>]*aria-label=\"QR hợp đồng HD-SP-2026-052 phiên bản 2\"><rect [^>]*/><path d=\"M[^\"]+\"", html);
+        Assert.DoesNotContain("data:image", html);   // trang xem trước có CSP chặn ảnh data:
+        Assert.DoesNotContain("<svg", none);           // chưa có số hợp đồng → không vẽ QR
     }
 
     [Fact]

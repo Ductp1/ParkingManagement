@@ -55,6 +55,15 @@ public class PartnerApplication : BaseEntity
     /// <summary>Số CCCD người đại diện đã mã hóa AES-256. Null = hồ sơ cũ / Admin nhập hộ.</summary>
     public string? LegalRepresentativeIdNumberEncrypted { get; set; }
     public DateOnly? LegalRepresentativeDateOfBirth { get; set; }
+    /// <summary>
+    /// Thông tin CCCD người đại diện (đọc từ QR mặt trước hoặc nhập tay): nơi thường trú, ngày cấp, nơi cấp, hạn thẻ, giới tính.
+    /// Null = hồ sơ cũ / Admin nhập hộ. Không ghi vào audit log, log hay thông báo lỗi.
+    /// </summary>
+    public string? LegalRepresentativeAddress { get; set; }
+    public DateOnly? LegalRepresentativeIdIssueDate { get; set; }
+    public string? LegalRepresentativeIdIssuePlace { get; set; }
+    public DateOnly? LegalRepresentativeIdExpiryDate { get; set; }
+    public string? LegalRepresentativeGender { get; set; }
     public string? BusinessLicenseUrl { get; set; }
 
     // Bãi dự kiến

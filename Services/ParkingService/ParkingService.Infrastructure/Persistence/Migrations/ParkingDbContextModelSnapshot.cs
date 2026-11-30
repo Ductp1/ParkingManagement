@@ -287,6 +287,9 @@ namespace ParkingService.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("BusinessLicenseFromPartner")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("BusinessLicenseUrl")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
@@ -304,8 +307,15 @@ namespace ParkingService.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<bool?>("FieldSurveyPassed")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("FieldSurveyRequired")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("FieldSurveyorName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("FireSafetyCertificateUrl")
                         .HasMaxLength(512)

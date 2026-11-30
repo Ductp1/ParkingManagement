@@ -22,6 +22,15 @@ export interface PartnerRegistrationFields {
   legalRepresentativeIdNumber: string;
   /** yyyy-MM-dd */
   legalRepresentativeDateOfBirth: string;
+  /** Thông tin CCCD (QR hoặc nhập tay). Form công khai bắt buộc thường trú, ngày cấp, nơi cấp; link bổ sung chỉ gửi khi được yêu cầu. */
+  legalRepresentativeAddress?: string;
+  /** yyyy-MM-dd */
+  legalRepresentativeIdIssueDate?: string;
+  legalRepresentativeIdIssuePlace?: string;
+  /** yyyy-MM-dd; trống = không thời hạn. */
+  legalRepresentativeIdExpiryDate?: string;
+  /** "Nam" / "Nữ"; trống = không khai. */
+  legalRepresentativeGender?: string;
   lotCount: string;
   primaryLotAddress: string;
   estimatedCarSlots: string;

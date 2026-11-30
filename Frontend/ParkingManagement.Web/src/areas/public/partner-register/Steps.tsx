@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import { PARTNER_DOCUMENT_LIMITS as LIMITS, type PartnerDocumentFiles, type PartnerDocumentKind } from '@/api/partnerRegistrationApi';
-import { formatBirthDate, latestAdultBirthDate, maskCitizenId } from '@/utils/representativeIdentity';
+import { cardExpiry, formatBirthDate, GENDERS, ISSUE_PLACES, latestAdultBirthDate, maskCitizenId } from '@/utils/representativeIdentity';
 import { maskAccountNumber } from '@/utils/vietnamBanks';
 import {
   allFiles,
@@ -32,6 +32,8 @@ export interface StepProps {
   errors: FieldErrors;
   disabled?: boolean;
 }
+
+const ISSUE_PLACE_TEXT = { empty: 'Chọn nơi cấp', placeholder: 'Nhập nơi cấp', autoComplete: 'off' };
 
 const REQUIRED_NOTE = <p className="text-xs text-(--admin-text-secondary)">Các mục có dấu * là bắt buộc.</p>;
 
@@ -182,7 +184,6 @@ function AddressFields({
 
 export function BusinessStep({ form, update, errors, disabled }: StepProps) {
   const labels = businessLabels(form.businessType);
-  const rep = representativeOf(form);
   const segment = (value: RegistrationForm['businessType'], text: string) => (
     <label
       className={`flex h-9 cursor-pointer items-center justify-center rounded-md text-[13px] transition-colors has-focus-visible:ring-2 has-focus-visible:ring-(--admin-brand-navy-900) ${
@@ -254,6 +255,77 @@ export function BusinessStep({ form, update, errors, disabled }: StepProps) {
         disabled={disabled}
       />
 
+      <fieldset className="flex min-w-0 flex-col">
+        <legend className="mb-3 text-[13px] font-semibold text-(--admin-text-primary)">Tài khoản nhận tiền</legend>
+        <p className="mb-3 text-xs text-(--admin-text-secondary)">ParkMaster chuyển tiền quyết toán vào tài khoản này và ghi vào hợp đồng bãi.</p>
+        <BankFields
+          id="pr-payoutBank"
+          value={bankOf(form)}
+          onChange={({ bin, name, accountNumber, accountName }) =>
+            update({
+              ...(bin !== undefined && { payoutBankBin: bin }),
+              ...(name !== undefined && { payoutBankName: name }),
+              ...(accountNumber !== undefined && { payoutBankAccountNumber: accountNumber }),
+              ...(accountName !== undefined && { payoutBankAccountName: accountName }),
+            })
+          }
+          errors={{ bank: errors.payoutBank, accountNumber: errors.payoutBankAccountNumber, accountName: errors.payoutBankAccountName }}
+          disabled={disabled}
+        />
+      </fieldset>
+      {REQUIRED_NOTE}
+    </div>
+  );
+}
+
+// ---------- Bước 3: Người đại diện ----------
+
+/**
+ * Plan quét QR CCCD: hai ảnh CCCD ở bước này cũng là nguồn đọc QR (scanSlot do trang cha cấp), không tải lại ở bước Giấy tờ.
+ * Hạn thẻ tự tính từ ngày sinh + ngày cấp cho tới khi người dùng tự sửa ô đó.
+ */
+export function RepresentativeStep({
+  form,
+  update,
+  errors,
+  disabled,
+  files,
+  onPick,
+  onRemove,
+  scanSlot,
+}: StepProps & {
+  files: PartnerDocumentFiles;
+  onPick: (kind: PartnerDocumentKind, picked: File[], replacing?: File) => void;
+  onRemove: (kind: PartnerDocumentKind, file: File) => void;
+  scanSlot?: ReactNode;
+}) {
+  const labels = businessLabels(form.businessType);
+  const rep = representativeOf(form);
+  const setDates = (patch: Partial<RegistrationForm>) => {
+    const next = { ...form, ...patch };
+    const expiry = next.legalRepresentativeIdExpiryEdited
+      ? {}
+      : { legalRepresentativeIdExpiryDate: cardExpiry(next.legalRepresentativeDateOfBirth, next.legalRepresentativeIdIssueDate) ?? '' };
+    update({ ...patch, ...expiry });
+  };
+  return (
+    <div className="flex flex-col gap-5">
+      <Notice tone="lock" title="Ảnh CCCD chỉ Admin ParkMaster xem để thẩm định.">
+        Chụp rõ hai mặt. Mã QR ở mặt trước được đọc ngay trên máy của Bạn để điền sẵn thông tin bên dưới; Bạn vẫn sửa được.
+      </Notice>
+      {DOCUMENTS.filter((d) => d.imageOnly).map((spec) => (
+        <UploadRow
+          key={spec.kind}
+          spec={spec}
+          files={files[spec.kind]}
+          error={errors[`doc-${spec.kind}`]}
+          disabled={disabled}
+          onPick={(picked, replacing) => onPick(spec.kind, picked, replacing)}
+          onRemove={(file) => onRemove(spec.kind, file)}
+        />
+      ))}
+      {scanSlot}
+
       <Checkbox id="pr-representativeIsMe" checked={form.representativeIsMe} onChange={(representativeIsMe) => update({ representativeIsMe })} disabled={disabled}>
         Người đại diện là tôi
       </Checkbox>
@@ -303,36 +375,91 @@ export function BusinessStep({ form, update, errors, disabled }: StepProps) {
           autoComplete="off"
           max={latestAdultBirthDate()}
           value={form.legalRepresentativeDateOfBirth}
-          onChange={(e) => update({ legalRepresentativeDateOfBirth: e.target.value })}
+          onChange={(e) => setDates({ legalRepresentativeDateOfBirth: e.target.value })}
           error={errors.legalRepresentativeDateOfBirth}
           disabled={disabled}
         />
       </div>
 
-      <fieldset className="flex min-w-0 flex-col">
-        <legend className="mb-3 text-[13px] font-semibold text-(--admin-text-primary)">Tài khoản nhận tiền</legend>
-        <p className="mb-3 text-xs text-(--admin-text-secondary)">ParkMaster chuyển tiền quyết toán vào tài khoản này và ghi vào hợp đồng bãi.</p>
-        <BankFields
-          id="pr-payoutBank"
-          value={bankOf(form)}
-          onChange={({ bin, name, accountNumber, accountName }) =>
-            update({
-              ...(bin !== undefined && { payoutBankBin: bin }),
-              ...(name !== undefined && { payoutBankName: name }),
-              ...(accountNumber !== undefined && { payoutBankAccountNumber: accountNumber }),
-              ...(accountName !== undefined && { payoutBankAccountName: accountName }),
-            })
-          }
-          errors={{ bank: errors.payoutBank, accountNumber: errors.payoutBankAccountNumber, accountName: errors.payoutBankAccountName }}
+      <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+        <Field id="pr-legalRepresentativeGender" label="Giới tính">
+          <select
+            id="pr-legalRepresentativeGender"
+            className={inputClass(null)}
+            value={form.legalRepresentativeGender}
+            onChange={(e) => update({ legalRepresentativeGender: e.target.value })}
+            disabled={disabled}
+          >
+            <option value="">Không khai</option>
+            {GENDERS.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <TextInput id="pr-nationality" label="Quốc tịch" value="Việt Nam" readOnly helper="Chỉ nhận CCCD 12 số của công dân Việt Nam" onChange={() => undefined} />
+      </div>
+      <TextInput
+        id="pr-legalRepresentativeAddress"
+        label="Nơi thường trú"
+        required
+        autoComplete="off"
+        maxLength={300}
+        placeholder="Như trên CCCD"
+        value={form.legalRepresentativeAddress}
+        onChange={(e) => update({ legalRepresentativeAddress: e.target.value })}
+        error={errors.legalRepresentativeAddress}
+        disabled={disabled}
+      />
+      <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+        <TextInput
+          id="pr-legalRepresentativeIdIssueDate"
+          label="Ngày cấp"
+          required
+          type="date"
+          autoComplete="off"
+          value={form.legalRepresentativeIdIssueDate}
+          onChange={(e) => setDates({ legalRepresentativeIdIssueDate: e.target.value })}
+          error={errors.legalRepresentativeIdIssueDate}
           disabled={disabled}
         />
-      </fieldset>
+        <PositionSelect
+          id="pr-legalRepresentativeIdIssuePlace"
+          label="Nơi cấp"
+          otherLabel="Nơi cấp khác"
+          options={ISSUE_PLACES}
+          text={ISSUE_PLACE_TEXT}
+          required
+          value={form.legalRepresentativeIdIssuePlace}
+          onChange={(legalRepresentativeIdIssuePlace) => update({ legalRepresentativeIdIssuePlace })}
+          error={errors.legalRepresentativeIdIssuePlace}
+          disabled={disabled}
+        />
+        <TextInput
+          id="pr-legalRepresentativeIdExpiryDate"
+          label="Có giá trị đến"
+          type="date"
+          autoComplete="off"
+          helper={
+            form.legalRepresentativeIdExpiryDate
+              ? 'Tự tính theo mốc đổi thẻ 14 / 25 / 40 / 60 tuổi – sửa nếu khác trên thẻ'
+              : form.legalRepresentativeDateOfBirth && form.legalRepresentativeIdIssueDate
+                ? 'Không thời hạn'
+                : 'Tự tính khi có ngày sinh và ngày cấp'
+          }
+          value={form.legalRepresentativeIdExpiryDate}
+          onChange={(e) => update({ legalRepresentativeIdExpiryDate: e.target.value, legalRepresentativeIdExpiryEdited: true })}
+          error={errors.legalRepresentativeIdExpiryDate}
+          disabled={disabled}
+        />
+      </div>
       {REQUIRED_NOTE}
     </div>
   );
 }
 
-// ---------- Bước 3 ----------
+// ---------- Bước 4 ----------
 
 export function LotStep({ form, update, errors, disabled }: StepProps) {
   const hoursDescribedBy = errors.operatingHours ? messageId('pr-operatingHours') : undefined;
@@ -426,7 +553,7 @@ export function LotStep({ form, update, errors, disabled }: StepProps) {
   );
 }
 
-// ---------- Bước 4 ----------
+// ---------- Bước 5 ----------
 
 export function DocumentsStep({
   files,
@@ -467,7 +594,7 @@ export function DocumentsStep({
         <FieldMessage id="pr-documents" error={errors.documents} />
       </div>
 
-      {DOCUMENTS.map((spec) => (
+      {DOCUMENTS.filter((d) => !d.imageOnly).map((spec) => (
         <UploadRow
           key={spec.kind}
           spec={spec}
@@ -478,11 +605,12 @@ export function DocumentsStep({
           onRemove={(file) => onRemove(spec.kind, file)}
         />
       ))}
+      <p className="text-xs text-(--admin-text-secondary)">Ảnh CCCD người đại diện đã tải ở bước Người đại diện và được tính vào dung lượng trên.</p>
     </div>
   );
 }
 
-// ---------- Bước 5 ----------
+// ---------- Bước 6 ----------
 
 function ReviewSection({ title, step, onEdit, locked, children }: { title: string; step: StepId; onEdit: (s: StepId) => void; locked?: boolean; children: ReactNode }) {
   return (
@@ -545,22 +673,34 @@ export function ReviewStep({
           <Row label="Mã số thuế" value={form.taxCode} />
           <Row label={labels.name} value={form.businessName} />
           <Row label="Địa chỉ trụ sở" value={composeAddress(form.businessAddress)} />
-          <Row label={labels.representative} value={rep.name} />
-          <Row label="Chức vụ người đại diện" value={rep.position} />
-          <Row label="Số CCCD người đại diện" value={maskCitizenId(form.legalRepresentativeIdNumber)} />
-          <Row label="Ngày sinh người đại diện" value={formatBirthDate(form.legalRepresentativeDateOfBirth)} />
           <Row label="Ngân hàng nhận tiền" value={form.payoutBankName} />
           <Row label="Số tài khoản" value={maskAccountNumber(form.payoutBankAccountNumber)} />
           <Row label="Chủ tài khoản" value={form.payoutBankAccountName} />
         </ReviewSection>
-        <ReviewSection title="Bãi đỗ dự kiến" step={3} onEdit={onEdit} locked={disabled}>
+        <ReviewSection title="Người đại diện" step={3} onEdit={onEdit} locked={disabled}>
+          <Row label={labels.representative} value={rep.name} />
+          <Row label="Chức vụ người đại diện" value={rep.position} />
+          <Row label="Số CCCD" value={maskCitizenId(form.legalRepresentativeIdNumber)} />
+          <Row label="Ngày sinh" value={formatBirthDate(form.legalRepresentativeDateOfBirth)} />
+          <Row label="Giới tính" value={form.legalRepresentativeGender} />
+          <Row label="Nơi thường trú" value={form.legalRepresentativeAddress} />
+          <Row label="Ngày cấp / nơi cấp" value={[formatBirthDate(form.legalRepresentativeIdIssueDate), form.legalRepresentativeIdIssuePlace].filter(Boolean).join(' · ')} />
+          <Row
+            label="Có giá trị đến"
+            value={form.legalRepresentativeIdExpiryDate ? formatBirthDate(form.legalRepresentativeIdExpiryDate) : form.legalRepresentativeIdIssueDate ? 'Không thời hạn' : ''}
+          />
+          {DOCUMENTS.filter((d) => d.imageOnly).map((d) => (
+            <Row key={d.kind} label={d.label} value={files[d.kind].map((f) => f.name).join(', ')} />
+          ))}
+        </ReviewSection>
+        <ReviewSection title="Bãi đỗ dự kiến" step={4} onEdit={onEdit} locked={disabled}>
           <Row label="Số bãi" value={String(form.lotCount)} />
           <Row label="Địa chỉ bãi chính" value={composeAddress(lotAddressOf(form))} />
           <Row label="Giờ hoạt động" value={hours} />
           <Row label="Sức chứa ước tính" value={capacity} />
         </ReviewSection>
-        <ReviewSection title="Giấy tờ pháp lý" step={4} onEdit={onEdit} locked={disabled}>
-          {DOCUMENTS.map((d) => (
+        <ReviewSection title="Giấy tờ pháp lý" step={5} onEdit={onEdit} locked={disabled}>
+          {DOCUMENTS.filter((d) => !d.imageOnly).map((d) => (
             <Row key={d.kind} label={d.label} value={files[d.kind].map((f) => f.name).join(', ')} />
           ))}
         </ReviewSection>
@@ -575,7 +715,9 @@ export function ReviewStep({
           describedBy={errors.consentAccepted ? messageId('pr-consentAccepted') : undefined}
           invalid={Boolean(errors.consentAccepted)}
         >
-          Tôi xác nhận thông tin và giấy tờ là chính xác, đồng ý để ParkMaster lưu trữ và xử lý dữ liệu này nhằm thẩm định hồ sơ đối tác.
+          Tôi xác nhận thông tin và giấy tờ là chính xác, đồng ý để ParkMaster lưu trữ và xử lý dữ liệu này – gồm thông tin trên CCCD người
+          đại diện (số, ngày sinh, giới tính, nơi thường trú, ngày cấp, nơi cấp, hạn thẻ) – nhằm thẩm định hồ sơ đối tác và lập hợp đồng, theo
+          Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và Nghị định 356/2025/NĐ-CP.
         </Checkbox>
         <div className="mt-1.5 pl-6">
           <FieldMessage id="pr-consentAccepted" error={errors.consentAccepted} />

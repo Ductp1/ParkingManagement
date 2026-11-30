@@ -6,6 +6,7 @@ using PaymentService.Application.Features.RateCards;
 using PaymentService.Application.Interfaces;
 using PaymentService.Domain.Entities;
 using Xunit;
+using static PaymentService.Test.RateCardPriceControlTests;
 
 namespace PaymentService.Test;
 
@@ -18,7 +19,7 @@ public class RateCardUseCaseTests
     /// <summary>
     /// Giả lập kho dữ liệu RateCard trong bộ nhớ RAM để cô lập tầng Application.
     /// </summary>
-    private sealed class FakeRateCardManagementRepository : IRateCardManagementRepository
+    internal sealed class FakeRateCardManagementRepository : IRateCardManagementRepository
     {
         public readonly List<RateCard> RateCards = [];
         private int _idSequence = 1;
@@ -32,13 +33,6 @@ public class RateCardUseCaseTests
         public Task<RateCard?> GetByIdAsync(int id, CancellationToken cancellationToken)
         {
             var found = RateCards.FirstOrDefault(c => c.Id == id);
-            return Task.FromResult(found);
-        }
-
-        public Task<RateCard?> GetCurrentActiveAsync(int parkingLotId, DateTime atUtc, CancellationToken cancellationToken)
-        {
-            var found = RateCards.FirstOrDefault(c => c.ParkingLotId == parkingLotId && c.IsActive
-                && c.EffectiveFromUtc <= atUtc && (c.EffectiveToUtc == null || c.EffectiveToUtc > atUtc));
             return Task.FromResult(found);
         }
 
@@ -317,76 +311,108 @@ public class RateCardUseCaseTests
         await Assert.ThrowsAsync<NotFoundException>(() => useCase.GetByIdAsync(999));
     }
 
-    [Fact]
-    public async Task UpdateAsync_ValidCommand_UpdatesConfigurationSuccessfully()
+    private static async Task<(UpdateRateCardUseCase UseCase, RateCard Card, InMemoryRateCardAuditLogs Audit)> RunningCardAsync(
+        DateTime? effectiveFromUtc = null)
     {
-        // Arrange
         var repo = new FakeRateCardManagementRepository();
         var card = new RateCard
         {
             ParkingLotId = 1,
             OwnerProfileId = 2,
             Name = "Bảng giá gốc",
-            OverstayMultiplier = 1.5m,
+            OvernightSurcharge = 30_000m,
             WeekendMultiplier = 1.2m,
             HolidayMultiplier = 1.5m,
-            EffectiveFromUtc = DateTime.UtcNow,
+            OversizedMultiplier = 1.5m,
+            OverstayMultiplier = 1.5m,
+            MaxDailyAmount = 300_000m,
+            EffectiveFromUtc = effectiveFromUtc ?? DateTime.UtcNow.AddDays(-1),
             IsActive = true
         };
         await repo.AddAsync(card, default);
+        var audit = new InMemoryRateCardAuditLogs();
+        return (new UpdateRateCardUseCase(repo, audit), card, audit);
+    }
 
-        var useCase = new UpdateRateCardUseCase(repo);
-        var command = new UpdateRateCardCommand(
-            card.Id,
-            "Bảng giá cập nhật mới",
-            40_000m,
-            1.3m,
-            1.6m,
-            1.5m,
-            2.0m, // Tăng mức phạt quá giờ lên 2.0x
-            400_000m,
-            true);
+    private static UpdateRateCardCommand SameValues(RateCard c, int ownerId = 2) => new(
+        c.Id, c.Name, c.OvernightSurcharge, c.WeekendMultiplier, c.HolidayMultiplier, c.OversizedMultiplier,
+        c.OverstayMultiplier, c.MaxDailyAmount, c.IsActive, ownerId, ChangedByUserId: 100);
 
-        // Act
-        var result = await useCase.ExecuteAsync(command);
+    [Fact]
+    public async Task UpdateAsync_RenameOnly_RenamesAndWritesAuditLog()
+    {
+        var (useCase, card, audit) = await RunningCardAsync();
 
-        // Assert
-        Assert.Equal("Bảng giá cập nhật mới", result.Name);
-        Assert.Equal(2.0m, result.OverstayMultiplier);
-        Assert.Equal(40_000m, result.OvernightSurcharge);
-        Assert.Equal(1.3m, result.WeekendMultiplier);
-        Assert.Equal(1.6m, result.HolidayMultiplier);
+        var result = await useCase.ExecuteAsync(SameValues(card) with { Name = "  Tên mới " });
+
+        Assert.Equal("Tên mới", result.Name);
+        var log = Assert.Single(audit.SavedLogs);
+        Assert.Equal(("RenameRateCard", 100, card.Id, 1), (log.Action, log.ChangedByUserId, log.RateCardId, log.ParkingLotId));
+        Assert.Equal("Bảng giá gốc", NameIn(log.OldValueJson!));
+        Assert.Equal("Tên mới", NameIn(log.NewValueJson));
+
+        static string? NameIn(string json) => System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("Name").GetString();
     }
 
     [Fact]
-    public async Task UpdateAsync_InvalidMultiplier_ThrowsValidationException()
+    public async Task UpdateAsync_NothingChanged_WritesNoAuditLog()
     {
-        // Arrange
-        var repo = new FakeRateCardManagementRepository();
-        var card = new RateCard
+        var (useCase, card, audit) = await RunningCardAsync();
+
+        await useCase.ExecuteAsync(SameValues(card));
+
+        Assert.Empty(audit.SavedLogs);
+    }
+
+    [Theory]
+    [InlineData(nameof(RateCard.OvernightSurcharge))]
+    [InlineData(nameof(RateCard.WeekendMultiplier))]
+    [InlineData(nameof(RateCard.HolidayMultiplier))]
+    [InlineData(nameof(RateCard.OversizedMultiplier))]
+    [InlineData(nameof(RateCard.OverstayMultiplier))]
+    [InlineData(nameof(RateCard.MaxDailyAmount))]
+    [InlineData(nameof(RateCard.IsActive))]
+    public async Task UpdateAsync_ChangesPriceOrStatus_ThrowsAndKeepsCard(string field)
+    {
+        var (useCase, card, audit) = await RunningCardAsync();
+        var same = SameValues(card) with { Name = "Tên mới" };
+        var command = field switch
         {
-            ParkingLotId = 1,
-            OwnerProfileId = 2,
-            Name = "Bảng giá",
-            EffectiveFromUtc = DateTime.UtcNow
+            nameof(RateCard.OvernightSurcharge) => same with { OvernightSurcharge = 90_000m },
+            nameof(RateCard.WeekendMultiplier) => same with { WeekendMultiplier = 3.0m },
+            nameof(RateCard.HolidayMultiplier) => same with { HolidayMultiplier = 3.0m },
+            nameof(RateCard.OversizedMultiplier) => same with { OversizedMultiplier = 3.0m },
+            nameof(RateCard.OverstayMultiplier) => same with { OverstayMultiplier = 3.0m },
+            nameof(RateCard.MaxDailyAmount) => same with { MaxDailyAmount = null },
+            _ => same with { IsActive = false },
         };
-        await repo.AddAsync(card, default);
 
-        var useCase = new UpdateRateCardUseCase(repo);
-        var command = new UpdateRateCardCommand(
-            card.Id,
-            "Bảng giá",
-            30_000m,
-            1.2m,
-            1.5m,
-            1.5m,
-            0.5m, // Nhỏ hơn 1.0 -> không hợp lệ
-            null,
-            true);
-
-        // Act & Assert
         var ex = await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(command));
-        Assert.Contains("Hệ số phạt quá giờ phải nằm trong khoảng", ex.Message);
+
+        Assert.Contains("phiên bản bảng giá mới", ex.Message);
+        Assert.Equal("Bảng giá gốc", card.Name);
+        Assert.Equal((30_000m, 300_000m, true), (card.OvernightSurcharge, card.MaxDailyAmount, card.IsActive));
+        Assert.Empty(audit.SavedLogs);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ScheduledCard_AlsoRejectsPriceChange()
+    {
+        var (useCase, card, _) = await RunningCardAsync(DateTime.UtcNow.AddDays(2));
+
+        await Assert.ThrowsAsync<ValidationException>(
+            () => useCase.ExecuteAsync(SameValues(card) with { OvernightSurcharge = 90_000m }));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_OtherOwnersCard_ThrowsNotFound()
+    {
+        var (useCase, card, audit) = await RunningCardAsync();
+
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => useCase.ExecuteAsync(SameValues(card, ownerId: 3) with { Name = "Chiếm tên" }));
+
+        Assert.Equal("Bảng giá gốc", card.Name);
+        Assert.Empty(audit.SavedLogs);
     }
 }
-

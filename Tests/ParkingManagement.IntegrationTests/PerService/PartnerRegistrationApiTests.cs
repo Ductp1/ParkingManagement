@@ -41,6 +41,10 @@ public class PartnerRegistrationApiTests(AdminApiFixture fixture)
         Text("legalRepresentativeName", "Trần Thị Bình");
         Text("legalRepresentativeIdNumber", "079190001234");
         Text("legalRepresentativeDateOfBirth", "1990-05-20");
+        Text("legalRepresentativeAddress", "Số 1 Đường Giả, Phường Mẫu, TP. Thử");
+        Text("legalRepresentativeIdIssueDate", "2021-06-01");
+        Text("legalRepresentativeIdIssuePlace", "Cục Cảnh sát quản lý hành chính về trật tự xã hội");
+        Text("legalRepresentativeGender", "Nữ");
         Text("lotCount", "1");
         Text("primaryLotAddress", "10 Kha Vạn Cân, TP. Thủ Đức");
         Text("estimatedCarSlots", "30");
@@ -83,6 +87,8 @@ public class PartnerRegistrationApiTests(AdminApiFixture fixture)
         var code = receipt.GetProperty("code").GetString()!;
         Assert.Matches(@"^PA-\d{4}-\d{4}$", code);
         Assert.Equal("Submitted", receipt.GetProperty("status").GetString());
+        Assert.Contains(fixture.Notifications.Sent,
+            n => n.TemplateKey == "PARTNER_APPLICATION_SUBMITTED" && n.Body.Contains(code));
 
         // Cùng tài khoản nộp tiếp khi hồ sơ cũ còn chờ (dù khác MST / email) → 409
         var otherTax = UniqueTaxCode();

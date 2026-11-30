@@ -14,13 +14,11 @@ import { Panel } from '../../../components/Panel';
 import { DetailList, DetailRow } from '../../../components/DetailRow';
 import { StatusIndicator } from '../../../components/StatusIndicator';
 import { Timeline, type TimelineEntry } from '../../../components/Timeline';
-import { AdminIcon } from '../../../components/AdminIcon';
-import { ADMIN_ICONS } from '../../../components/adminIcons';
 import { useAdminQuery } from '../../../hooks/useAdminQuery';
 import { useAdminBreadcrumb } from '../../../hooks/useAdminBreadcrumb';
 import { useAdminToast } from '../../../hooks/useAdminToast';
 import { formatDateTimeIct, formatNumber, orEmpty } from '../../../utils/format';
-import { cityText, fileNameFromUrl, kybCode, ownerLabel, shortTime } from './kybFormat';
+import { cityText, kybCode, ownerLabel, shortTime } from './kybFormat';
 import { KybDialogs, type KybDialogType } from './KybDialogs';
 import { AuditTrailLink } from '../../../components/AuditTrailLink';
 import { auditLogListLink } from '../../access/auditLogFormat';
@@ -28,6 +26,28 @@ import { LotContractPanel } from '../lot-contracts/LotContractPanel';
 import { MisdeclarationPanel } from './MisdeclarationPanel';
 import { LayoutReviewPanel } from './LayoutReviewPanel';
 import { LayoutTab } from '../lots/layout/LotLayoutTab';
+import { DocLink, PartnerDocLink, PHOTO_GPS_WARNING_METERS, SitePhotoTile } from './KybDocuments';
+import type { OwnerPartnerDocumentsDto } from '@/types/partnerDocuments';
+import { hasPartnerBusinessLicense, reusablePartnerDocuments } from '@/utils/partnerDocuments';
+
+const PARTNER_DOC_LABELS: Record<string, string> = {
+  BusinessLicense: 'Business licence',
+  IdCardFront: 'Representative ID – front',
+  IdCardBack: 'Representative ID – back',
+  LotLegalProof: 'Lot legal proof',
+};
+
+/** Blocker Q7: chủ bãi chọn dùng ĐKKD của hồ sơ đối tác nhưng hồ sơ đó không có (hoặc không có hồ sơ). */
+export const partnerLicenceBlocker = (
+  kyb: Pick<AdminKybApplicationDetailDto, 'businessLicenseFromPartner'>,
+  partner: OwnerPartnerDocumentsDto | null | undefined
+): string | null =>
+  kyb.businessLicenseFromPartner && partner !== undefined && !hasPartnerBusinessLicense(partner)
+    ? 'The owner chose the business licence from the partner application, but none was found – request more info.'
+    : null;
+import type { KybSitePhotoDto } from '@/types/adminKyb';
+import { KybRateCardPanel, rateCardBlocker } from './KybRateCardPanel';
+import type { RateCardDto } from '@/types/adminLots';
 
 const adminLabel = (id: number | null) => (id ? `Admin #${id}` : '—');
 
@@ -68,20 +88,17 @@ const buildTimeline = (kyb: AdminKybApplicationDetailDto): TimelineEntry[] => {
   return entries;
 };
 
-const DocLink: React.FC<{ url: string | null }> = ({ url }) =>
-  url ? (
-    <a href={url} target="_blank" rel="noreferrer" className="adm-type-link-default inline-flex items-center gap-1 text-(--admin-brand-navy-900) hover:underline">
-      {fileNameFromUrl(url)}
-      <AdminIcon icon={ADMIN_ICONS.external} />
-    </a>
-  ) : (
-    <>—</>
-  );
-
 const KybDetailBody: React.FC<{
   kyb: AdminKybApplicationDetailDto;
   /** Hợp đồng chưa hủy của bãi (US-116), null nếu chưa lập. */
   lotContract: LotContractSummaryDto | null;
+  /** Bảng giá của bãi; null khi đang tải. */
+  rateCards: RateCardDto[] | null;
+  /** EXIF từng ảnh hiện trường; null khi đang tải / lỗi. */
+  sitePhotos: KybSitePhotoDto[] | null;
+  /** Q7: giấy tờ hồ sơ đối tác của chủ bãi; undefined khi đang tải, null khi không có hồ sơ. */
+  partnerDocs: OwnerPartnerDocumentsDto | null | undefined;
+  partnerDocsFailed: boolean;
   onAction: (t: KybDialogType) => void;
   /** Gọi sau thao tác hợp đồng (ký hợp đồng = duyệt KYB nên phải tải lại hồ sơ). */
   onContractChanged: () => void;
@@ -89,20 +106,27 @@ const KybDetailBody: React.FC<{
   onLotChanged: () => void;
   /** Mở trình thiết kế sơ đồ ngay trong hồ sơ. */
   onDesignLayout: () => void;
-}> = ({ kyb, lotContract, onAction, onContractChanged, onLotChanged, onDesignLayout }) => {
+}> = ({ kyb, lotContract, rateCards, sitePhotos, partnerDocs, partnerDocsFailed, onAction, onContractChanged, onLotChanged, onDesignLayout }) => {
   const navigate = useNavigate();
   const lot = kyb.parkingLot;
   const lotPath = `/admin/operations/parking-lots/${lot.id}`;
   const hasGps = kyb.photoLatitude !== null && kyb.photoLongitude !== null;
+  // Vị trí đọc từ EXIF ảnh (ưu tiên ảnh gần bãi nhất) khi chủ bãi không nhập tay tọa độ.
+  const exifPhotos = (sitePhotos ?? []).filter((p) => p.distanceMeters !== null);
+  const nearestExif = exifPhotos.length ? exifPhotos.reduce((a, b) => (b.distanceMeters! < a.distanceMeters! ? b : a)) : null;
+  const photoMeta = new Map((sitePhotos ?? []).map((p) => [p.url, p]));
   const underReview = kyb.status === KybStatus.UnderReview;
   const surveyDue = underReview && kyb.fieldSurveyAtUtc !== null && kyb.fieldSurveyCompletedAtUtc === null;
-  const contractPending = lotContract?.status === LotContractStatus.Pending;
+  const contractSigned = lotContract?.status === LotContractStatus.Signed;
   // Điều kiện duyệt của ParkingService + hợp đồng bãi đã ký (design v9: tải bản đã ký = duyệt).
-  const blockers = underReview && !contractPending ? [...kyb.approvalBlockers, 'No lot contract is waiting for signature.'] : kyb.approvalBlockers;
+  const reusedDocs = reusablePartnerDocuments(partnerDocs, lot.address);
+  const blockers = underReview && !contractSigned ? [...kyb.approvalBlockers, 'The signed lot contract is not uploaded yet.'] : kyb.approvalBlockers;
 
   const titleActions =
     kyb.status === KybStatus.Submitted ? (
-      <AdminButton onClick={() => onAction('startReview')}>Start review</AdminButton>
+      <AdminButton onClick={() => onAction('startReview')} title="Become the reviewer and lock the application for the owner">
+        Claim review
+      </AdminButton>
     ) : underReview ? (
       <>
         <AdminButton variant="onNavy" onClick={() => onAction('requestInfo')}>
@@ -130,7 +154,7 @@ const KybDetailBody: React.FC<{
 
       {underReview && blockers.length > 0 && (
         <Banner tone="warning">
-          Not ready to approve: {blockers.join(' ')} Approve by uploading the signed lot contract below.
+          Not ready to approve: {blockers.join(' ')} Approve from the lot contract panel below once everything is in place.
           {lot.activeSlotCount === 0 && (
             <>
               {' '}
@@ -197,37 +221,72 @@ const KybDetailBody: React.FC<{
             <Panel title="Documents" description="Business licence, fire safety certificate and site photos">
               <DetailList>
                 <DetailRow label="Business licence">
-                  <DocLink url={kyb.businessLicenseUrl} />
+                  {kyb.businessLicenseFromPartner ? 'From the partner application (below)' : <DocLink url={kyb.businessLicenseUrl} />}
                 </DetailRow>
                 <DetailRow label="Fire safety certificate">
                   <DocLink url={kyb.fireSafetyCertificateUrl} />
                 </DetailRow>
                 <DetailRow label="Site photos">{kyb.sitePhotoUrls.length > 0 ? `${kyb.sitePhotoUrls.length} photos` : '—'}</DetailRow>
               </DetailList>
+              <h3 className="adm-type-body-strong mt-6 mb-2 text-(--admin-text-primary)">
+                {partnerDocs
+                  ? `Submitted with partner application ${partnerDocs.applicationCode} · ${formatDateTimeIct(partnerDocs.submittedAtUtc)}`
+                  : 'Partner application documents'}
+              </h3>
+              {partnerDocs === undefined ? (
+                <p className="adm-type-body-small text-(--admin-text-secondary)">
+                  {partnerDocsFailed ? 'Could not load the partner application documents (AdminService).' : 'Loading…'}
+                </p>
+              ) : reusedDocs.length === 0 ? (
+                <p className="adm-type-body-small text-(--admin-text-secondary)">
+                  {partnerDocs ? 'No reusable documents.' : 'This owner has no partner application – documents come from the KYB only.'}
+                </p>
+              ) : (
+                <DetailList>
+                  {reusedDocs.map((d) => (
+                    <DetailRow key={d.id} label={PARTNER_DOC_LABELS[d.documentType] ?? d.documentType}>
+                      <PartnerDocLink url={adminKybApi.partnerDocumentFileUrl(partnerDocs!.applicationId, d.id)} fileName={d.originalFileName} />
+                    </DetailRow>
+                  ))}
+                  {partnerDocs && !reusedDocs.some((d) => d.documentType === 'LotLegalProof') && (
+                    <DetailRow label="Lot legal proof">{`Not reused – the lot address differs from the declared “${partnerDocs.primaryLotAddress}”`}</DetailRow>
+                  )}
+                </DetailList>
+              )}
               {kyb.sitePhotoUrls.length > 0 && (
                 <div className="mt-6 flex flex-wrap gap-3">
                   {kyb.sitePhotoUrls.map((url) => (
-                    <a key={url} href={url} target="_blank" rel="noreferrer" className="flex w-[150px] flex-col gap-1">
-                      <img src={url} alt={fileNameFromUrl(url)} className="h-24 w-[150px] border border-(--admin-border-default) bg-(--admin-surface-selected) object-cover" />
-                      <span className="adm-type-body-small truncate text-(--admin-text-secondary)">{fileNameFromUrl(url)}</span>
-                    </a>
+                    <SitePhotoTile key={url} url={url} meta={photoMeta.get(url)} />
                   ))}
                 </div>
               )}
             </Panel>
 
-            <Panel title="Location check" description="Photo location compared with the lot address (warning above 100 m)">
+            <KybRateCardPanel cards={rateCards} />
+
+            <Panel title="Location check" description="Photo location compared with the lot address (warning above 500 m)">
               <DetailList>
-                <DetailRow label="Photo coordinates">{hasGps ? `${kyb.photoLatitude!.toFixed(4)}, ${kyb.photoLongitude!.toFixed(4)}` : '—'}</DetailRow>
-                <DetailRow label="Lot coordinates">{`${lot.latitude.toFixed(4)}, ${lot.longitude.toFixed(4)}`}</DetailRow>
+                <DetailRow label="Entered by owner">{hasGps ? `${kyb.photoLatitude!.toFixed(5)}, ${kyb.photoLongitude!.toFixed(5)}` : '—'}</DetailRow>
+                <DetailRow label="From photo EXIF">
+                  {nearestExif
+                    ? `${nearestExif.latitude!.toFixed(5)}, ${nearestExif.longitude!.toFixed(5)} · ${exifPhotos.length} of ${sitePhotos!.length} photos have a location`
+                    : sitePhotos === null
+                      ? 'Loading…'
+                      : 'No photo has a location'}
+                </DetailRow>
+                <DetailRow label="Lot coordinates">{`${lot.latitude.toFixed(5)}, ${lot.longitude.toFixed(5)}`}</DetailRow>
                 <DetailRow label="Distance">
-                  {kyb.gpsDistanceMeters !== null ? `${formatNumber(Math.round(kyb.gpsDistanceMeters))} m` : '—'}
-                  {kyb.gpsWarning && (
-                    <>
-                      {' '}
-                      <StatusIndicator tone="warning" label={hasGps ? 'Check location' : 'No GPS on photos'} />
-                    </>
-                  )}
+                  {kyb.gpsDistanceMeters !== null
+                    ? `${formatNumber(Math.round(kyb.gpsDistanceMeters))} m (entered)`
+                    : nearestExif
+                      ? `${formatNumber(Math.round(nearestExif.distanceMeters!))} m (nearest photo)`
+                      : '—'}{' '}
+                  {(() => {
+                    const meters = kyb.gpsDistanceMeters ?? nearestExif?.distanceMeters ?? null;
+                    if (meters === null)
+                      return sitePhotos === null ? null : <StatusIndicator tone="warning" label="No GPS on photos" />;
+                    return meters > PHOTO_GPS_WARNING_METERS ? <StatusIndicator tone="warning" label="Check location" /> : null;
+                  })()}
                 </DetailRow>
               </DetailList>
             </Panel>
@@ -240,6 +299,16 @@ const KybDetailBody: React.FC<{
                 </DetailRow>
                 <DetailRow label="Scheduled at">{formatDateTimeIct(kyb.fieldSurveyAtUtc)}</DetailRow>
                 <DetailRow label="Completed at">{formatDateTimeIct(kyb.fieldSurveyCompletedAtUtc)}</DetailRow>
+                <DetailRow label="Result">
+                  {kyb.fieldSurveyPassed === true ? (
+                    <StatusIndicator tone="success" label="Passed" />
+                  ) : kyb.fieldSurveyPassed === false ? (
+                    <StatusIndicator tone="danger" label="Failed" />
+                  ) : (
+                    '—'
+                  )}
+                </DetailRow>
+                <DetailRow label="Surveyor">{orEmpty(kyb.fieldSurveyorName)}</DetailRow>
                 <DetailRow label="Note">{orEmpty(kyb.fieldSurveyNote)}</DetailRow>
               </DetailList>
             </Panel>
@@ -286,18 +355,10 @@ export const KybDetailPage: React.FC = () => {
   const contracts = useAdminQuery(lotId ? () => adminLotContractsApi.list({ parkingLotId: lotId, page: 1, pageSize: 10 }) : null, [lotId]);
   const lotContract = contracts.data?.items.find((c) => c.status !== LotContractStatus.Cancelled) ?? null;
   // US-055 AC2: AdminService từ chối ký khi bãi chưa có bảng giá đang hiệu lực – báo trước cho Admin.
-  const priced = useAdminQuery(
-    lotId
-      ? () =>
-          adminLotsApi.rateCards(lotId).then((cards) => {
-            const now = Date.now();
-            return cards.some(
-              (c) => c.isActive && Date.parse(c.effectiveFromUtc) <= now && (!c.effectiveToUtc || Date.parse(c.effectiveToUtc) > now)
-            );
-          })
-      : null,
-    [lotId]
-  );
+  const rateCards = useAdminQuery(lotId ? () => adminLotsApi.rateCards(lotId) : null, [lotId]);
+  const sitePhotos = useAdminQuery(query.data ? () => adminKybApi.sitePhotos(kybId) : null, [kybId, query.data?.sitePhotoUrls.join('|')]);
+  const ownerId = query.data?.parkingLot.ownerProfileId ?? null;
+  const partnerDocs = useAdminQuery(ownerId ? () => adminKybApi.partnerDocuments(ownerId) : null, [ownerId]);
 
   useAdminBreadcrumb(Number.isInteger(kybId) ? kybCode(kybId) : null);
 
@@ -321,10 +382,13 @@ export const KybDetailPage: React.FC = () => {
     );
   }
 
-  const kyb =
-    priced.data === false
-      ? { ...query.data, approvalBlockers: [...query.data.approvalBlockers, 'Bãi chưa có bảng giá đang hiệu lực.'] }
-      : query.data;
+  // Đang tải / lỗi → undefined (chưa kết luận, không thêm blocker); 204 → null (không có hồ sơ đối tác để dùng lại).
+  const partnerDocsValue = partnerDocs.isFetching || partnerDocs.error ? undefined : (partnerDocs.data ?? null);
+  const extraBlockers = [
+    rateCards.data ? rateCardBlocker(rateCards.data) : null,
+    partnerLicenceBlocker(query.data, partnerDocsValue),
+  ].filter((b): b is string => b !== null);
+  const kyb = extraBlockers.length ? { ...query.data, approvalBlockers: [...query.data.approvalBlockers, ...extraBlockers] } : query.data;
 
   // Hiện trong trang (không phải hộp thoại) để phím tắt và hộp thoại của trình thiết kế hoạt động bình thường.
   if (designing) {
@@ -355,6 +419,10 @@ export const KybDetailPage: React.FC = () => {
       <KybDetailBody
         kyb={kyb}
         lotContract={lotContract}
+        rateCards={rateCards.data ?? null}
+        sitePhotos={sitePhotos.data ?? null}
+        partnerDocs={partnerDocsValue}
+        partnerDocsFailed={partnerDocs.error !== null}
         onAction={setDialog}
         onContractChanged={() => {
           query.refetch();

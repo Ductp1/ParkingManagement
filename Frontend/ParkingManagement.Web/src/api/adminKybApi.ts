@@ -5,6 +5,7 @@ import type {
   AdminKybApplicationSummaryDto,
   AdminKybListQuery,
   BanLotOwnerRequest,
+  KybSitePhotoDto,
   LotMisdeclarationDto,
   MisdeclarationNoteRequest,
   OpenLotMisdeclarationCaseRequest,
@@ -14,6 +15,7 @@ import type {
   RequestKybInfoRequest,
   ScheduleKybSurveyRequest,
 } from '@/types/adminKyb';
+import type { OwnerPartnerDocumentsDto } from '@/types/partnerDocuments';
 
 /** US-055 – route dưới "parking-lots" để Gateway chuyển sang ParkingService (route /api/v1/admin/** thuộc AdminService). */
 const BASE = '/api/v1/parking-lots/kyb-applications';
@@ -36,6 +38,19 @@ export const adminKybApi = {
    * Chi tiết hồ sơ KYB kèm bãi đỗ, khoảng cách GPS và điều kiện duyệt còn thiếu (US-055).
    */
   getById: (id: number) => adminRequest<AdminKybApplicationDetailDto>({ method: 'GET', url: `${BASE}/${id}` }),
+
+  /**
+   * Q7: giấy tờ hồ sơ đối tác của chủ bãi (AdminService). 204 → null (chủ bãi không đi qua Partner Onboarding).
+   * Mở tệp bằng partnerDocumentFileUrl (endpoint Admin sẵn có).
+   */
+  partnerDocuments: async (ownerProfileId: number) =>
+    (await adminRequest<OwnerPartnerDocumentsDto | ''>({ method: 'GET', url: `/api/v1/admin/owners/${ownerProfileId}/partner-documents` })) || null,
+
+  partnerDocumentFileUrl: (applicationId: number, documentId: number) =>
+    `/api/v1/admin/partner-applications/${applicationId}/documents/${documentId}/file`,
+
+  /** EXIF từng ảnh hiện trường: vị trí, giờ chụp, thiết bị, khoảng cách tới bãi. */
+  sitePhotos: (id: number) => adminRequest<KybSitePhotoDto[]>({ method: 'GET', url: `${BASE}/${id}/site-photos` }),
 
   /**
    * Submitted → UnderReview, người duyệt lấy từ JWT (US-055).

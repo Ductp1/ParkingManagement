@@ -11,7 +11,7 @@ public enum KybDocumentType
     /// <summary>Giấy chứng nhận thẩm duyệt hoặc phương án an toàn PCCC (PDF, JPG, PNG; tối đa 10MB).</summary>
     FireSafetyCertificate = 2,
 
-    /// <summary>Ảnh chụp hiện trường mặt tiền / cổng / lối vào bãi xe (JPG, PNG, WebP; tối đa 5MB).</summary>
+    /// <summary>Ảnh chụp hiện trường mặt tiền / cổng / lối vào bãi xe (JPG, PNG, WebP, HEIC; tối đa 5MB).</summary>
     SitePhoto = 3
 }
 
@@ -23,7 +23,10 @@ public sealed record UploadKybDocumentResultDto(
     string DocumentUrl,
     string OriginalFileName,
     long SizeBytes,
-    string ContentType);
+    string ContentType,
+    double? PhotoLatitude = null,
+    double? PhotoLongitude = null,
+    DateTime? TakenAtUtc = null);
 
 /// <summary>
 /// Dữ liệu nội dung file tài liệu KYB đọc từ bộ lưu trữ.

@@ -42,6 +42,10 @@ public class LotContract : BaseEntity
     public string? LegalRepresentativePosition { get; set; }
     /// <summary>Chụp nguyên bản mã hóa từ hồ sơ đối tác; chỉ giải mã khi dựng file hợp đồng.</summary>
     public string? LegalRepresentativeIdNumberEncrypted { get; set; }
+    /// <summary>Chụp từ hồ sơ đối tác lúc lập hợp đồng – in vào phần Bên B (null = in "………").</summary>
+    public string? LegalRepresentativeAddress { get; set; }
+    public DateOnly? LegalRepresentativeIdIssueDate { get; set; }
+    public string? LegalRepresentativeIdIssuePlace { get; set; }
     public string Email { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
     public string BankBin { get; set; } = string.Empty;
@@ -97,6 +101,9 @@ public class LotContract : BaseEntity
             LegalRepresentativeName = partner.LegalRepresentativeName,
             LegalRepresentativePosition = partner.LegalRepresentativePosition,
             LegalRepresentativeIdNumberEncrypted = partner.LegalRepresentativeIdNumberEncrypted,
+            LegalRepresentativeAddress = partner.LegalRepresentativeAddress,
+            LegalRepresentativeIdIssueDate = partner.LegalRepresentativeIdIssueDate,
+            LegalRepresentativeIdIssuePlace = partner.LegalRepresentativeIdIssuePlace,
             Email = partner.Email,
             Phone = partner.Phone,
             BankBin = bank.Bin,
@@ -139,7 +146,7 @@ public class LotContract : BaseEntity
         return current;
     }
 
-    /// <summary>L3: Pending → Signed sau khi ParkingService đã kích hoạt bãi; phiên bản Current → Signed.</summary>
+    /// <summary>L3: Pending → Signed khi Admin lưu bản đã ký; phiên bản Current → Signed. Duyệt KYB là bước riêng (L5).</summary>
     public void Sign(int adminUserId, int confirmedVersion, StoredFile signedScan, DateTime nowUtc)
     {
         if (adminUserId <= 0) throw new ArgumentOutOfRangeException(nameof(adminUserId), "Admin không hợp lệ.");
@@ -152,13 +159,23 @@ public class LotContract : BaseEntity
         Status = LotContractStatus.Signed;
     }
 
-    /// <summary>L4: Pending → Cancelled (bãi vẫn chờ duyệt); phiên bản đang chờ ký → Superseded.</summary>
+    /// <summary>L5: chỉ duyệt KYB bằng hợp đồng đã có bản ký (Signed).</summary>
+    public void EnsureSigned(string action)
+    {
+        if (Status != LotContractStatus.Signed)
+            throw new ConflictException($"Không thể {action}: hợp đồng {ContractNumber} chưa lưu bản đã ký (trạng thái {Status}).");
+    }
+
+    /// <summary>
+    /// L4: Pending / Signed → Cancelled (bãi vẫn chờ duyệt); phiên bản đang chờ ký hoặc đã ký → Superseded.
+    /// Signed chỉ được hủy khi KYB chưa duyệt – use case kiểm với ParkingService trước khi gọi.
+    /// </summary>
     public void Cancel(int adminUserId, string reason)
     {
         if (adminUserId <= 0) throw new ArgumentOutOfRangeException(nameof(adminUserId), "Admin không hợp lệ.");
-        EnsurePending("hủy");
+        if (Status != LotContractStatus.Signed) EnsurePending("hủy");
         CancelReason = Required(reason, "Lý do hủy");
-        foreach (var current in Versions.Where(v => v.Status == LotContractVersionStatus.Current))
+        foreach (var current in Versions.Where(v => v.Status is LotContractVersionStatus.Current or LotContractVersionStatus.Signed))
             current.Status = LotContractVersionStatus.Superseded;
         Status = LotContractStatus.Cancelled;
     }

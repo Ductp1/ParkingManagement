@@ -1,10 +1,16 @@
 import { apiClient } from './client';
 
+/** Loại tài liệu KYB – BE bắt buộc (thiếu → 400) vì luật định dạng / dung lượng khác nhau theo loại. */
+export type KybDocumentType = 'BusinessLicense' | 'FireSafetyCertificate' | 'SitePhoto';
+
 export interface UploadedDocumentInfo {
   url: string;
   fileName: string;
   fileSizeFormatted: string;
   mimeType: string;
+  /** Ảnh hiện trường: vị trí đọc từ EXIF (null khi ảnh không có vị trí). */
+  photoLatitude: number | null;
+  photoLongitude: number | null;
 }
 
 /**
@@ -27,12 +33,13 @@ export function formatFileSize(bytes: number): string {
 export const fileUploadApi = {
   uploadKybDocument: async (
     file: File,
-    lotId: number
+    lotId: number,
+    documentType: KybDocumentType
   ): Promise<UploadedDocumentInfo> => {
-    // 1. Kiểm tra kích thước tệp (Tối đa 10MB)
-    const maxSizeBytes = 10 * 1024 * 1024;
+    // 1. Kiểm tra kích thước tệp: ảnh hiện trường 5 MB, giấy tờ 10 MB (cùng giới hạn UploadKybDocumentUseCase)
+    const maxSizeBytes = (documentType === 'SitePhoto' ? 5 : 10) * 1024 * 1024;
     if (file.size > maxSizeBytes) {
-      throw new Error(`Dung lượng tệp (${formatFileSize(file.size)}) vượt quá giới hạn 10 MB cho phép.`);
+      throw new Error(`Dung lượng tệp (${formatFileSize(file.size)}) vượt quá giới hạn ${maxSizeBytes / (1024 * 1024)} MB cho phép.`);
     }
 
     // 2. Upload multipart lên ParkingService. BE trả { fileId, documentUrl, originalFileName, sizeBytes, contentType }
@@ -42,10 +49,17 @@ export const fileUploadApi = {
     formData.append('file', file);
     formData.append('lotId', lotId.toString());
 
-    const res = await apiClient.post<{ documentUrl?: string; url?: string; contentType?: string }>(
+    const res = await apiClient.post<{
+      documentUrl?: string;
+      url?: string;
+      contentType?: string;
+      photoLatitude?: number | null;
+      photoLongitude?: number | null;
+    }>(
       `/api/v1/parking-lots/${lotId}/kyb/documents/upload`,
       formData,
       {
+        params: { documentType },
         headers: {
           'Content-Type': 'multipart/form-data',
         },
@@ -61,6 +75,8 @@ export const fileUploadApi = {
       fileName: file.name,
       fileSizeFormatted: formatFileSize(file.size),
       mimeType: res.data?.contentType ?? file.type,
+      photoLatitude: res.data?.photoLatitude ?? null,
+      photoLongitude: res.data?.photoLongitude ?? null,
     };
   },
 };

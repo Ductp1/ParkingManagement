@@ -49,6 +49,20 @@ export interface AdminKybLotDto {
  * approvalBlockers = lý do chưa duyệt được (tiếng Việt), rỗng = nút Approve dùng được;
  * fieldSurveyMandatory = bãi trên 50 chỗ phải khảo sát trước khi duyệt.
  */
+/** GET …/kyb-applications/{id}/site-photos – EXIF từng ảnh hiện trường (null = ảnh không có trường đó). */
+export interface KybSitePhotoDto {
+  url: string;
+  fileName: string;
+  /** false = không đọc được tệp (đường dẫn ngoài / đã mất). */
+  readable: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  takenAtUtc: string | null;
+  device: string | null;
+  /** Khoảng cách tới tọa độ bãi (m). */
+  distanceMeters: number | null;
+}
+
 export interface AdminKybApplicationDetailDto {
   id: number;
   status: KybStatus | string;
@@ -73,6 +87,11 @@ export interface AdminKybApplicationDetailDto {
   reviewNote: string | null;
   approvalBlockers: string[];
   parkingLot: AdminKybLotDto;
+  /** Q7: ĐKKD dùng bản đã nộp khi đăng ký đối tác (xem adminKybApi.partnerDocuments). */
+  businessLicenseFromPartner?: boolean;
+  /** Kết quả khảo sát: true đạt, false không đạt (chặn duyệt), null chưa có / dữ liệu cũ. */
+  fieldSurveyPassed?: boolean | null;
+  fieldSurveyorName?: string | null;
 }
 
 /** GET /api/v1/parking-lots/kyb-applications?status=&search=&page=&pageSize= (search: mã #id, tên / địa chỉ bãi). */
@@ -92,6 +111,8 @@ export interface ScheduleKybSurveyRequest {
 /** POST …/{id}/field-survey/result – sau giờ hẹn; note bắt buộc, ≤ 2000 ký tự. */
 export interface RecordKybSurveyResultRequest {
   note: string;
+  passed: boolean;
+  surveyorName: string;
 }
 
 /* POST …/{id}/approve không gọi từ FE: AdminService duyệt KYB khi hợp đồng bãi được ký (adminLotContractsApi.sign). */

@@ -315,17 +315,74 @@ export const renumberSlots = (model: LayoutModel, published: LayoutModel, prefix
 export const MIN_STANDARD_SIZE = 5;
 const PILLAR_EVERY = 6;
 
+/** Hàng lối đi ngang của bố cục chuẩn: hàng 1, rồi cứ 3 hàng một lối, lối cuối sát tường dưới. */
+const standardAisles = (rows: number) => {
+  const aisles = new Set([1]);
+  for (let y = 1; y < rows - 2; ) {
+    y = Math.min(y + 3, rows - 2);
+    aisles.add(y);
+  }
+  return aisles;
+};
+
+/** Ô của bố cục chuẩn tại (x, y) trong phần trong tường là ô đỗ (không phải lối đi / cột). */
+const isStandardSlot = (x: number, y: number, columns: number, aisles: Set<number>) =>
+  !aisles.has(y) && x !== 1 && x !== columns - 2 && !((x - 1) % PILLAR_EVERY === 0 && x < columns - 3);
+
+/** Số ô đỗ của bố cục chuẩn trong lưới cột × hàng (0 khi lưới quá nhỏ) – không dựng cả bố cục. */
+export const standardSlotCount = (columns: number, rows: number): number => {
+  if (columns < MIN_STANDARD_SIZE || rows < MIN_STANDARD_SIZE) return 0;
+  const aisles = standardAisles(rows);
+  let count = 0;
+  for (let y = 1; y < rows - 1; y += 1) for (let x = 1; x < columns - 1; x += 1) if (isStandardSlot(x, y, columns, aisles)) count += 1;
+  return count;
+};
+
+/**
+ * Lưới nhỏ nhất (theo số ô lưới, ưu tiên ngang hơn dọc) mà bố cục chuẩn chứa đủ target ô đỗ.
+ * null khi vượt MAX_GRID × MAX_GRID.
+ */
+export const gridForSlots = (target: number): { columns: number; rows: number; slots: number } | null => {
+  if (target <= 0) return null;
+  let best: { columns: number; rows: number; slots: number } | null = null;
+  for (let rows = MIN_STANDARD_SIZE; rows <= MAX_GRID; rows += 1) {
+    for (let columns = Math.max(rows, MIN_STANDARD_SIZE); columns <= MAX_GRID; columns += 1) {
+      const slots = standardSlotCount(columns, rows);
+      if (slots < target) continue;
+      if (!best || columns * rows < best.columns * best.rows) best = { columns, rows, slots };
+      break;
+    }
+  }
+  return best;
+};
+
+/** Đổi tiền tố mã các ô đang dùng tiền tố cũ, giữ phần số (S-01 → G-01). Ô mang mã khác giữ nguyên. */
+export const changeSlotPrefix = (model: LayoutModel, from: string, to: string): LayoutModel => {
+  const oldP = from.trim().toUpperCase();
+  const newP = to.trim().toUpperCase();
+  if (!oldP || oldP === newP) return model;
+  return {
+    ...model,
+    cells: model.cells.map((c) => (isSlot(c) && slotCode(c).startsWith(oldP) ? { ...c, code: newP + slotCode(c).slice(oldP.length) } : c)),
+  };
+};
+
+/** Bỏ count ô đỗ cuối theo thứ tự đọc (dưới cùng, bên phải trước) – dùng khi sơ đồ vượt số chỗ đã khai. */
+export const removeLastSlots = (model: LayoutModel, count: number): LayoutModel => {
+  const last = model.cells
+    .filter(isSlot)
+    .sort((a, b) => b.y - a.y || b.x - a.x)
+    .slice(0, Math.max(0, count));
+  return removeCells(model, last);
+};
+
 /**
  * Bố cục chuẩn trong lưới hiện tại: tường bao, cổng vào bên trái, cổng ra bên phải, hai lối dọc nối các lối ngang,
  * giữa hai lối ngang là hai dãy ô quay lưng vào nhau, cứ vài ô có một cột. null = lưới quá nhỏ.
  */
 export const standardLayout = (columns: number, rows: number, prefix: string): LayoutModel | null => {
   if (columns < MIN_STANDARD_SIZE || rows < MIN_STANDARD_SIZE) return null;
-  const aisles = new Set([1]);
-  for (let y = 1; y < rows - 2; ) {
-    y = Math.min(y + 3, rows - 2);
-    aisles.add(y);
-  }
+  const aisles = standardAisles(rows);
   const lastAisle = rows - 2;
   let model: LayoutModel = { columns, rows, cells: [] };
   const put = (type: PaintType, x: number, y: number) => {
@@ -337,7 +394,7 @@ export const standardLayout = (columns: number, rows: number, prefix: string): L
       else if (x === columns - 1 && y === lastAisle) put('exit', x, y);
       else if (x === 0 || y === 0 || x === columns - 1 || y === rows - 1) put('wall', x, y);
       else if (aisles.has(y) || x === 1 || x === columns - 2) put('road', x, y);
-      else put((x - 1) % PILLAR_EVERY === 0 && x < columns - 3 ? 'pillar' : 'slot', x, y);
+      else put(isStandardSlot(x, y, columns, aisles) ? 'slot' : 'pillar', x, y);
     }
   }
   // Đánh số lại từ 1 theo thứ tự đọc với độ dài mã thống nhất.
