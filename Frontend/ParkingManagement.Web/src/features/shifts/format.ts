@@ -29,6 +29,12 @@ export const shiftRangeUtc = (date: string, start: string, end: string) => {
   return { startUtc: toUtc(date, start), endUtc: toUtc(end <= start ? addDays(date, 1) : date, end) };
 };
 
+/** Lần kế tiếp (giờ Việt Nam) đồng hồ chỉ `time` ("HH:mm" hoặc "HH:mm:ss"), tính từ `now` – luôn trong vòng 24 giờ. */
+export const nextTimeUtc = (time: string, now: number) => {
+  const today = new Date(`${ictDate(now)}T${time.slice(0, 5)}:00+07:00`);
+  return new Date(today.getTime() > now ? today : today.getTime() + 24 * 60 * 60 * 1000).toISOString();
+};
+
 // ===== Tiền =====
 export const money = (v: number) => `${v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('vi-VN')} ₫`;
 /** Chuỗi người dùng nhập ("1.250.000") → số; rỗng hoặc không phải chữ số → null. */

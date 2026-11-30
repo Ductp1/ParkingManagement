@@ -97,8 +97,6 @@ export const shiftApi = {
   remove: async (id: number) => {
     await apiClient.delete(`${BASE}/shifts/${id}`);
   },
-  adHoc: (lotId: number, body: { staffUserId: number; durationMinutes: number; isCashHolder: boolean }) =>
-    post<ShiftView>(`/lots/${lotId}/shifts/ad-hoc`, body),
   copyWeek: (lotId: number, fromWeekStart: string, toWeekStart: string) =>
     post<{ created: number; skipped: string[] }>(`/lots/${lotId}/shifts/copy-week`, { fromWeekStart, toWeekStart }),
 

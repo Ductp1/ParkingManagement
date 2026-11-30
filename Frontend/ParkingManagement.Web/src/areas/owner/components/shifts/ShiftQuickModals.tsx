@@ -1,27 +1,44 @@
 import { useState, type FormEvent } from 'react';
-import { shiftApi, type ShiftView } from '@/api/shiftApi';
-import { CLOSED_REASON_LABEL, STATUS_LABEL, addDays, dateTime, errorText, fullDate, ictDate, timeRange, weekLabel } from '@/features/shifts/format';
+import { shiftApi, type ShiftTemplate, type ShiftView } from '@/api/shiftApi';
+import { CLOSED_REASON_LABEL, STATUS_LABEL, addDays, dateTime, errorText, fullDate, ictDate, ictTime, nextTimeUtc, timeRange, weekLabel } from '@/features/shifts/format';
 import { Banner, Button, Facts, Field, Modal, ModalActions, inputClass } from '@/features/shifts/ui';
 import type { StaffOption } from './ShiftEditorModal';
 
-/** Figma Owner 15 – ca bắt đầu ngay; staff[0] là chủ bãi (tự trực). */
-export function AdHocShiftModal({ lotId, lotName, staff, onClose, onSaved }:
-  { lotId: number; lotName: string; staff: StaffOption[]; onClose: () => void; onSaved: (message: string) => void }) {
+/** Máy chủ từ chối ca ngắn hơn 15 phút. */
+const MIN_SHIFT_MS = 15 * 60 * 1000;
+const OTHER = 'other';
+
+/** Figma Owner 15 – ca bắt đầu ngay, trực tới giờ kết thúc của một mẫu ca đã lưu; staff[0] là chủ bãi (tự trực). */
+export function AdHocShiftModal({ lotId, lotName, staff, templates, onClose, onSaved }:
+  { lotId: number; lotName: string; staff: StaffOption[]; templates: ShiftTemplate[]; onClose: () => void; onSaved: (message: string) => void }) {
   const [staffId, setStaffId] = useState(staff[0]?.id ?? 0);
-  const [minutes, setMinutes] = useState('120');
-  const [cashHolder, setCashHolder] = useState(true);
+  const [now] = useState(() => Date.now());
+  const ends = templates
+    .filter((t) => t.isActive)
+    .map((t) => ({ template: t, endUtc: nextTimeUtc(t.endTime, now) }))
+    .sort((a, b) => a.endUtc.localeCompare(b.endUtc));
+  const usable = (endUtc: string) => new Date(endUtc).getTime() - now >= MIN_SHIFT_MS;
+  const [picked, setPicked] = useState<string | null>(null);
+  const choice = picked ?? String(ends.find((e) => usable(e.endUtc))?.template.id ?? OTHER);
+  const template = ends.find((e) => String(e.template.id) === choice)?.template;
+  const [otherTime, setOtherTime] = useState('');
+  const [cashOverride, setCashOverride] = useState<boolean | null>(null);
+  const cashHolder = cashOverride ?? template?.isCashHolder ?? true;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    const duration = Number(minutes);
-    if (!Number.isInteger(duration) || duration < 15 || duration > 1440) { setError('Thời lượng từ 15 đến 1440 phút.'); return; }
+    const time = template?.endTime ?? otherTime;
+    if (!time) { setError('Hãy chọn giờ kết thúc ca.'); return; }
+    const startedAt = Date.now();
+    const endUtc = nextTimeUtc(time, startedAt);
+    if (new Date(endUtc).getTime() - startedAt < MIN_SHIFT_MS) { setError('Ca phải dài ít nhất 15 phút – chọn giờ kết thúc muộn hơn.'); return; }
     setBusy(true);
     setError('');
     try {
-      await shiftApi.adHoc(lotId, { staffUserId: staffId, durationMinutes: duration, isCashHolder: cashHolder });
+      await shiftApi.create(lotId, [{ staffUserId: staffId, startUtc: new Date(startedAt).toISOString(), endUtc, isCashHolder: cashHolder, templateId: template?.id ?? null }]);
       onSaved('Đã tạo ca nhanh. Người trực cần bấm “Bắt đầu ca” trước khi vận hành.');
     } catch (err) {
       setError(errorText(err));
@@ -39,11 +56,23 @@ export function AdHocShiftModal({ lotId, lotName, staff, onClose, onSaved }:
             {staff.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
         </Field>
-        <Field label="Thời lượng (phút)" required>
-          <input type="number" min={15} max={1440} className={inputClass} value={minutes} disabled={busy} onChange={(e) => setMinutes(e.target.value)} />
+        <Field label="Trực đến" required>
+          <select className={inputClass} value={choice} disabled={busy} onChange={(e) => { setPicked(e.target.value); setCashOverride(null); }}>
+            {ends.map(({ template: t, endUtc }) => (
+              <option key={t.id} value={t.id} disabled={!usable(endUtc)}>
+                {`${ictTime(endUtc)}${ictDate(endUtc) === ictDate(now) ? '' : ' ngày mai'} · ${t.name} (${t.startTime.slice(0, 5)}–${t.endTime.slice(0, 5)})${usable(endUtc) ? '' : ' – còn dưới 15 phút'}`}
+              </option>
+            ))}
+            <option value={OTHER}>Giờ khác…</option>
+          </select>
         </Field>
+        {choice === OTHER && (
+          <Field label="Giờ kết thúc" required>
+            <input type="time" className={inputClass} value={otherTime} disabled={busy} onChange={(e) => setOtherTime(e.target.value)} />
+          </Field>
+        )}
         <label className="flex items-center gap-2.5 text-[13px] font-semibold text-[#10172a]">
-          <input type="checkbox" className="size-4 accent-[#2c5cf2]" checked={cashHolder} disabled={busy} onChange={(e) => setCashHolder(e.target.checked)} />
+          <input type="checkbox" className="size-4 accent-[#2c5cf2]" checked={cashHolder} disabled={busy} onChange={(e) => setCashOverride(e.target.checked)} />
           Giữ két
         </label>
         <Banner tone="info" title="Chủ bãi có thể tự trực">Bạn chỉ được vận hành bãi thuộc quyền quản lý của mình và cần có ca đang hoạt động.</Banner>

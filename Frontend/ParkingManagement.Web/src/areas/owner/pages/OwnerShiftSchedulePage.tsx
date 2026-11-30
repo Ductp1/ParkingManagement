@@ -143,7 +143,7 @@ export function OwnerShiftSchedulePage() {
         <ShiftTemplatesDrawer lotId={lotId} lotName={lotName} templates={templates.data} onClose={() => setDialog(null)}
           onChanged={templates.reload} onUse={(templateId) => setDialog({ kind: 'editor', templateId })} />
       )}
-      {dialog?.kind === 'adhoc' && <AdHocShiftModal lotId={lotId} lotName={lotName} staff={owner.options} onClose={() => setDialog(null)} onSaved={saved} />}
+      {dialog?.kind === 'adhoc' && <AdHocShiftModal lotId={lotId} lotName={lotName} staff={owner.options} templates={templates.data ?? []} onClose={() => setDialog(null)} onSaved={saved} />}
       {dialog?.kind === 'copy' && (
         <CopyWeekModal lotId={lotId} lotName={lotName} weekStart={weekStart} weeks={weeks} onClose={() => setDialog(null)}
           onCopied={(result, toWeek) => {
