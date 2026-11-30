@@ -350,13 +350,16 @@ export const OwnerHomePage: React.FC = () => {
             <div className="text-3xl font-extrabold text-emerald-600 tracking-tight">
               {loadingRevenue
                 ? 'Đang tải...'
-                : formatVnd(summary?.totals?.netRevenue)}
+                : formatVnd(
+                    (summary?.totals?.netRevenue || 0) -
+                      (summary?.commission?.commissionAmount || 0),
+                  )}
             </div>
 
             <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-500">
               <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
               <span>
-                Đã trừ hoàn trả: {formatVnd(summary?.totals?.refundAmount)}
+                Đã trừ chi phí sàn & hoàn trả
               </span>
             </div>
           </div>
@@ -386,7 +389,9 @@ export const OwnerHomePage: React.FC = () => {
             <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-500">
               <span className="w-2 h-2 rounded-full bg-amber-500"></span>
               <span>
-                {summary?.commission?.pendingCount || 0} đơn đang xử lý kỳ
+                {summary?.commission?.pendingCount
+                  ? `${summary.commission.pendingCount} đơn đang xử lý kỳ`
+                  : 'Đã hạch toán đầy đủ'}
               </span>
             </div>
           </div>

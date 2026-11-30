@@ -78,6 +78,7 @@ services:
       dockerfile: Services/BookingService/BookingService.API/Dockerfile
     environment:
       - ASPNETCORE_ENVIRONMENT=Docker
+      - QRTOKEN_SECRET=SmartParking_Secret_QrToken_2026_Secure_Key!
     depends_on:
       - postgres
     networks:
@@ -123,6 +124,7 @@ services:
       dockerfile: Services/GateService/GateService.API/Dockerfile
     environment:
       - ASPNETCORE_ENVIRONMENT=Docker
+      - QRTOKEN_SECRET=SmartParking_Secret_QrToken_2026_Secure_Key!
     depends_on:
       - postgres
     networks:

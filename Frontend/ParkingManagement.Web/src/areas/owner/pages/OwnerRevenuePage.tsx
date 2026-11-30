@@ -37,8 +37,8 @@ export const OwnerRevenuePage: React.FC = () => {
   const [selectedLotId, setSelectedLotId] = useState<number | 'ALL'>('ALL');
   const [loadingLots, setLoadingLots] = useState(true);
 
-  // Bộ lọc ngày
-  const [dateRangePreset, setDateRangePreset] = useState<'30days' | '7days' | 'thisMonth' | 'lastMonth'>('30days');
+  // Bộ lọc ngày (Mặc định 7 ngày gần nhất để tối ưu hiển thị)
+  const [dateRangePreset, setDateRangePreset] = useState<'30days' | '7days' | 'thisMonth' | 'lastMonth'>('7days');
 
   // Tabs: 'overview' | 'settlements'
   const [activeTab, setActiveTab] = useState<'overview' | 'settlements'>('overview');
@@ -59,26 +59,34 @@ export const OwnerRevenuePage: React.FC = () => {
 
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Hàm format Date sang yyyy-MM-dd theo giờ địa phương (tránh lỗi toISOString bị lệch múi giờ UTC)
+  const formatLocalDate = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
   // Tính ngày theo preset
   const dateParams = useMemo(() => {
     const now = new Date();
-    const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1); // tomorrow 00:00 ICT
+    // To: Ngày mai 00:00 ICT (vì backend lọc To loại trừ: PaidAtUtc < ToUtc)
+    const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     let from: Date;
 
     if (dateRangePreset === '7days') {
-      from = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
+      // Đúng 7 ngày gần nhất tính đến hết hôm nay (hôm nay - 6 ngày đến hôm nay)
+      from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
     } else if (dateRangePreset === 'thisMonth') {
       from = new Date(now.getFullYear(), now.getMonth(), 1);
     } else if (dateRangePreset === 'lastMonth') {
       from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     } else {
       // 30 days
-      from = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
+      from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
     }
 
-    const toStr = to.toISOString().split('T')[0];
-    const fromStr = from.toISOString().split('T')[0];
-    return { from: fromStr, to: toStr };
+    return { from: formatLocalDate(from), to: formatLocalDate(to) };
   }, [dateRangePreset]);
 
   // 1. Tải danh sách bãi
@@ -209,8 +217,42 @@ export const OwnerRevenuePage: React.FC = () => {
         return <QrCode size={14} className="text-emerald-600" />;
       case 'cash':
         return <Banknote size={14} className="text-amber-600" />;
+      case 'momo':
+        return <DollarSign size={14} className="text-pink-600" />;
       default:
         return <DollarSign size={14} className="text-slate-600" />;
+    }
+  };
+
+  // Badge mapping cho Mục đích giao dịch (Purpose)
+  const getPurposeBadge = (purpose: string) => {
+    switch ((purpose || '').toLowerCase()) {
+      case 'booking':
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+            Đặt trước
+          </span>
+        );
+      case 'walkin':
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            Vãng lai
+          </span>
+        );
+      case 'extension':
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+            Gia hạn
+          </span>
+        );
+      case 'overstay':
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+            Quá giờ
+          </span>
+        );
+      default:
+        return <span className="text-slate-600 font-medium">{purpose}</span>;
     }
   };
 
@@ -413,10 +455,13 @@ export const OwnerRevenuePage: React.FC = () => {
               <div>
                 <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Lợi nhuận (Thực nhận)</p>
                 <p className="text-2xl font-black text-emerald-600 mt-1">
-                  {formatVnd(summary?.totals?.netRevenue)}
+                  {formatVnd(
+                    (summary?.totals?.netRevenue || 0) -
+                      (summary?.commission?.commissionAmount || 0),
+                  )}
                 </p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Doanh thu − Chi phí & Hoàn trả
+                  Đã trừ chi phí sàn & hoàn trả
                 </p>
               </div>
               <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center">
@@ -456,59 +501,117 @@ export const OwnerRevenuePage: React.FC = () => {
               </div>
 
               {loadingRevenue ? (
-                <div className="h-48 flex items-center justify-center gap-2 text-slate-400 text-xs">
+                <div className="h-56 flex items-center justify-center gap-2 text-slate-400 text-xs">
                   <RefreshCw size={20} className="animate-spin text-blue-600" />
                   Đang tải biểu đồ doanh thu...
                 </div>
               ) : series?.points && series.points.length > 0 ? (
-                <div className="space-y-3 pt-2">
-                  {/* Top highest points visual */}
-                  <div className="flex items-end gap-1.5 h-44 pt-6 pb-2 overflow-x-auto">
-                    {series.points.map((pt, idx) => {
-                      const maxNet = Math.max(...series.points.map((p) => p.netRevenue || 0), 1);
-                      const netVal = pt.netRevenue || 0;
-                      const heightPercent = Math.max(8, Math.round((netVal / maxNet) * 100));
+                (() => {
+                  const maxNet = Math.max(...series.points.map((p) => p.netRevenue || 0), 100_000);
+                  const totalNetInView = series.points.reduce((sum, p) => sum + (p.netRevenue || 0), 0);
 
-                      // An toàn: Hỗ trợ cả periodStart trả về từ backend ASP.NET và bucket string
-                      let pointLabel = `--`;
-                      if (pt.periodStart) {
-                        try {
-                          const d = new Date(pt.periodStart);
-                          pointLabel = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
-                        } catch {
-                          pointLabel = String(pt.periodStart).slice(5, 10);
-                        }
-                      } else if (typeof pt.bucket === 'string') {
-                        pointLabel = pt.bucket.split('-').slice(1).join('/');
-                      } else {
-                        pointLabel = `#${idx + 1}`;
-                      }
+                  return (
+                    <div className="space-y-4 pt-1">
+                      {/* Thống kê nhanh trong kỳ */}
+                      <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+                        <span>
+                          Tổng thu trong kỳ: <strong className="text-slate-900 font-bold">{formatVnd(totalNetInView)}</strong>
+                        </span>
+                        <span>
+                          Đỉnh doanh thu: <strong className="text-blue-600 font-bold">{formatVnd(maxNet)}/ngày</strong>
+                        </span>
+                      </div>
 
-                      return (
-                        <div
-                          key={idx}
-                          className="flex-1 min-w-[20px] flex flex-col items-center gap-1.5 group relative"
-                        >
-                          {/* Tooltip on hover */}
-                          <div className="absolute -top-10 hidden group-hover:flex flex-col items-center z-20 pointer-events-none bg-slate-900 text-white text-[10px] px-2 py-1 rounded-md shadow-lg whitespace-nowrap">
-                            <span>{pointLabel}: {formatVnd(netVal)}</span>
-                            <span className="text-slate-300">({pt.transactionCount || 0} đơn)</span>
+                      {/* Khung chứa biểu đồ với các đường gióng ngang mờ */}
+                      <div className="relative h-52 flex flex-col justify-between pt-4 pb-2 border-b border-slate-100">
+                        {/* Đường gióng trục Y */}
+                        <div className="absolute inset-x-0 top-4 bottom-8 flex flex-col justify-between pointer-events-none">
+                          <div className="border-b border-dashed border-slate-100 w-full flex justify-end">
+                            <span className="text-[9px] text-slate-400 font-mono -mt-3 bg-white px-1">{formatVnd(maxNet)}</span>
                           </div>
-
-                          <div
-                            style={{ height: `${heightPercent}%` }}
-                            className="w-full rounded-t-lg bg-blue-500 group-hover:bg-blue-600 transition-all cursor-pointer relative"
-                          />
-                          <span className="text-[10px] text-slate-400 font-mono truncate max-w-[36px]">
-                            {pointLabel}
-                          </span>
+                          <div className="border-b border-dashed border-slate-100 w-full flex justify-end">
+                            <span className="text-[9px] text-slate-300 font-mono -mt-3 bg-white px-1">{formatVnd(Math.round(maxNet / 2))}</span>
+                          </div>
+                          <div className="border-b border-slate-200 w-full flex justify-end">
+                            <span className="text-[9px] text-slate-400 font-mono -mt-3 bg-white px-1">0 ₫</span>
+                          </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
+
+                        {/* Các cột dữ liệu Bar */}
+                        <div className="relative z-10 h-full flex items-end gap-1.5 sm:gap-2 overflow-x-auto pb-1 px-1">
+                          {series.points.map((pt, idx) => {
+                            const netVal = pt.netRevenue || 0;
+                            const heightPercent = netVal > 0 ? Math.max(10, Math.round((netVal / maxNet) * 100)) : 0;
+
+                            let dateLabel = '--';
+                            let dayOfWeek = '';
+                            let fullDateStr = '';
+                            if (pt.periodStart) {
+                              try {
+                                const d = new Date(pt.periodStart);
+                                const daysOfWeek = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+                                dayOfWeek = daysOfWeek[d.getDay()] || '';
+                                dateLabel = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+                                fullDateStr = `${dayOfWeek}, ${dateLabel}/${d.getFullYear()}`;
+                              } catch {
+                                dateLabel = String(pt.periodStart).slice(5, 10);
+                                fullDateStr = dateLabel;
+                              }
+                            } else if (typeof pt.bucket === 'string') {
+                              dateLabel = pt.bucket.split('-').slice(1).join('/');
+                              fullDateStr = pt.bucket;
+                            } else {
+                              dateLabel = `#${idx + 1}`;
+                              fullDateStr = `Điểm #${idx + 1}`;
+                            }
+
+                            return (
+                              <div
+                                key={idx}
+                                className="flex-1 min-w-[36px] max-w-[72px] h-full flex flex-col justify-end items-center group relative cursor-pointer"
+                              >
+                                {/* Tooltip khi hover */}
+                                <div className="absolute -top-14 hidden group-hover:flex flex-col items-center z-30 pointer-events-none bg-slate-900/95 backdrop-blur-xs text-white text-[11px] px-3 py-1.5 rounded-xl shadow-xl whitespace-nowrap border border-slate-700 animate-in fade-in zoom-in-95 duration-150">
+                                  <span className="font-semibold text-blue-300">{fullDateStr}</span>
+                                  <span className="font-bold text-white text-xs mt-0.5">{formatVnd(netVal)}</span>
+                                  <span className="text-[10px] text-slate-300">({pt.transactionCount || 0} lượt giao dịch)</span>
+                                </div>
+
+                                {/* Track chứa thanh Bar - có chiều cao h-full cố định để % hoạt động chính xác */}
+                                <div className="w-full h-full flex items-end justify-center pb-6 pt-2">
+                                  {netVal > 0 ? (
+                                    <div
+                                      style={{ height: `${heightPercent}%` }}
+                                      className="w-full max-w-[28px] rounded-t-lg bg-gradient-to-t from-blue-600 via-blue-500 to-indigo-400 group-hover:from-blue-700 group-hover:to-indigo-500 transition-all duration-300 shadow-xs relative flex flex-col justify-start items-center"
+                                    >
+                                      <div className="w-full h-1 bg-white/40 rounded-t-lg" />
+                                    </div>
+                                  ) : (
+                                    /* Ngày không có doanh thu: chấm tròn xám */
+                                    <div className="w-2 h-2 rounded-full bg-slate-200 group-hover:bg-slate-300 transition-colors mb-1" />
+                                  )}
+                                </div>
+
+                                {/* Nhãn ngày ở chân cột (chỉ hiển thị ngày) */}
+                                <div className="absolute bottom-1.5 inset-x-0 flex items-center justify-center">
+                                  <span
+                                    className={`text-[11px] font-mono font-bold leading-tight ${
+                                      netVal > 0 ? 'text-slate-800' : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {dateLabel}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()
               ) : (
-                <div className="h-44 flex items-center justify-center text-xs text-slate-400">
+                <div className="h-52 flex items-center justify-center text-xs text-slate-400">
                   Không có dữ liệu chuỗi doanh thu trong khoảng thời gian này.
                 </div>
               )}
@@ -583,44 +686,69 @@ export const OwnerRevenuePage: React.FC = () => {
                       <th className="py-3.5 px-6">Mã đơn liên kết</th>
                       <th className="py-3.5 px-6">Phương thức</th>
                       <th className="py-3.5 px-6">Mục đích</th>
-                      <th className="py-3.5 px-6">Số tiền</th>
-                      <th className="py-3.5 px-6">Đã hoàn</th>
-                      <th className="py-3.5 px-6">Thực nhận</th>
+                      <th className="py-3.5 px-6 text-right">Số tiền</th>
+                      <th className="py-3.5 px-6 text-right">Đã hoàn</th>
+                      <th className="py-3.5 px-6 text-right">Thực nhận</th>
+                      <th className="py-3.5 px-6 text-center">Trạng thái</th>
                       <th className="py-3.5 px-6">Thời gian</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {transactions.map((tx) => (
-                      <tr key={tx.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-4 px-6 font-mono font-bold text-slate-900">
-                          {tx.code}
-                        </td>
-                        <td className="py-4 px-6 font-mono text-slate-700">
-                          {tx.bookingCode || (tx.parkingSessionId ? `Phiên #${tx.parkingSessionId}` : '--')}
-                        </td>
-                        <td className="py-4 px-6">
-                          <div className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-                            {getMethodIcon(tx.method)}
-                            <span>{tx.method}</span>
-                          </div>
-                        </td>
-                        <td className="py-4 px-6 text-slate-600">
-                          {tx.purpose}
-                        </td>
-                        <td className="py-4 px-6 font-bold text-slate-900">
-                          {formatVnd(tx.amount)}
-                        </td>
-                        <td className="py-4 px-6 text-rose-600 font-semibold">
-                          {tx.refundedAmount > 0 ? `-${formatVnd(tx.refundedAmount)}` : '--'}
-                        </td>
-                        <td className="py-4 px-6 font-bold text-emerald-600">
-                          {formatVnd(tx.netAmount)}
-                        </td>
-                        <td className="py-4 px-6 text-slate-500">
-                          {formatDate(tx.paidAtUtc)}
-                        </td>
-                      </tr>
-                    ))}
+                    {transactions.map((tx) => {
+                      const isRefunded = tx.status === 'Refunded' || tx.refundedAmount > 0;
+                      return (
+                        <tr key={tx.id} className="hover:bg-blue-50/40 transition-colors">
+                          <td className="py-4 px-6 font-mono font-bold text-slate-900">
+                            {tx.code}
+                          </td>
+                          <td className="py-4 px-6 font-mono text-slate-700">
+                            {tx.bookingCode ? (
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-semibold">
+                                {tx.bookingCode}
+                              </span>
+                            ) : tx.parkingSessionId ? (
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                                Phiên #{tx.parkingSessionId}
+                              </span>
+                            ) : (
+                              '--'
+                            )}
+                          </td>
+                          <td className="py-4 px-6">
+                            <div className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+                              {getMethodIcon(tx.method)}
+                              <span>{tx.method}</span>
+                            </div>
+                          </td>
+                          <td className="py-4 px-6">
+                            {getPurposeBadge(tx.purpose)}
+                          </td>
+                          <td className="py-4 px-6 text-right font-bold text-slate-900">
+                            {formatVnd(tx.amount)}
+                          </td>
+                          <td className="py-4 px-6 text-right text-rose-600 font-semibold">
+                            {tx.refundedAmount > 0 ? `-${formatVnd(tx.refundedAmount)}` : '--'}
+                          </td>
+                          <td className="py-4 px-6 text-right font-bold text-emerald-600 text-sm">
+                            {formatVnd(tx.netAmount)}
+                          </td>
+                          <td className="py-4 px-6 text-center">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                isRefunded
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              }`}
+                            >
+                              {isRefunded ? 'Đã hoàn tiền' : 'Thành công'}
+                            </span>
+                          </td>
+                          <td className="py-4 px-6 text-slate-500 whitespace-nowrap">
+                            {formatDate(tx.paidAtUtc)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

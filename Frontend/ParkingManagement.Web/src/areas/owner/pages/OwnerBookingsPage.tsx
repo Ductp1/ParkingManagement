@@ -34,7 +34,7 @@ export const OwnerBookingsPage: React.FC = () => {
 
   // Danh sách bãi đỗ
   const [lots, setLots] = useState<OwnerParkingLotItemDto[]>([]);
-  const [selectedLotId, setSelectedLotId] = useState<number | null>(null);
+  const [selectedLotId, setSelectedLotId] = useState<number | 'ALL'>('ALL');
   const [loadingLots, setLoadingLots] = useState(true);
 
   // Tabs: 'logs' (Lịch sử duyệt checkin/checkout) | 'active' (Gate/Trong ca) | 'pending' (Chờ duyệt)
@@ -70,12 +70,14 @@ export const OwnerBookingsPage: React.FC = () => {
     setExportingCsv(true);
     try {
       let csvContent = '\uFEFF'; // UTF-8 BOM
-      const selectedLotName = lots.find((l) => l.id === selectedLotId)?.name || `Lot_${selectedLotId}`;
+      const selectedLotName = selectedLotId === 'ALL'
+        ? 'Tất cả bãi xe'
+        : (lots.find((l) => l.id === selectedLotId)?.name || `Lot_${selectedLotId}`);
       const nowStr = new Date().toISOString().slice(0, 10);
-      let filename = `Nhat_ky_booking_${selectedLotId || 'all'}_${nowStr}.csv`;
+      let filename = `Nhat_ky_booking_${selectedLotId === 'ALL' ? 'all' : selectedLotId}_${nowStr}.csv`;
 
       if (activeTab === 'logs') {
-        filename = `Lich_su_phe_duyet_${selectedLotId || 'all'}_${nowStr}.csv`;
+        filename = `Lich_su_phe_duyet_${selectedLotId === 'ALL' ? 'all' : selectedLotId}_${nowStr}.csv`;
         const headers = ['Mã Đặt Chỗ', 'Biển Số Xe', 'Bãi Xe', 'Kết Quả Duyệt', 'Lý Do', 'Mã Người Duyệt', 'Thời Gian'];
         const rows = approvalLogs.map((log) => [
           `"${log.bookingCode || ''}"`,
@@ -88,7 +90,7 @@ export const OwnerBookingsPage: React.FC = () => {
         ]);
         csvContent += [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
       } else {
-        filename = `Nhat_ky_xe_ra_vao_${selectedLotId || 'all'}_${nowStr}.csv`;
+        filename = `Nhat_ky_xe_ra_vao_${selectedLotId === 'ALL' ? 'all' : selectedLotId}_${nowStr}.csv`;
         const headers = ['Mã Đặt Chỗ', 'Biển Số Xe', 'Loại Xe', 'Vị Trí Ô Đỗ', 'Thời Gian Vào', 'Thời Gian Ra', 'Trạng Thái', 'Quá Giờ', 'Tổng Tiền (VNĐ)'];
         const rows = gateBookings.map((item) => [
           `"${item.code || ''}"`,
@@ -133,7 +135,7 @@ export const OwnerBookingsPage: React.FC = () => {
         if (data && data.length > 0) {
           const lotIdParam = searchParams.get('lotId');
           const matched = data.find((l) => String(l.id) === lotIdParam);
-          setSelectedLotId(matched ? matched.id : data[0].id);
+          setSelectedLotId(matched ? matched.id : 'ALL');
         }
       })
       .catch(() => {
@@ -150,7 +152,6 @@ export const OwnerBookingsPage: React.FC = () => {
 
   // 2. Tải danh sách Gate bookings (Trong ca trực)
   const loadGateBookings = useCallback(async () => {
-    if (!selectedLotId) return;
     setLoadingGate(true);
     try {
       const now = new Date();
@@ -158,28 +159,42 @@ export const OwnerBookingsPage: React.FC = () => {
       const fromUtc = new Date(now.getTime() - 24 * 3600 * 1000).toISOString();
       const toUtc = new Date(now.getTime() + 48 * 3600 * 1000).toISOString();
 
-      const data = await ownerBookingsApi.getGateBookings({
-        parkingLotId: selectedLotId,
-        fromUtc,
-        toUtc,
-        search: gateSearchText.trim() || undefined,
-        gracePeriodMinutes: 15,
-      });
-      setGateBookings(data || []);
+      if (selectedLotId === 'ALL') {
+        const results = await Promise.all(
+          lots.map((lot) =>
+            ownerBookingsApi.getGateBookings({
+              parkingLotId: lot.id,
+              fromUtc,
+              toUtc,
+              search: gateSearchText.trim() || undefined,
+              gracePeriodMinutes: 15,
+            }).catch(() => [])
+          )
+        );
+        setGateBookings(results.flat());
+      } else {
+        const data = await ownerBookingsApi.getGateBookings({
+          parkingLotId: selectedLotId,
+          fromUtc,
+          toUtc,
+          search: gateSearchText.trim() || undefined,
+          gracePeriodMinutes: 15,
+        });
+        setGateBookings(data || []);
+      }
     } catch {
       setGateBookings([]);
     } finally {
       setLoadingGate(false);
     }
-  }, [selectedLotId, gateSearchText]);
+  }, [selectedLotId, lots, gateSearchText]);
 
   // 3. Tải Lịch sử phê duyệt (Approval Logs)
   const loadApprovalLogs = useCallback(async () => {
-    if (!selectedLotId) return;
     setLoadingLogs(true);
     try {
       const data = await ownerBookingsApi.getApprovalLogs({
-        parkingLotId: selectedLotId,
+        parkingLotId: selectedLotId === 'ALL' ? undefined : selectedLotId,
         result: logResultFilter === 'ALL' ? undefined : logResultFilter,
       });
       setApprovalLogs(data || []);
@@ -244,7 +259,10 @@ export const OwnerBookingsPage: React.FC = () => {
     }
   };
 
-  const selectedLot = useMemo(() => lots.find((l) => l.id === selectedLotId), [lots, selectedLotId]);
+  const selectedLot = useMemo(() => {
+    if (selectedLotId === 'ALL') return null;
+    return lots.find((l) => l.id === selectedLotId);
+  }, [lots, selectedLotId]);
 
   const formatVnd = (amount?: number) => {
     if (!amount) return '0 ₫';
@@ -294,20 +312,17 @@ export const OwnerBookingsPage: React.FC = () => {
           <div className="flex items-center gap-2 bg-white px-3.5 py-2.5 rounded-xl border border-slate-200 shadow-xs h-11">
             <span className="material-symbols-outlined text-[18px] text-blue-600">domain</span>
             <select
-              value={selectedLotId || ''}
-              onChange={(e) => setSelectedLotId(Number(e.target.value))}
+              value={selectedLotId}
+              onChange={(e) => setSelectedLotId(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
               disabled={loadingLots || lots.length === 0}
               className="text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer pr-2"
             >
-              {lots.length === 0 ? (
-                <option value="">Chưa có bãi xe</option>
-              ) : (
-                lots.map((lot) => (
-                  <option key={lot.id} value={lot.id}>
-                    {lot.name} (#{lot.id})
-                  </option>
-                ))
-              )}
+              <option value="ALL">Tất cả bãi đỗ xe</option>
+              {lots.map((lot) => (
+                <option key={lot.id} value={lot.id}>
+                  {lot.name} (#{lot.id})
+                </option>
+              ))}
             </select>
           </div>
 
