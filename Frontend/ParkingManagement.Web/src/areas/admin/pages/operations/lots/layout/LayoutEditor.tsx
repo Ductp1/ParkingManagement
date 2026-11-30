@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { adminLayoutApi } from '@/api/adminLayoutApi';
 import { ActionDialog } from '../../../../components/ActionDialog';
 import { AdminButton } from '../../../../components/AdminButton';
@@ -43,12 +43,12 @@ import {
   removeLastSlots,
 } from './layoutModel';
 import { useLayoutEditing, type Tool } from './useLayoutEditing';
+import { useLayoutShortcuts } from './useLayoutShortcuts';
 
 const Layout3DView = lazy(() => import('./Layout3DView'));
 
 const TOOLS: Tool[] = ['select', ...PAINT_TYPES, 'arrow', 'eraser'];
 const SIDES: Side[] = ['top', 'bottom', 'left', 'right'];
-const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const options = (values: readonly string[]) => values.map((v) => ({ value: v, label: humanizeEnum(v) }));
@@ -117,38 +117,7 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
   const newPrefix = prefix.trim().toUpperCase();
   const renamable = newPrefix && newPrefix !== usedPrefix ? model.cells.filter((c) => isSlot(c) && slotCode(c).startsWith(usedPrefix)).length : 0;
 
-  // Phím tắt nghe ở window vì Safari không focus nút khi bấm chuột. Ref giữ trạng thái mới nhất.
-  const shortcuts = useRef({ editing, dialog });
-  useEffect(() => {
-    shortcuts.current = { editing, dialog };
-  });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const { editing: current, dialog: open } = shortcuts.current;
-      const target = e.target as HTMLElement;
-      if (open || target.closest?.('input, textarea, select, [role="dialog"]')) return;
-      const command = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
-      if (command && (key === 'z' || key === 'y')) {
-        e.preventDefault();
-        if (key === 'y' || e.shiftKey) current.redo();
-        else current.undo();
-        return;
-      }
-      if (e.key === 'Escape') current.clearSelection();
-      if (!current.selected.length) return;
-      if (key === 'r' && !command) return current.rotateSelection();
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault();
-        current.deleteSelection();
-      } else if (ARROWS[e.key]) {
-        e.preventDefault();
-        current.nudge(...ARROWS[e.key]);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useLayoutShortcuts(editing, dialog !== null);
 
   const run = async (kind: 'save' | 'discard', action: () => Promise<unknown>, done: () => void) => {
     setBusy(kind);

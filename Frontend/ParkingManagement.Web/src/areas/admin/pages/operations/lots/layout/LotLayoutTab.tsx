@@ -36,11 +36,7 @@ const summary = (dto: FloorLayoutDto) => {
  * Operations / Parking Lots / Detail – tab Layout: sơ đồ đang áp dụng của từng tầng (2D như tài xế thấy, hoặc 3D dựng từ 2D);
  * Admin thiết kế lại, thêm tầng, khôi phục phiên bản cũ. Dữ liệu và việc đồng bộ ô đỗ thuộc ParkingService (US-059 / US-060).
  */
-export const LayoutTab: React.FC<{
-  lotId: number;
-  /** Màn chủ bãi: thêm tầng và phiên bản dùng màn riêng của chủ bãi, vật trang trí chỉ Admin sửa. */
-  ownerMode?: boolean;
-}> = ({ lotId, ownerMode = false }) => {
+export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
   const toast = useAdminToast();
   const tree = useAdminQuery(() => adminOperationsApi.getParkingLotHierarchy(lotId), [lotId]);
   const floorRefs = (tree.data?.zones ?? []).flatMap((zone) => zone.floors.map((floor) => ({ zone, floor })));
@@ -90,13 +86,11 @@ export const LayoutTab: React.FC<{
         <StateBlock
           type="empty"
           title="No layout yet"
-          message={ownerMode ? 'This lot has no floors. Add a zone and a floor first.' : 'This lot has no floors. Add one to design its layout.'}
+          message="This lot has no floors. Add one to design its layout."
         />
-        {!ownerMode && (
-          <AdminButton icon="plus" onClick={() => setDialog('floor')}>
-            Add floor
-          </AdminButton>
-        )}
+        <AdminButton icon="plus" onClick={() => setDialog('floor')}>
+          Add floor
+        </AdminButton>
         {addFloor}
       </div>
     );
@@ -167,16 +161,12 @@ export const LayoutTab: React.FC<{
             </AdminButton>
           ))}
         </div>
-        {!ownerMode && (
-          <>
-            <AdminButton variant="ghost" icon="clock" onClick={() => setDialog('versions')}>
-              Versions
-            </AdminButton>
-            <AdminButton variant="secondary" icon="plus" onClick={() => setDialog('floor')}>
-              Add floor
-            </AdminButton>
-          </>
-        )}
+        <AdminButton variant="ghost" icon="clock" onClick={() => setDialog('versions')}>
+          Versions
+        </AdminButton>
+        <AdminButton variant="secondary" icon="plus" onClick={() => setDialog('floor')}>
+          Add floor
+        </AdminButton>
         <AdminButton icon="edit" onClick={() => setEditing(true)}>
           Edit layout
         </AdminButton>
@@ -199,7 +189,7 @@ export const LayoutTab: React.FC<{
         </div>
       </Panel>
       {view === '3d' && decorations.status === 'error' && <Banner tone="warning">{`Could not load decorations: ${decorations.error?.message ?? ''}`}</Banner>}
-      {view === '3d' && !ownerMode && decorations.data && (
+      {view === '3d' && decorations.data && (
         <DecorationsPanel key={floor.floorId} lotId={lotId} floor={floor} decorations={decorations.data} onChanged={decorations.refetch} />
       )}
       <Banner tone="info">

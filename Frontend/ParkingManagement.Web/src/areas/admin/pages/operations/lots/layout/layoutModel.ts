@@ -465,23 +465,44 @@ export const diffSlots = (published: LayoutModel, draft: LayoutModel): LayoutDif
   return diff;
 };
 
-const listed = (items: string[]) => (items.length > 5 ? `${items.slice(0, 5).join(', ')} and ${items.length - 5} more` : items.join(', '));
+/** Câu chữ của validateLayout – luật dùng chung, mỗi cổng một ngôn ngữ (Admin: tiếng Anh, chủ bãi: tiếng Việt). */
+export const EN_LAYOUT_MESSAGES = {
+  listed: (items: string[]) => (items.length > 5 ? `${items.slice(0, 5).join(', ')} and ${items.length - 5} more` : items.join(', ')),
+  cellAt: (type: string, column: number, row: number) => `${type} at column ${column}, row ${row}`,
+  outside: (list: string) => `Outside the grid: ${list}.`,
+  and: ' and ',
+  overlapping: (list: string) => `Overlapping cells: ${list}.`,
+  noCode: (n: number) => `${n} slot(s) have no code.`,
+  duplicates: (list: string) => `Duplicate slot codes: ${list}.`,
+  inUse: (list: string) => `Occupied or reserved slots cannot be removed or renamed: ${list}.`,
+  unreachable: (n: number, list: string) => `${n} slot(s) do not touch a road: ${list}.`,
+  noEntry: 'No entry or ramp on this floor.',
+  deadEnds: (n: number, list: string) => `${n} arrow(s) point into a wall, slot or edge: ${list}.`,
+  rampNoFloor: (column: number, row: number, target: 'up' | 'down') =>
+    `Ramp at column ${column}, row ${row} goes ${target} but there is no floor ${target === 'up' ? 'above' : 'below'}.`,
+  rampNoDirection: (column: number, row: number) => `Ramp at column ${column}, row ${row} has no uphill direction.`,
+  rampNoLanding: (column: number, row: number, floors: string, x: number, y: number) =>
+    `Ramp at column ${column}, row ${row} does not end on a road on ${floors} (column ${x}, row ${y}).`,
+};
+export type LayoutMessages = typeof EN_LAYOUT_MESSAGES;
 
 /** errors chặn lưu / xuất bản (cùng quy tắc ParkingService); warnings chỉ nhắc. */
 export const validateLayout = (
   model: LayoutModel,
   published: LayoutModel,
   /** Tầng đang vẽ và mọi tầng của bãi – để kiểm ramp nối tầng. */
-  building?: { floorId: number; level: number; floors: FloorModel[] }
+  building?: { floorId: number; level: number; floors: FloorModel[] },
+  text: LayoutMessages = EN_LAYOUT_MESSAGES
 ): { errors: string[]; warnings: string[] } => {
+  const { listed } = text;
   const errors: string[] = [];
   const warnings: string[] = [];
-  const name = (c: LayoutCellDto) => slotCode(c) || `${c.type} at column ${c.x + 1}, row ${c.y + 1}`;
+  const name = (c: LayoutCellDto) => slotCode(c) || text.cellAt(c.type, c.x + 1, c.y + 1);
 
   const outside = model.cells.filter(
     (c) => c.x < 0 || c.y < 0 || c.x + c.widthCells > model.columns || c.y + c.heightCells > model.rows
   );
-  if (outside.length) errors.push(`Outside the grid: ${listed(outside.map(name))}.`);
+  if (outside.length) errors.push(text.outside(listed(outside.map(name))));
 
   const taken = new Map<string, LayoutCellDto>();
   const overlaps = new Set<string>();
@@ -490,28 +511,28 @@ export const validateLayout = (
       for (let dy = 0; dy < c.heightCells; dy += 1) {
         const key = `${c.x + dx},${c.y + dy}`;
         const other = taken.get(key);
-        if (other) overlaps.add(`${name(other)} and ${name(c)}`);
+        if (other) overlaps.add(`${name(other)}${text.and}${name(c)}`);
         else taken.set(key, c);
       }
     }
   }
-  if (overlaps.size) errors.push(`Overlapping cells: ${listed([...overlaps])}.`);
+  if (overlaps.size) errors.push(text.overlapping(listed([...overlaps])));
 
   const slots = model.cells.filter(isSlot);
   const noCode = slots.filter((c) => !slotCode(c));
-  if (noCode.length) errors.push(`${noCode.length} slot(s) have no code.`);
+  if (noCode.length) errors.push(text.noCode(noCode.length));
   const seen = new Set<string>();
   const duplicates = new Set<string>();
   for (const code of slots.map(slotCode).filter(Boolean)) {
     if (seen.has(code)) duplicates.add(code);
     seen.add(code);
   }
-  if (duplicates.size) errors.push(`Duplicate slot codes: ${listed([...duplicates])}.`);
+  if (duplicates.size) errors.push(text.duplicates(listed([...duplicates])));
 
   const inUse = published.cells.filter(
     (c) => isSlot(c) && (c.state === 'Occupied' || c.state === 'Reserved') && !seen.has(slotCode(c))
   );
-  if (inUse.length) errors.push(`Occupied or reserved slots cannot be removed or renamed: ${listed(inUse.map(slotCode))}.`);
+  if (inUse.length) errors.push(text.inUse(listed(inUse.map(slotCode))));
 
   const drivable = (x: number, y: number) => DRIVABLE.has(taken.get(`${x},${y}`)?.type ?? '');
   const unreachable = slots.filter((c) => {
@@ -521,15 +542,15 @@ export const validateLayout = (
       if (drivable(c.x - 1, c.y + dy) || drivable(c.x + c.widthCells, c.y + dy)) return false;
     return true;
   });
-  if (unreachable.length) warnings.push(`${unreachable.length} slot(s) do not touch a road: ${listed(unreachable.map(name))}.`);
-  if (!model.cells.some((c) => c.type === 'entry' || c.type === 'ramp')) warnings.push('No entry or ramp on this floor.');
+  if (unreachable.length) warnings.push(text.unreachable(unreachable.length, listed(unreachable.map(name))));
+  if (!model.cells.some((c) => c.type === 'entry' || c.type === 'ramp')) warnings.push(text.noEntry);
 
   const deadEnds = model.cells.filter((c) => {
     const d = c.type === 'road' ? directionOf(c) : null;
     return d !== null && !drivable(c.x + DIRECTION_STEP[d][0], c.y + DIRECTION_STEP[d][1]);
   });
-  if (deadEnds.length) warnings.push(`${deadEnds.length} arrow(s) point into a wall, slot or edge: ${listed(deadEnds.map(name))}.`);
-  if (building) warnings.push(...rampWarnings(model, building));
+  if (deadEnds.length) warnings.push(text.deadEnds(deadEnds.length, listed(deadEnds.map(name))));
+  if (building) warnings.push(...rampWarnings(model, building, text));
   return { errors, warnings };
 };
 
@@ -540,23 +561,22 @@ const adjacentFloors = (building: { floorId: number; level: number; floors: Floo
   return others.filter((f) => f.level === nearest);
 };
 
-const rampWarnings = (model: LayoutModel, building: { floorId: number; level: number; floors: FloorModel[] }): string[] =>
+const rampWarnings = (model: LayoutModel, building: { floorId: number; level: number; floors: FloorModel[] }, text: LayoutMessages): string[] =>
   model.cells
     .filter((c) => c.type === 'ramp')
     .flatMap((c) => {
-      const where = `Ramp at column ${c.x + 1}, row ${c.y + 1}`;
       const target = rampTargetOf(c);
       const floors = adjacentFloors(building, target);
-      if (!floors.length) return [`${where} goes ${target} but there is no floor ${target === 'up' ? 'above' : 'below'}.`];
+      if (!floors.length) return [text.rampNoFloor(c.x + 1, c.y + 1, target)];
       const d = directionOf(c);
-      if (!d) return [`${where} has no uphill direction.`];
+      if (!d) return [text.rampNoDirection(c.x + 1, c.y + 1)];
       // Đầu ramp ở tầng đích: ramp lên đáp ở phía hướng lên dốc, ramp xuống đáp ở phía ngược lại.
       const [dx, dy] = DIRECTION_STEP[d];
       const sign = target === 'up' ? 1 : -1;
       const x = sign * dx > 0 ? c.x + c.widthCells : sign * dx < 0 ? c.x - 1 : c.x;
       const y = sign * dy > 0 ? c.y + c.heightCells : sign * dy < 0 ? c.y - 1 : c.y;
       const lands = floors.some((f) => DRIVABLE.has(cellAt(f.model, x, y)?.type ?? ''));
-      return lands ? [] : [`${where} does not end on a road on ${floors.map((f) => f.floorName).join(' / ')} (column ${x + 1}, row ${y + 1}).`];
+      return lands ? [] : [text.rampNoLanding(c.x + 1, c.y + 1, floors.map((f) => f.floorName).join(' / '), x + 1, y + 1)];
     });
 
 /**

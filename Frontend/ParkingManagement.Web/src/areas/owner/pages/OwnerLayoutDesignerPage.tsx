@@ -1,9 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import '@/areas/admin/theme/admin.css';
-import { AdminToastProvider } from '@/areas/admin/components/AdminToastProvider';
-// shortcut: dùng thẳng trình thiết kế của Admin Portal (giao diện tiếng Anh); tách ra components/layout-designer khi nhóm đồng ý.
-import { LayoutTab } from '@/areas/admin/pages/operations/lots/layout/LotLayoutTab';
+import { OwnerLayoutDesigner } from '../components/layout-designer/OwnerLayoutDesigner';
 
 /** US-059: chủ bãi thiết kế sơ đồ bãi của mình (kể cả khi hồ sơ KYB đang duyệt). Máy chủ chỉ cho đúng chủ bãi sửa. */
 export function OwnerLayoutDesignerPage() {
@@ -18,16 +15,12 @@ export function OwnerLayoutDesignerPage() {
         </Link>
         <h1 className="text-3xl font-extrabold text-slate-900">Thiết kế sơ đồ bãi</h1>
         <p className="text-sm text-slate-500">
-          Vẽ đường, cổng, ramp và ô đỗ cho từng tầng, lưu nháp rồi bấm Publish để áp dụng. Thêm khu vực / tầng và xem phiên bản cũ ở tab
-          “Sơ đồ &amp; Phân tầng”.
+          Thêm tầng, vẽ đường, cổng, dốc và ô đỗ, lưu nháp rồi bấm Xuất bản để áp dụng. Xem và khôi phục phiên bản cũ ở tab “Sơ đồ &amp; Phân
+          tầng”.
         </p>
       </header>
       {valid ? (
-        <div className="admin-scope">
-          <AdminToastProvider>
-            <LayoutTab key={lotId} lotId={lotId} ownerMode />
-          </AdminToastProvider>
-        </div>
+        <OwnerLayoutDesigner key={lotId} lotId={lotId} />
       ) : (
         <p role="alert" className="text-sm font-semibold text-rose-700">Không tìm thấy bãi xe. Hãy chọn lại ở trang Quản lý bãi xe.</p>
       )}
