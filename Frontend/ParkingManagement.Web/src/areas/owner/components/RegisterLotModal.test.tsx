@@ -35,7 +35,7 @@ describe('RegisterLotModal', () => {
 
   it('needs a pin on the map before creating the lot', async () => {
     fill();
-    fireEvent.change(screen.getByPlaceholderText('VD: 720A Điện Biên Phủ, Phường 22'), { target: { value: '1 Đường Mẫu' } });
+    fireEvent.change(screen.getByPlaceholderText('VD: 720A Điện Biên Phủ'), { target: { value: '1 Đường Mẫu' } });
     fireEvent.click(screen.getByRole('button', { name: /Đăng ký Bãi Đỗ Xe/ }));
     expect(await screen.findByText('Vui lòng ghim vị trí bãi trên bản đồ.')).toBeTruthy();
     expect(h.create).not.toHaveBeenCalled();
@@ -49,7 +49,8 @@ describe('RegisterLotModal', () => {
     h.create.mockResolvedValue({ id: 5 });
     fill();
     h.on.click({ latlng: { lat: 10.8407812, lng: 106.7975461, wrap: () => ({ lng: 106.7975461 }) } });
-    await waitFor(() => expect(screen.getByDisplayValue('1 Đường Mẫu, Phường Mẫu')).toBeTruthy());
+    await waitFor(() => expect(screen.getByDisplayValue('1 Đường Mẫu')).toBeTruthy());
+    expect(screen.getByDisplayValue('Phường Mẫu')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Mở cửa 24/7'));
     fireEvent.click(screen.getByRole('button', { name: /Đăng ký Bãi Đỗ Xe/ }));
 
@@ -57,9 +58,9 @@ describe('RegisterLotModal', () => {
     expect(h.create.mock.calls[0][0]).toMatchObject({
       latitude: 10.840781,
       longitude: 106.797546,
-      address: '1 Đường Mẫu, Phường Mẫu',
+      address: '1 Đường Mẫu',
       city: 'Thành phố Hồ Chí Minh',
-      district: null,
+      district: 'Phường Mẫu',
       openTime: '00:00:00',
       closeTime: '00:00:00',
     });

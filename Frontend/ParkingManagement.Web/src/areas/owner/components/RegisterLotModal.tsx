@@ -28,7 +28,7 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('TP. Hồ Chí Minh');
-  // Từ 01/07/2025 TP.HCM bỏ cấp quận → để trống, tuỳ chọn.
+  // Từ 01/07/2025 bỏ cấp quận/huyện: ô này là phường/xã (vẫn gửi trong trường `district` của BE), tuỳ chọn.
   const [district, setDistrict] = useState('');
   // Toạ độ chỉ lấy từ ghim trên bản đồ (mục 1) – không mặc định Quận 1 nữa.
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
@@ -180,19 +180,19 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
                 disabled={busy}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="VD: 720A Điện Biên Phủ, Phường 22"
+                placeholder="VD: 720A Điện Biên Phủ"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-hidden focus:border-blue-600"
               />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Quận / Huyện
+                Phường / Xã
               </label>
               <input
                 disabled={busy}
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
-                placeholder="VD: Bình Thạnh"
+                placeholder="VD: Phường Long Bình"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-hidden focus:border-blue-600"
               />
             </div>
@@ -245,7 +245,9 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
               initial={pin}
               onPick={(lat, lng) => setPin({ lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) })}
               onAddress={(found) => {
-                if (found.street || found.ward) setAddress([found.street, found.ward].filter(Boolean).join(', '));
+                // Hợp đồng ghép địa chỉ + phường + tỉnh, nên ô địa chỉ không lặp lại phường.
+                if (found.street) setAddress(found.street);
+                if (found.ward) setDistrict(found.ward);
                 if (found.province) setCity(found.province);
               }}
             />

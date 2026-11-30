@@ -37,7 +37,11 @@ function useNoReferrer() {
     meta.name = 'referrer';
     meta.content = 'no-referrer';
     document.head.appendChild(meta);
-    return () => meta.remove();
+    return () => {
+      // Gỡ thẻ không trả lại chính sách cũ: phải đặt lại, nếu không cả phiên SPA mất Referer (bản đồ OpenStreetMap bị chặn).
+      meta.content = 'strict-origin-when-cross-origin';
+      meta.remove();
+    };
   }, []);
 }
 

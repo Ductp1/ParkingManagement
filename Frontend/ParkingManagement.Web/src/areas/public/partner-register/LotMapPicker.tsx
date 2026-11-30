@@ -53,6 +53,7 @@ function LotMap({ onAddress, onPick, initial }: LotMapProps) {
     if (start) marker.current = L.circleMarker([start.lat, start.lng], { radius: 8, color: '#2c5cf2', fillOpacity: 0.8 }).addTo(map);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
+      referrerPolicy: 'strict-origin-when-cross-origin', // OSM chặn yêu cầu không có Referer
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
     map.on('click', (e: L.LeafletMouseEvent) => void pick(map, e.latlng));

@@ -22,6 +22,7 @@ export function PinMap({ points, label, className }: { points: MapPoint[]; label
     map.setView(parsed[0].at, 17);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
+      referrerPolicy: 'strict-origin-when-cross-origin', // OSM chặn yêu cầu không có Referer
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
     parsed.forEach((p) => L.circleMarker(p.at, { radius: 6, color: p.color, fillOpacity: 0.8 }).addTo(map));

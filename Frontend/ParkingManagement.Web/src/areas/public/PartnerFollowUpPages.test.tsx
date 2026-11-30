@@ -185,6 +185,17 @@ describe('PartnerApplyEditPage (T4, Figma 221:157)', () => {
 describe('OwnerActivatePage (U4 / U5)', () => {
   const info = { fullName: 'Trần Văn Minh', email: 'minh@example.vn', businessName: 'Công ty TNHH Bãi xe Thủ Đức', expiresAtUtc: '2026-11-23T03:00:00Z' };
 
+  it('restores the referrer policy when leaving the page (map tiles need a Referer)', () => {
+    h.validate.mockResolvedValue(info);
+    open('/owner/activate', '#token=act_789', <OwnerActivatePage />);
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="referrer"]')!;
+
+    cleanup();
+
+    expect(meta.content).toBe('strict-origin-when-cross-origin');
+    expect(document.querySelector('meta[name="referrer"]')).toBeNull();
+  });
+
   it('checks the link, shows live password rules, enables submit only when valid, then sends the email to login via router state', async () => {
     const user = userEvent.setup();
     h.validate.mockResolvedValue(info);
