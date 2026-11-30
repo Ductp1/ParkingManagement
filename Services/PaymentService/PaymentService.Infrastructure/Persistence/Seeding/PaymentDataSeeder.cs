@@ -144,6 +144,34 @@ public sealed class PaymentDataSeeder(ILogger<PaymentDataSeeder> logger) : IData
                 new Holiday { Date = new DateOnly(2026, 9, 3), Name = "Quốc khánh (nghỉ liền kề)" });
         }
 
+        // Bảng giá demo cho Bãi xe Saigon Centre (Takashimaya) – lotId = 6 (idempotent trên DB cũ)
+        const int saigonCentreLotId = 6;
+        if (!await db.RateCards.AnyAsync(r => r.ParkingLotId == saigonCentreLotId, cancellationToken))
+        {
+            var scCard = new RateCard
+            {
+                ParkingLotId = saigonCentreLotId,
+                OwnerProfileId = DemoIds.OwnerVincom,
+                Name = "Bảng giá tiêu chuẩn 2026 – Saigon Centre",
+                EffectiveFromUtc = DateTime.UtcNow.AddDays(-30),
+                OvernightSurcharge = 35000,
+                WeekendMultiplier = 1.2m,
+                HolidayMultiplier = 1.5m,
+                OversizedMultiplier = 1.5m,
+                OverstayMultiplier = 1.5m,
+                MaxDailyAmount = 350000
+            };
+            var order = 0;
+            foreach (var t in Enum.GetValues<VehicleType>())
+            {
+                var isBike = t == VehicleType.Motorbike;
+                scCard.Rules.Add(new RateRule { VehicleType = t, FromMinute = 0, ToMinute = 60, BlockMinutes = 60, PricePerBlock = isBike ? 10000 : 35000, SortOrder = ++order });
+                scCard.Rules.Add(new RateRule { VehicleType = t, FromMinute = 60, ToMinute = 240, BlockMinutes = 60, PricePerBlock = isBike ? 5000 : 25000, SortOrder = ++order });
+                scCard.Rules.Add(new RateRule { VehicleType = t, FromMinute = 240, ToMinute = null, BlockMinutes = 60, PricePerBlock = isBike ? 5000 : 20000, SortOrder = ++order });
+            }
+            db.RateCards.Add(scCard);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
     }
 }
