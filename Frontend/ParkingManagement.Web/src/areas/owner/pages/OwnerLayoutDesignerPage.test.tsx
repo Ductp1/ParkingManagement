@@ -79,6 +79,19 @@ describe('Owner layout designer', () => {
     expect(await screen.findByText('Đã xuất bản sơ đồ Tầng trệt.')).toBeTruthy();
   });
 
+  it('goes back to KYB step 3 when opened from the KYB wizard', () => {
+    h.hierarchy.mockResolvedValue(withFloor);
+    h.getLayout.mockResolvedValue(empty);
+    render(
+      <MemoryRouter initialEntries={['/owner/lots/9/layout?from=kyb']}>
+        <Routes>
+          <Route path="/owner/lots/:lotId/layout" element={<OwnerLayoutDesignerPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Quay lại hồ sơ KYB (bước 3)' }).getAttribute('href')).toBe('/owner/kyb?lotId=9&step=3');
+  });
+
   it('has no 3D, version or decoration controls', async () => {
     h.hierarchy.mockResolvedValue(withFloor);
     h.getLayout.mockResolvedValue(empty);

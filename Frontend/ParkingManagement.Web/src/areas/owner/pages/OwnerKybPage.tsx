@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Building2,
@@ -35,6 +35,7 @@ import { RegisterLotModal } from '../components/RegisterLotModal';
 import { useAuthorizedFileUrl } from '@/utils/authorizedFile';
 import type { UploadedDocumentInfo } from '@/api/fileUploadApi';
 import { toLocalDateTimeInput } from '../utils/localDateTime';
+import { useDraftAutosave } from '../hooks/useDraftAutosave';
 import { openAuthorizedFile } from '@/utils/authorizedFile';
 import { ownerPricingApi, type RateCardDetailDto } from '@/api/ownerPricingApi';
 import { RateCardModal } from '../components/pricing/RateCardModal';
@@ -112,6 +113,11 @@ export const OwnerKybPage: React.FC = () => {
   const [licenseChoice, setLicenseChoice] = useState<'partner' | 'upload' | null>(null);
   // Bảng giá của bãi (Q9 bước 3, Q3). null = chưa tải / lỗi tải.
   const [rateCards, setRateCards] = useState<RateCardDetailDto[] | null>(null);
+  // Bãi đã tải xong bảng giá (kể cả lỗi) – cần trước khi chọn bước làm tiếp.
+  const [rateCardsLot, setRateCardsLot] = useState<number | null>(null);
+  // ?step= khi quay lại từ trang khác (trình thiết kế sơ đồ, nút Back của trình duyệt).
+  const requestedStep = useRef(Number(searchParams.get('step')) || 0);
+  const [resumedLot, setResumedLot] = useState<number | null>(null);
   const [isRateCardModalOpen, setIsRateCardModalOpen] = useState(false);
 
   useEffect(() => {
@@ -120,7 +126,11 @@ export const OwnerKybPage: React.FC = () => {
 
   const loadRateCards = useCallback((lotId: number) => {
     setRateCards(null);
-    ownerPricingApi.getRateCardsByLot(lotId).then(setRateCards, () => setRateCards(null));
+    setRateCardsLot(null);
+    ownerPricingApi
+      .getRateCardsByLot(lotId)
+      .then(setRateCards, () => setRateCards(null))
+      .finally(() => setRateCardsLot(lotId));
   }, []);
 
   // 1. Tải danh sách bãi đỗ khi mở trang
@@ -278,11 +288,22 @@ export const OwnerKybPage: React.FC = () => {
       setCompletedSteps([]);
       setCurrentStep(1);
       setIsEditMode(false);
+      setResumedLot(null);
       void loadKybApplication(selectedLotId);
       loadRateCards(selectedLotId);
-      setSearchParams({ lotId: selectedLotId.toString() });
     }
-  }, [selectedLotId, loadKybApplication, loadRateCards, setSearchParams]);
+  }, [selectedLotId, loadKybApplication, loadRateCards]);
+
+  // Địa chỉ trang giữ bãi + bước đang làm, để quay lại đúng chỗ.
+  useEffect(() => {
+    if (!selectedLotId) return;
+    const lotId = String(selectedLotId);
+    if (resumedLot !== selectedLotId) {
+      if (searchParams.get('lotId') !== lotId) setSearchParams({ lotId });
+    } else if (searchParams.get('lotId') !== lotId || searchParams.get('step') !== String(currentStep)) {
+      setSearchParams({ lotId, step: String(currentStep) }, { replace: true });
+    }
+  }, [selectedLotId, resumedLot, currentStep, searchParams, setSearchParams]);
 
   // Trạng thái khóa của hồ sơ (mở khóa khi người dùng bật chế độ chỉnh sửa)
   const isLocked = useMemo(() => {
@@ -346,6 +367,54 @@ export const OwnerKybPage: React.FC = () => {
     isLargeLot,
     fieldSurveyAt: fieldSurveyAtUtc,
   };
+  const kybLoaded = !loadingKyb && kybData !== null && kybData.parkingLotId === selectedLotId;
+  const editable = kybLoaded && ['Draft', 'NeedsMoreInfo', 'Rejected'].includes(kybData.status);
+
+  // Mở lại hồ sơ nháp: vào thẳng bước còn dang dở (hoặc bước được yêu cầu nếu các bước trước đã đủ).
+  useEffect(() => {
+    if (!kybLoaded || partnerDocs === undefined || rateCardsLot !== selectedLotId || resumedLot === selectedLotId) return;
+    setResumedLot(selectedLotId);
+    const wanted = requestedStep.current;
+    requestedStep.current = 0;
+    if (!editable || (kybData.status !== 'Draft' && !wanted)) return;
+    const firstOpen = firstKybError(wizardState)?.step ?? 4;
+    setCompletedSteps(Array.from({ length: firstOpen - 1 }, (_, i) => i + 1));
+    setCurrentStep(wanted ? Math.min(Math.max(wanted, 1), firstOpen) : firstOpen);
+  });
+
+  // Tệp và dữ liệu đã nhập được lưu nháp ngay, rời trang không mất.
+  const draft = {
+    license: businessLicenseUrl.trim(),
+    licenseChoice,
+    photos: sitePhotos.map((p) => p.url),
+    latitude: photoLatitude,
+    longitude: photoLongitude,
+    fire: fireSafetyCertificateUrl.trim(),
+    surveyAt: fieldSurveyAtUtc,
+    note: fieldSurveyNote.trim(),
+  };
+  const autosave = useDraftAutosave({
+    scope: selectedLotId,
+    value: draft,
+    loaded: kybLoaded,
+    enabled: editable && !busyAction,
+    save: async (current, saved) => {
+      // Server giữ nguyên trường gửi null; chuỗi / mảng rỗng mới là xóa.
+      const text = (now: string, before: string) => now || (before ? '' : null);
+      const updated = await ownerKybApi.saveDraft(selectedLotId!, {
+        ownerProfileId,
+        businessLicenseUrl: usePartnerLicense ? null : text(current.license, saved.license),
+        usePartnerBusinessLicense: partnerDocs === undefined ? null : usePartnerLicense,
+        sitePhotoUrls: current.photos.length > 0 ? current.photos : saved.photos.length > 0 ? [] : null,
+        photoLatitude: current.latitude,
+        photoLongitude: current.longitude,
+        fireSafetyCertificateUrl: text(current.fire, saved.fire),
+        fieldSurveyAtUtc: current.surveyAt ? new Date(current.surveyAt).toISOString() : null,
+        fieldSurveyNote: text(current.note, saved.note),
+      });
+      setKybData(updated);
+    },
+  });
   const usableRateCard =
     rateCards?.find((r) => rateCardPhase(r) === 'current') ?? rateCards?.find((r) => rateCardPhase(r) === 'scheduled') ?? null;
 
@@ -877,7 +946,7 @@ export const OwnerKybPage: React.FC = () => {
                       </span>
                     </div>
                   </div>
-                  <Link to={`/owner/lots/${selectedLot.id}/layout`} className="text-xs font-bold text-blue-700 hover:underline">
+                  <Link to={`/owner/lots/${selectedLot.id}/layout?from=kyb`} className="text-xs font-bold text-blue-700 hover:underline">
                     Thiết kế sơ đồ bãi →
                   </Link>
                 </div>
@@ -1042,6 +1111,12 @@ export const OwnerKybPage: React.FC = () => {
                   </button>
                 )}
               </div>
+
+              {autosave.error && (
+                <p role="alert" className="text-xs font-semibold text-rose-700">
+                  Chưa tự lưu được nháp: {autosave.error}
+                </p>
+              )}
 
               {/* Nhóm nút hành động chính */}
               <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap justify-end">
