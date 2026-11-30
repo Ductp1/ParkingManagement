@@ -22,7 +22,10 @@ public sealed record KybApplicationDto(
     DateTime? ReviewedAtUtc,
     string? RejectReason,
     string? ReviewNote = null,
-    bool BusinessLicenseFromPartner = false);
+    bool BusinessLicenseFromPartner = false,
+    DateTime? FieldSurveyCompletedAtUtc = null,
+    bool? FieldSurveyPassed = null,
+    string? FieldSurveyorName = null);
 
 /// <summary>Truy vấn hồ sơ KYB của bãi đỗ.</summary>
 public sealed record GetKybApplicationQuery(

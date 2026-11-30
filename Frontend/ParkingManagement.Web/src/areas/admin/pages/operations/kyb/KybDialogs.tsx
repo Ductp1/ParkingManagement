@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { adminKybApi } from '@/api/adminKybApi';
+import { fileUploadApi } from '@/api/fileUploadApi';
 import type { AdminKybApplicationDetailDto } from '@/types/adminKyb';
 import { ActionDialog } from '../../../components/ActionDialog';
 import { AdminDialog, DialogSummary } from '../../../components/AdminDialog';
@@ -86,22 +87,25 @@ const RecordSurveyDialog: React.FC<{
   summary: React.ReactNode;
   scheduledAtUtc: string | null;
   onClose: () => void;
-  onSubmit: (passed: boolean, surveyorName: string, note: string) => Promise<void>;
+  onSubmit: (passed: boolean, surveyorName: string, note: string, files: File[]) => Promise<void>;
 }> = ({ open, summary, scheduledAtUtc, onClose, onSubmit }) => {
   const [outcome, setOutcome] = useState('');
   const [surveyor, setSurveyor] = useState('');
   const [note, setNote] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
   const confirm = async () => {
     setSubmitted(true);
+    if (files.length > 10) return;
     if (!outcome || !surveyor.trim() || !note.trim()) return;
     setSubmitting(true);
     setApiError(null);
     try {
-      await onSubmit(outcome === 'passed', surveyor.trim(), note.trim());
+      await onSubmit(outcome === 'passed', surveyor.trim(), note.trim(), files);
+      setFiles([]);
       setOutcome('');
       setSurveyor('');
       setNote('');
@@ -158,6 +162,15 @@ const RecordSurveyDialog: React.FC<{
         placeholder="Entrance, signage, fire equipment, slot layout…"
         error={submitted && !note.trim() ? 'Describe what the survey found.' : null}
       />
+      <label className="adm-type-body-small flex flex-col gap-1 text-(--admin-text-secondary)">
+        Report files (optional, up to 10 · PDF, JPG, PNG · max 10 MB each)
+        <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
+        {files.length > 10 && (
+          <span role="alert" className="text-(--admin-status-danger)">
+            Choose at most 10 files.
+          </span>
+        )}
+      </label>
     </AdminDialog>
   );
 };
@@ -250,8 +263,10 @@ export const KybDialogs: React.FC<KybDialogsProps> = ({ kyb, open, onClose, onDo
         summary={summary}
         scheduledAtUtc={kyb.fieldSurveyAtUtc}
         onClose={onClose}
-        onSubmit={async (passed, surveyorName, note) => {
-          await adminKybApi.recordSurveyResult(kyb.id, { passed, surveyorName, note });
+        onSubmit={async (passed, surveyorName, note, files) => {
+          const uploaded = await Promise.all(files.map((f) => fileUploadApi.uploadKybDocument(f, lot.id, 'SurveyReport')));
+          const reportUrls = uploaded.map((u) => u.url);
+          await adminKybApi.recordSurveyResult(kyb.id, { passed, surveyorName, note, ...(reportUrls.length > 0 && { reportUrls }) });
           onDone('Survey recorded', `${kybCode(kyb.id)} field survey ${passed ? 'passed' : 'failed'}.`);
         }}
       />

@@ -33,7 +33,7 @@ public static class AdminKybMapper
             distance, distance is null || distance > GpsWarningMeters, r.FireSafetyCertificateUrl, r.FieldSurveyRequired, mandatory,
             r.FieldSurveyAtUtc, r.FieldSurveyCompletedAtUtc, r.FieldSurveyNote, r.CreatedAtUtc, r.SubmittedAtUtc, r.ReviewedByUserId,
             r.ReviewedAtUtc, r.RejectReason, r.ReviewNote, ApprovalBlockers(r, mandatory), lot, r.BusinessLicenseFromPartner,
-            r.FieldSurveyPassed, r.FieldSurveyorName);
+            r.FieldSurveyPassed, r.FieldSurveyorName, ParsePhotos(r.SurveyReportUrlsJson));
     }
 
     /// <summary>Các điều kiện duyệt còn thiếu (cùng điều kiện mà KybApplication.Approve kiểm tra).</summary>

@@ -5,6 +5,9 @@ namespace ParkingService.Application.Features.Kyb;
 /// </summary>
 public enum KybDocumentType
 {
+    /// <summary>Biên bản / ảnh khảo sát thực địa do Admin tải lên (PDF, JPG, PNG; tối đa 10MB).</summary>
+    SurveyReport = 4,
+
     /// <summary>Giấy phép đăng ký kinh doanh / Giấy chứng nhận ĐKKD (PDF, JPG, PNG; tối đa 10MB).</summary>
     BusinessLicense = 1,
 

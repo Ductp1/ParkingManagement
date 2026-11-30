@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RegisterLotModal } from './RegisterLotModal';
 
-const h = vi.hoisted(() => ({ on: {} as Record<string, (e: unknown) => void>, create: vi.fn() }));
+const h = vi.hoisted(() => ({ on: {} as Record<string, (e: unknown) => void>, create: vi.fn(), partner: vi.fn() }));
+vi.mock('@/api/ownerKybApi', () => ({ ownerKybApi: { getPartnerDocuments: h.partner } }));
 vi.mock('leaflet', () => {
   const layer = { addTo: () => layer, remove: () => {} };
   const map = { setView: () => map, on: (name: string, fn: (e: unknown) => void) => (h.on[name] = fn), remove: () => {} };
@@ -14,7 +15,9 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   h.create.mockReset();
+  h.partner.mockReset();
 });
+beforeEach(() => h.partner.mockResolvedValue(null));
 
 const fill = () => {
   render(<RegisterLotModal isOpen onClose={() => {}} ownerProfileId={9} onSuccess={() => {}} />);
@@ -22,6 +25,14 @@ const fill = () => {
 };
 
 describe('RegisterLotModal', () => {
+  it('prefills the declared lot address for the first lot and can switch to the head office', async () => {
+    h.partner.mockResolvedValue({ applicationCode: 'PA-2026-0001', primaryLotAddress: '2 Đường Bãi', businessAddress: '3 Đường Trụ Sở' });
+    render(<RegisterLotModal isOpen isFirstLot onClose={() => {}} ownerProfileId={9} onSuccess={() => {}} />);
+    expect(await screen.findByDisplayValue('2 Đường Bãi')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dùng địa chỉ trụ sở' }));
+    expect(screen.getByDisplayValue('3 Đường Trụ Sở')).toBeTruthy();
+  });
+
   it('needs a pin on the map before creating the lot', async () => {
     fill();
     fireEvent.change(screen.getByPlaceholderText('VD: 720A Điện Biên Phủ, Phường 22'), { target: { value: '1 Đường Mẫu' } });

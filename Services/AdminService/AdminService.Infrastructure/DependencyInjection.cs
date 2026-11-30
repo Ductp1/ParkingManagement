@@ -151,6 +151,9 @@ public static class DependencyInjection
         var expiryJob = SanctionExpiryJobSettingsFrom(configuration);
         services.AddSingleton(expiryJob);
         if (expiryJob.Enabled) services.AddHostedService<SanctionExpiryJob>();
+        services.AddScoped<AdminService.Application.Features.Notifications.IAdminReminderStore,
+            AdminService.Infrastructure.Persistence.Repositories.AdminReminderStore>();
+        if (configuration["Notifications:Reminders:Enabled"] != "false") services.AddHostedService<AdminReminderJob>();
 
         // US-081: nguồn chỉ-đọc của Admin dashboard qua Gateway (JWT Admin chuyển tiếp). Timeout từng nguồn đặt ở use case
         // ("Dashboard:SourceTimeoutSeconds:{Service}", mặc định 3 giây); HttpClient.Timeout chỉ là chốt chặn cuối.

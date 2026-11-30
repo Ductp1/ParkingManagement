@@ -465,9 +465,14 @@ public sealed class SignLotContractUseCase(ILotContractRepository repository, IL
         var (contentType, extension) = SignedScanRules.Detect(request.SignedFile);
         var scan = request.SignedFile!.Content;
 
+        var sha256 = ContractSupport.Sha256Hex(scan);
+        // Chống tải nhầm: một bản scan chỉ thuộc đúng một hợp đồng.
+        if (await repository.FindContractNumberBySignedHashAsync(sha256, contract.Id, cancellationToken) is { } other)
+            throw new ConflictException($"Tệp này đã được lưu làm bản ký của hợp đồng {other}. Chọn đúng bản scan của {contract.ContractNumber}.");
+
         var key = LotContractSupport.SignedScanKey(contract.ContractNumber, current.Version, extension);
         await storage.SaveAsync(key, scan, cancellationToken);
-        contract.Sign(performedByUserId, current.Version, new StoredFile(key, contentType, ContractSupport.Sha256Hex(scan)),
+        contract.Sign(performedByUserId, current.Version, new StoredFile(key, contentType, sha256),
             timeProvider.GetUtcNow().UtcDateTime);
         var reason = $"Checklist: {string.Join(", ", checklist)}" + (note is null ? string.Empty : $" · {note}");
         await LotContractSupport.SaveOrDeleteAsync(repository, storage, key,

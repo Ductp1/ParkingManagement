@@ -18,7 +18,7 @@ public sealed record AdminKybDetailRow(
     int ParkingLotId, string LotName, string LotAddress, string LotCity, string? LotDistrict, double LotLatitude, double LotLongitude,
     int LotTotalSlots, int LotMaxHeightCm, TimeOnly LotOpenTime, TimeOnly LotCloseTime, ParkingLotStatus LotStatus,
     int LotOwnerProfileId, int ActiveSlotCount, bool BusinessLicenseFromPartner = false, bool? FieldSurveyPassed = null,
-    string? FieldSurveyorName = null);
+    string? FieldSurveyorName = null, string? SurveyReportUrlsJson = null);
 
 /// <summary>
 /// PORT đọc (CQRS-lite) cho màn duyệt KYB của Admin (US-055): AsNoTracking + Select, tách khỏi cổng ghi

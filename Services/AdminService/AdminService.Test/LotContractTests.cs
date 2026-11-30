@@ -606,6 +606,17 @@ public class LotContractTests
     }
 
     [Fact]
+    public async Task Sign_rejects_a_scan_already_saved_for_another_contract()
+    {
+        var fx = new Fixture(Contract(versions: 2));
+        fx.Repository.DuplicateScanOf = "HD-SP-2026-0001";
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => fx.Sign().ExecuteAsync(5, SignRequest(), AdminId));
+        Assert.Contains("HD-SP-2026-0001", error.Message);
+        Assert.Empty(fx.Storage.Files);
+    }
+
+    [Fact]
     public async Task Sign_with_too_long_note_is_bad_request_before_storing()
     {
         var fx = new Fixture(Contract(versions: 2));
@@ -893,6 +904,9 @@ public class LotContractTests
             }
         }
         public bool HasOpen { get; set; }
+        public string? DuplicateScanOf { get; set; }
+        public Task<string?> FindContractNumberBySignedHashAsync(string sha256, int exceptContractId, CancellationToken cancellationToken)
+            => Task.FromResult(DuplicateScanOf);
         public int ExistingCount { get; set; }
         public bool Concurrency { get; set; }
         public LotContract? Contract { get; private set; } = contract;

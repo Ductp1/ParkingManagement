@@ -75,10 +75,14 @@ public interface IPartnerDocumentQueries
 
     /// <summary>Q7: hồ sơ đối tác đã cấp tài khoản cho chủ bãi này (mới nhất), null nếu chủ bãi không đi qua Partner Onboarding.</summary>
     Task<PartnerApplicationRef?> FindIssuedByOwnerAsync(int ownerProfileId, CancellationToken cancellationToken);
+
+    /// <summary>Tài khoản đã cấp cho chủ bãi (người nhận thông báo); null khi không đi qua Partner Onboarding.</summary>
+    Task<int?> FindOwnerUserIdAsync(int ownerProfileId, CancellationToken cancellationToken) => Task.FromResult<int?>(null);
 }
 
 /// <summary>Định danh hồ sơ đối tác đủ để hiện "Đã nộp khi đăng ký đối tác PA-…" và so địa chỉ bãi.</summary>
-public sealed record PartnerApplicationRef(int Id, string Code, string BusinessName, string PrimaryLotAddress, DateTime SubmittedAtUtc);
+public sealed record PartnerApplicationRef(int Id, string Code, string BusinessName, string PrimaryLotAddress, DateTime SubmittedAtUtc,
+    string? BusinessAddress = null);
 
 // ===== QUY TẮC GIẤY TỜ =====
 

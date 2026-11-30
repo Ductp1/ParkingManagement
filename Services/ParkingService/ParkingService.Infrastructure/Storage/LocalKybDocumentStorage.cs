@@ -34,6 +34,7 @@ public sealed class LocalKybDocumentStorage(
             KybDocumentType.BusinessLicense => "license_",
             KybDocumentType.FireSafetyCertificate => "pccc_",
             KybDocumentType.SitePhoto => "photo_",
+            KybDocumentType.SurveyReport => "survey_",
             _ => "doc_"
         };
 

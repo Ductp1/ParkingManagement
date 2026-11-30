@@ -50,6 +50,9 @@ public class ParkingLotManagementTests
         Assert.Equal("Bãi xe Bitexco", created.Name);
         Assert.Equal(ParkingLotStatus.PendingApproval, created.Status);
         Assert.Equal(80, created.TotalSlots);
+        // Mục 2: toạ độ lưu đúng như đã ghim.
+        Assert.Equal(10.7719, created.Latitude);
+        Assert.Equal(106.7044, created.Longitude);
     }
 
     [Theory]

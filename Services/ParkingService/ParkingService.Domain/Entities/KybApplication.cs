@@ -56,6 +56,9 @@ public class KybApplication : BaseEntity
     public bool? FieldSurveyPassed { get; set; }
     /// <summary>Người đi khảo sát (họ tên, có thể là nhân viên hiện trường không có tài khoản). Admin ghi kết quả có trong audit log.</summary>
     public string? FieldSurveyorName { get; set; }
+    /// <summary>Ảnh / PDF biên bản khảo sát Admin đính kèm (JSON mảng URL).</summary>
+    public string? SurveyReportUrlsJson { get; set; }
+    public const int MaxSurveyReports = 10;
 
     public DateTime? SubmittedAtUtc { get; set; }
     /// <summary>Admin đang/đã thẩm định (gán khi bắt đầu xem xét, cập nhật khi quyết định).</summary>
@@ -98,10 +101,12 @@ public class KybApplication : BaseEntity
         FieldSurveyCompletedAtUtc = null;
         FieldSurveyPassed = null;
         FieldSurveyorName = null;
+        SurveyReportUrlsJson = null;
     }
 
     /// <summary>Ghi nhận đã khảo sát thực địa (sau giờ hẹn): đạt / không đạt, người khảo sát, ghi chú.</summary>
-    public void RecordFieldSurveyResult(bool passed, string surveyorName, string note, DateTime nowUtc)
+    public void RecordFieldSurveyResult(bool passed, string surveyorName, string note, DateTime nowUtc,
+        IReadOnlyList<string>? reportUrls = null)
     {
         EnsureStatus(KybStatus.UnderReview, "ghi nhận kết quả khảo sát");
         if (FieldSurveyAtUtc is null)
@@ -113,6 +118,14 @@ public class KybApplication : BaseEntity
         FieldSurveyNote = SurveyNote(note, required: true);
         FieldSurveyPassed = passed;
         FieldSurveyorName = surveyor;
+        var reports = reportUrls ?? [];
+        // Chỉ nhận tệp đã tải lên kho KYB của chính bãi này: URL ngoài / của bãi khác bị từ chối.
+        var prefix = $"/api/v1/parking-lots/{ParkingLotId}/kyb/documents/";
+        if (reports.Count > MaxSurveyReports) throw new ValidationException($"Tối đa {MaxSurveyReports} tệp biên bản khảo sát.");
+        if (reports.Any(u => u is null || !u.StartsWith(prefix, StringComparison.Ordinal) || u[prefix.Length..].Contains('/')
+                || u.Contains("..", StringComparison.Ordinal)))
+            throw new ValidationException("Tệp biên bản phải được tải lên cho đúng bãi này.");
+        SurveyReportUrlsJson = reports.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(reports);
         FieldSurveyCompletedAtUtc = nowUtc;
     }
 

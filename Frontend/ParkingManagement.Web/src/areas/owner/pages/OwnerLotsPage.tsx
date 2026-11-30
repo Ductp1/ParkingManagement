@@ -50,6 +50,7 @@ import { FloorLayoutVersionsModal } from '../components/structure/FloorLayoutVer
 import { FloorSlotsDrawer } from '../components/structure/FloorSlotsDrawer';
 import { QuickClosureModal } from '../components/structure/QuickClosureModal';
 import { RegisterLotModal } from '../components/RegisterLotModal';
+import { PinMap } from '@/components/PinMap';
 import { CapacitySummaryCards } from '../components/capacity/CapacitySummaryCards';
 import { EmergencyStopAlert } from '../components/capacity/EmergencyStopAlert';
 import { CapacityConfigSection } from '../components/capacity/CapacityConfigSection';
@@ -1081,6 +1082,19 @@ export const OwnerLotsPage: React.FC = () => {
         </div>
       )}
 
+      {selectedLot && activeTab === 'structure' && selectedLot.latitude != null && selectedLot.longitude != null && (
+        <section aria-label="Vị trí bãi" className="mt-4 rounded-2xl border border-slate-200 bg-white p-3">
+          <p className="mb-2 text-xs text-slate-600">
+            Vị trí đã đăng ký: {selectedLot.latitude.toFixed(6)}, {selectedLot.longitude.toFixed(6)}. Cổng chủ bãi không sửa được toạ độ; nếu ghim sai, báo quản trị viên trước khi nộp KYB.
+          </p>
+          <PinMap
+            label="Bản đồ vị trí bãi"
+            className="h-48 w-full rounded-xl"
+            points={[{ lat: selectedLot.latitude, lng: selectedLot.longitude, color: '#2c5cf2' }]}
+          />
+        </section>
+      )}
+
       {/* =====================================================================
           2. TAB 1 CONTENT: CẤU TRÚC PHÂN TẦNG (ZONES & FLOORS)
       ====================================================================== */}
@@ -1474,6 +1488,7 @@ export const OwnerLotsPage: React.FC = () => {
         isOpen={isRegisterModalOpen}
         onClose={() => setIsRegisterModalOpen(false)}
         ownerProfileId={ownerProfileId}
+        isFirstLot={lots.length === 0}
         onSuccess={(newLotId, lotName) => {
           loadOwnerLots(newLotId);
           setActionMessage({

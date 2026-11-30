@@ -1,6 +1,7 @@
 import React from 'react';
 import type { KybSitePhotoDto } from '@/types/adminKyb';
 import { openAuthorizedFile, useAuthorizedFileUrl } from '@/utils/authorizedFile';
+import { PinMap } from '@/components/PinMap';
 import { AdminIcon } from '../../../components/AdminIcon';
 import { ADMIN_ICONS } from '../../../components/adminIcons';
 import { StatusIndicator } from '../../../components/StatusIndicator';
@@ -56,7 +57,11 @@ const isHeic = (url: string) => /\.hei[cf]$/i.test(url);
  * Ảnh hiện trường kèm thông tin đọc từ EXIF – kiểu trang "thông tin ảnh" của điện thoại:
  * giờ chụp, thiết bị, tọa độ (mở bản đồ), khoảng cách tới tọa độ bãi.
  */
-export const SitePhotoTile: React.FC<{ url: string; meta?: KybSitePhotoDto }> = ({ url, meta }) => {
+export const SitePhotoTile: React.FC<{ url: string; meta?: KybSitePhotoDto; lot?: { latitude: number; longitude: number } }> = ({
+  url,
+  meta,
+  lot,
+}) => {
   const open = useOpenDocument();
   const { src, failed } = useAuthorizedFileUrl(isHeic(url) ? null : url);
   const hasGps = meta?.latitude != null && meta.longitude != null;
@@ -72,6 +77,16 @@ export const SitePhotoTile: React.FC<{ url: string; meta?: KybSitePhotoDto }> = 
         )}
       </button>
       <span className="adm-type-body-small truncate text-(--admin-text-secondary)">{fileNameFromUrl(url)}</span>
+      {hasGps && (
+        <PinMap
+          label={lot ? 'Map: photo location (blue) and lot (red)' : 'Map: photo location'}
+          className="h-28 w-[200px] border border-(--admin-border-default)"
+          points={[
+            { lat: meta.latitude!, lng: meta.longitude!, color: '#2c5cf2' },
+            ...(lot ? [{ lat: lot.latitude, lng: lot.longitude, color: '#d92d20' }] : []),
+          ]}
+        />
+      )}
       {meta && (
         <dl className="adm-type-body-small m-0 grid grid-cols-[auto_1fr] gap-x-2 text-(--admin-text-secondary)">
           <dt>Taken</dt>

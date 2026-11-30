@@ -94,6 +94,10 @@ public interface ILotContractRepository
 
     void Add(LotContract contract);
 
+    /// <summary>Số hợp đồng khác đã lưu đúng tệp scan này (so SHA-256), null nếu chưa có.</summary>
+    Task<string?> FindContractNumberBySignedHashAsync(string sha256, int exceptContractId, CancellationToken cancellationToken)
+        => Task.FromResult<string?>(null);
+
     /// <summary>Ghi thay đổi đang tracking + audit log trong CÙNG 1 lần SaveChanges. RowVersion lệch → ConflictException.</summary>
     Task SaveWithAuditAsync(AuditLog auditLog, CancellationToken cancellationToken);
 }

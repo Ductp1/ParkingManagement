@@ -13,6 +13,7 @@ export interface OwnerPartnerDocumentsDto {
   applicationCode: string;
   businessName: string;
   primaryLotAddress: string;
+  businessAddress?: string | null;
   submittedAtUtc: string;
   documents: PartnerDocumentDto[];
 }

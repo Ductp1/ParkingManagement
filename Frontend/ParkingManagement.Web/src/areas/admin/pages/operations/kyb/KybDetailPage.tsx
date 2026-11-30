@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { adminKybApi } from '@/api/adminKybApi';
 import { adminLotContractsApi } from '@/api/adminLotContractsApi';
 import { adminLotsApi } from '@/api/adminLotsApi';
@@ -216,6 +216,12 @@ const KybDetailBody: React.FC<{
 
             {kyb.status === KybStatus.Approved && <MisdeclarationPanel lotId={lot.id} onChanged={onLotChanged} />}
 
+            {lot.activeSlotCount > 0 && lot.activeSlotCount !== lot.totalSlots && (
+              <Banner tone="warning">
+                {`The layout has ${formatNumber(lot.activeSlotCount)} active slots but the lot declares ${formatNumber(lot.totalSlots)} (${lot.activeSlotCount > lot.totalSlots ? '+' : ''}${formatNumber(lot.activeSlotCount - lot.totalSlots)}).`}
+              </Banner>
+            )}
+
             <LayoutReviewPanel lotId={lot.id} activeSlotCount={lot.activeSlotCount} onDesign={onDesignLayout} />
 
             <Panel title="Documents" description="Business licence, fire safety certificate and site photos">
@@ -256,7 +262,7 @@ const KybDetailBody: React.FC<{
               {kyb.sitePhotoUrls.length > 0 && (
                 <div className="mt-6 flex flex-wrap gap-3">
                   {kyb.sitePhotoUrls.map((url) => (
-                    <SitePhotoTile key={url} url={url} meta={photoMeta.get(url)} />
+                    <SitePhotoTile key={url} url={url} meta={photoMeta.get(url)} lot={lot} />
                   ))}
                 </div>
               )}
@@ -291,7 +297,7 @@ const KybDetailBody: React.FC<{
               </DetailList>
             </Panel>
 
-            <Panel title="Field survey" description="Whether a site visit is needed, when it is scheduled and its result">
+            <Panel id="field-survey" title="Field survey" description="Whether a site visit is needed, when it is scheduled and its result">
               <DetailList>
                 <DetailRow label="Required">
                   {kyb.fieldSurveyRequired ? 'Yes' : 'No'}
@@ -310,6 +316,17 @@ const KybDetailBody: React.FC<{
                 </DetailRow>
                 <DetailRow label="Surveyor">{orEmpty(kyb.fieldSurveyorName)}</DetailRow>
                 <DetailRow label="Note">{orEmpty(kyb.fieldSurveyNote)}</DetailRow>
+                <DetailRow label="Report files">
+                  {kyb.surveyReportUrls?.length ? (
+                    <span className="flex flex-col items-start gap-1">
+                      {kyb.surveyReportUrls.map((url) => (
+                        <DocLink key={url} url={url} />
+                      ))}
+                    </span>
+                  ) : (
+                    '—'
+                  )}
+                </DetailRow>
               </DetailList>
             </Panel>
 
@@ -361,6 +378,13 @@ export const KybDetailPage: React.FC = () => {
   const partnerDocs = useAdminQuery(ownerId ? () => adminKybApi.partnerDocuments(ownerId) : null, [ownerId]);
 
   useAdminBreadcrumb(Number.isInteger(kybId) ? kybCode(kybId) : null);
+
+  // Thông báo trỏ tới …#field-survey: cuộn tới đúng mục khi hồ sơ đã tải xong.
+  const { hash } = useLocation();
+  const loaded = !!query.data;
+  useEffect(() => {
+    if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' });
+  }, [loaded, hash]);
 
   if (!query.data) {
     return (

@@ -27,6 +27,7 @@ import type {
 import { lotReferenceCoordinates } from '../utils/kybGps';
 import { KybStepIndicator } from '../components/KybStepIndicator';
 import { KybStatusBanner } from '../components/KybStatusBanner';
+import { OwnerSurveyStatus } from '../components/OwnerSurveyStatus';
 import { DocumentUploadCard } from '../components/DocumentUploadCard';
 import { DocumentStatusBadge } from '../components/DocumentStatusBadge';
 import { GpsCoordinateChecker } from '../components/GpsCoordinateChecker';
@@ -579,6 +580,8 @@ export const OwnerKybPage: React.FC = () => {
       {/* Khi đã có bãi đỗ xe được chọn */}
       {selectedLot && (
         <div className="mt-6 space-y-6">
+          {kybData && <OwnerSurveyStatus kyb={kybData} />}
+
           {/* Banner Trạng thái Hồ sơ */}
           <KybStatusBanner
             status={currentEffectiveStatus}
@@ -1130,6 +1133,7 @@ export const OwnerKybPage: React.FC = () => {
         isOpen={isRegisterModalOpen}
         onClose={() => setIsRegisterModalOpen(false)}
         ownerProfileId={ownerProfileId}
+        isFirstLot={lots.length === 0}
         onSuccess={(newLotId, lotName) => {
           loadOwnerLots(newLotId);
           setActionMessage({

@@ -59,6 +59,9 @@ public sealed class UploadKybDocumentUseCase(
                 throw new ConflictException("Bạn không có quyền quản lý tài liệu của bãi đỗ này.");
         }
 
+        if (documentType is KybDocumentType.SurveyReport && !isAdmin)
+            throw new ForbiddenException("Chỉ quản trị viên tải lên biên bản khảo sát.");
+
         // 1. Kiểm tra kích thước tối đa theo loại tài liệu
         long maxBytes = documentType is KybDocumentType.SitePhoto ? MaxPhotoBytes : MaxDocumentBytes;
         if (length > maxBytes)
@@ -135,7 +138,7 @@ public sealed class UploadKybDocumentUseCase(
         bool isHeic = header.Length >= 12 && header[4] == 0x66 && header[5] == 0x74 && header[6] == 0x79 && header[7] == 0x70
             && HeifBrands.Contains(System.Text.Encoding.ASCII.GetString(header, 8, 4));
 
-        if (type is KybDocumentType.BusinessLicense or KybDocumentType.FireSafetyCertificate)
+        if (type is KybDocumentType.BusinessLicense or KybDocumentType.FireSafetyCertificate or KybDocumentType.SurveyReport)
         {
             if (isPdf && ext == ".pdf") return (".pdf", "application/pdf");
             if (isPng && ext == ".png") return (".png", "image/png");

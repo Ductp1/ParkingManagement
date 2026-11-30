@@ -278,6 +278,26 @@ public class KybReviewTests
     }
 
     [Fact]
+    public void SurveyReports_MustBelongToThisLot_AndAreClearedOnReschedule()
+    {
+        var app = Kyb(KybStatus.UnderReview);
+        app.ScheduleFieldSurvey(Now.AddHours(1), null, Now);
+        var mine = $"/api/v1/parking-lots/{app.ParkingLotId}/kyb/documents/survey_a.pdf";
+
+        foreach (var bad in new[] { "https://evil.example/x.pdf", "/api/v1/parking-lots/999/kyb/documents/survey_a.pdf",
+                     $"/api/v1/parking-lots/{app.ParkingLotId}/kyb/documents/../../secret" })
+            Assert.Throws<ValidationException>(() => app.RecordFieldSurveyResult(true, "Khảo", "Đạt", Now.AddHours(2), [bad]));
+        Assert.Throws<ValidationException>(
+            () => app.RecordFieldSurveyResult(true, "Khảo", "Đạt", Now.AddHours(2), Enumerable.Repeat(mine, 11).ToList()));
+
+        app.RecordFieldSurveyResult(true, "Khảo", "Đạt", Now.AddHours(2), [mine]);
+        Assert.Contains("survey_a.pdf", app.SurveyReportUrlsJson);
+
+        app.ScheduleFieldSurvey(Now.AddDays(3), null, Now.AddHours(3));
+        Assert.Null(app.SurveyReportUrlsJson);
+    }
+
+    [Fact]
     public void RecordFieldSurveyResult_BeforeScheduleOrBeforeTime_ThrowsConflict()
     {
         var app = Kyb(KybStatus.UnderReview);

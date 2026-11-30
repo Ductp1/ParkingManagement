@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Building2, MapPin, AlertCircle, Plus } from 'lucide-react';
 import { ownerLotsApi } from '@/api/ownerLotsApi';
+import { ownerKybApi } from '@/api/ownerKybApi';
+import type { OwnerPartnerDocumentsDto } from '@/types/partnerDocuments';
 import type { CreateParkingLotRequest } from '@/types/ownerKyb';
 import { LotMapPicker } from '@/areas/public/partner-register/LotMapPicker';
 
@@ -12,6 +14,8 @@ interface RegisterLotModalProps {
   onClose: () => void;
   ownerProfileId: number;
   onSuccess: (newLotId: number, lotName: string) => void;
+  /** Bãi đầu tiên: điền sẵn địa chỉ bãi đã khai khi đăng ký đối tác. */
+  isFirstLot?: boolean;
 }
 
 export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
@@ -19,6 +23,7 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
   onClose,
   ownerProfileId,
   onSuccess,
+  isFirstLot = false,
 }) => {
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
@@ -37,6 +42,24 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const [partner, setPartner] = useState<OwnerPartnerDocumentsDto | null>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    let alive = true;
+    // Không có hồ sơ đối tác / AdminService lỗi → chỉ mất nút điền nhanh, vẫn nhập tay được.
+    ownerKybApi
+      .getPartnerDocuments()
+      .then((found) => {
+        if (!alive) return;
+        setPartner(found);
+        if (isFirstLot && found?.primaryLotAddress) setAddress((current) => current || found.primaryLotAddress);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [isOpen, isFirstLot]);
 
   if (!isOpen) return null;
 
@@ -186,6 +209,29 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
               />
             </div>
           </div>
+
+          {partner && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+              <span>Từ hồ sơ đối tác {partner.applicationCode}:</span>
+              {[
+                ['Dùng địa chỉ bãi đã khai', partner.primaryLotAddress],
+                ['Dùng địa chỉ trụ sở', partner.businessAddress],
+              ].map(
+                ([label, value]) =>
+                  value && (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setAddress(value)}
+                      className="cursor-pointer font-bold text-blue-600 hover:underline"
+                    >
+                      {label}
+                    </button>
+                  )
+              )}
+            </div>
+          )}
 
           {/* Vị trí bãi: ghim trên bản đồ (dùng lại bản đồ của form đăng ký đối tác) */}
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">

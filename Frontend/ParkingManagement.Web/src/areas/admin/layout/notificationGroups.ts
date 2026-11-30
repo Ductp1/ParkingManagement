@@ -10,6 +10,8 @@ export const adminPathOf = (n: NotificationDto): string | null => {
   }
 };
 
+export const NOTIFICATION_TABS = ['All', 'Partner', 'Lot KYB', 'Contracts', 'Risk'] as const;
+
 export interface NotificationGroup {
   key: string;
   /** Thông báo mới nhất của nhóm (hiện tiêu đề, nội dung, đường dẫn). */
@@ -17,17 +19,18 @@ export interface NotificationGroup {
   /** Cả nhóm, mới nhất trước. */
   items: NotificationDto[];
   unread: NotificationDto[];
-  /** Nhóm nghiệp vụ theo TemplateKey (Đối tác / KYB bãi / Rủi ro). */
+  /** Nhóm nghiệp vụ theo TemplateKey (Đối tác / KYB bãi / Hợp đồng / Rủi ro). */
   category: string;
 }
 
 const CATEGORY: [prefix: string, label: string][] = [
   ['PARTNER_', 'Partner'],
   ['KYB_', 'Lot KYB'],
+  ['LOT_CONTRACT_', 'Contracts'],
   ['RISK_', 'Risk'],
 ];
 
-const categoryOf = (templateKey: string) => CATEGORY.find(([prefix]) => templateKey.startsWith(prefix))?.[1] ?? 'Other';
+export const categoryOf = (templateKey: string) => CATEGORY.find(([prefix]) => templateKey.startsWith(prefix))?.[1] ?? 'Other';
 
 /**
  * Mục 15: gộp thông báo cùng một hồ sơ / bãi (cùng adminPath, bỏ #anchor) thành một dòng, như hộp thư gộp theo cuộc trò chuyện.

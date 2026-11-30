@@ -92,6 +92,7 @@ export interface AdminKybApplicationDetailDto {
   /** Kết quả khảo sát: true đạt, false không đạt (chặn duyệt), null chưa có / dữ liệu cũ. */
   fieldSurveyPassed?: boolean | null;
   fieldSurveyorName?: string | null;
+  surveyReportUrls?: string[];
 }
 
 /** GET /api/v1/parking-lots/kyb-applications?status=&search=&page=&pageSize= (search: mã #id, tên / địa chỉ bãi). */
@@ -113,6 +114,8 @@ export interface RecordKybSurveyResultRequest {
   note: string;
   passed: boolean;
   surveyorName: string;
+  /** Biên bản / ảnh khảo sát đã tải lên kho KYB của bãi (tối đa 10). */
+  reportUrls?: string[];
 }
 
 /* POST …/{id}/approve không gọi từ FE: AdminService duyệt KYB khi hợp đồng bãi được ký (adminLotContractsApi.sign). */

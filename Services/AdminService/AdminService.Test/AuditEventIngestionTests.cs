@@ -1,4 +1,5 @@
 using AdminService.Application.Features.Notifications;
+using AdminService.Application.Features.PartnerOnboarding;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -60,6 +61,33 @@ public class AuditEventIngestionTests
             new KybAuditAlerts(TestAdminAlerts.Create(notifications, 1, 2)));
 
     // ==================== Mục 15: báo Admin theo hồ sơ KYB ====================
+
+    [Fact]
+    public async Task Survey_events_also_notify_the_lot_owner()
+    {
+        var notifications = new FakeNotificationClient();
+        var alerts = new KybAuditAlerts(TestAdminAlerts.Create(notifications, 1), new FakeOwnerAccounts(), notifications);
+        const string json = "{\"lotName\":\"Bãi Mẫu\",\"ownerProfileId\":9,\"fieldSurveyPassed\":false}";
+
+        await alerts.RaiseAsync("ParkingService", "KybApplication.FieldSurveyCompleted", "7", 1, json);
+
+        var sent = Assert.Single(notifications.Sent);
+        Assert.Equal((77, "OWNER_KYB_SURVEY_RECORDED"), (sent.UserId, sent.TemplateKey));
+        Assert.Contains("KHÔNG ĐẠT", sent.Body);
+    }
+
+    private sealed class FakeOwnerAccounts : IPartnerDocumentQueries
+    {
+        public Task<bool> ApplicationExistsAsync(int applicationId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PartnerDocumentRecord>> ListAsync(int applicationId, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+        public Task<PartnerDocumentRecord?> FindAsync(int applicationId, int documentId, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+        public Task<PartnerApplicationRef?> FindIssuedByOwnerAsync(int ownerProfileId, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+        public Task<int?> FindOwnerUserIdAsync(int ownerProfileId, CancellationToken cancellationToken)
+            => Task.FromResult<int?>(ownerProfileId == 9 ? 77 : null);
+    }
 
     [Fact]
     public async Task Kyb_submit_and_survey_events_notify_admins_once_except_the_actor()

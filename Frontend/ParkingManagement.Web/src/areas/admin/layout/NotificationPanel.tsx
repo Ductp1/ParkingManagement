@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { NotificationDto, NotificationInboxDto } from '@/types/notification';
 import type { AdminQueryResult } from '../hooks/useAdminQuery';
 import { QueryState } from '../components/PageLayout';
 import { formatShortDateTime } from '../utils/format';
-import { adminPathOf, groupNotifications, type NotificationGroup } from './notificationGroups';
+import { NOTIFICATION_TABS, adminPathOf, categoryOf, groupNotifications, type NotificationGroup } from './notificationGroups';
 
 interface NotificationPanelProps {
   inbox: AdminQueryResult<NotificationInboxDto>;
@@ -25,7 +25,10 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ inbox, onR
     navigate(path);
   };
   const items = inbox.data?.items.items ?? [];
-  const groups = groupNotifications(items);
+  // Lọc trước khi gộp: một hồ sơ có cả thông báo KYB lẫn hợp đồng hiện ở đúng tab của từng loại.
+  const [tab, setTab] = useState<(typeof NOTIFICATION_TABS)[number]>('All');
+  const shown = tab === 'All' ? items : items.filter((n) => categoryOf(n.templateKey) === tab);
+  const groups = groupNotifications(shown);
   return (
     <div className="adm-dropdown absolute top-10 right-0 z-40 flex w-[360px] flex-col rounded-[4px] border border-(--admin-border-default) bg-(--admin-surface-card) shadow-[0_4px_12px_rgb(0_0_0/0.12)]">
       <div className="flex h-10 items-center justify-between border-b border-(--admin-border-default) px-3">
@@ -36,8 +39,25 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ inbox, onR
           </button>
         )}
       </div>
+      <div role="group" aria-label="Notification categories" className="flex flex-wrap gap-1 border-b border-(--admin-border-default) px-3 py-1.5">
+        {NOTIFICATION_TABS.map((t) => {
+          const unread = items.filter((n) => !n.isRead && (t === 'All' || categoryOf(n.templateKey) === t)).length;
+          return (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={tab === t}
+              onClick={() => setTab(t)}
+              className={`adm-type-body-small rounded-[4px] px-2 py-0.5 ${tab === t ? 'bg-(--admin-surface-selected) text-(--admin-text-primary)' : 'text-(--admin-text-secondary)'}`}
+            >
+              {t}
+              {unread > 0 && ` (${unread})`}
+            </button>
+          );
+        })}
+      </div>
       <div className="max-h-[360px] overflow-y-auto">
-        {inbox.status === 'ready' && items.length > 0 ? (
+        {inbox.status === 'ready' && shown.length > 0 ? (
           groups.map((g) => {
             const n = g.latest;
             const unread = g.unread.length > 0;

@@ -28,6 +28,7 @@ public static class KybReviewEvents
         reviewedByUserId = app.ReviewedByUserId,
         // AdminService đọc 3 trường dưới để viết thông báo Admin theo bãi (mục 15).
         parkingLotId = app.ParkingLotId,
+        ownerProfileId = app.ParkingLot?.OwnerProfileId,
         lotName = app.ParkingLot?.Name,
         totalSlots = app.ParkingLot?.TotalSlots,
     };

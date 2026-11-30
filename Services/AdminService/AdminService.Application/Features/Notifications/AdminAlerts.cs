@@ -21,9 +21,11 @@ public sealed record AdminAlertSettings(IReadOnlyList<int> AdminUserIds)
 public sealed class AdminAlerts(INotificationClient notifications, AdminAlertSettings settings, ILogger<AdminAlerts> logger)
 {
     /// <param name="exceptUserId">Admin vừa thực hiện thao tác – không tự báo cho chính mình.</param>
-    public async Task RaiseAsync(string templateKey, string title, string body, string adminPath, int? exceptUserId = null)
+    /// <returns>True khi gửi được cho ít nhất một Admin.</returns>
+    public async Task<bool> RaiseAsync(string templateKey, string title, string body, string adminPath, int? exceptUserId = null)
     {
         var data = JsonSerializer.Serialize(new { adminPath });
+        var sent = false;
         foreach (var userId in settings.AdminUserIds)
         {
             if (userId == exceptUserId) continue;
@@ -31,11 +33,13 @@ public sealed class AdminAlerts(INotificationClient notifications, AdminAlertSet
             {
                 // Không nhận token của request: người gọi hủy request sau khi đã lưu thì thông báo vẫn phải đi.
                 await notifications.SendAsync(new OwnerNotification(userId, templateKey, title, body, data), CancellationToken.None);
+                sent = true;
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Không gửi được thông báo {TemplateKey} cho Admin #{UserId}.", templateKey, userId);
             }
         }
+        return sent;
     }
 }

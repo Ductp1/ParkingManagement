@@ -22,7 +22,7 @@ public sealed class RecordKybFieldSurveyResultUseCase(IKybReviewRepository repos
         var app = await KybReviewSupport.LoadAsync(repository, id, cancellationToken);
 
         var before = KybReviewEvents.Snapshot(app);
-        app.RecordFieldSurveyResult(passed, request.SurveyorName ?? string.Empty, request.Note ?? string.Empty, now);
+        app.RecordFieldSurveyResult(passed, request.SurveyorName ?? string.Empty, request.Note ?? string.Empty, now, request.ReportUrls);
         await repository.SaveWithEventsAsync(
             [KybReviewEvents.Audit(app, "FieldSurveyCompleted", performedByUserId, before, app.FieldSurveyNote, now)], cancellationToken);
         return await KybReviewSupport.ReloadAsync(queries, id, cancellationToken);

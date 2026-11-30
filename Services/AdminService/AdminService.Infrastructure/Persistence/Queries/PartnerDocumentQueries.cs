@@ -31,6 +31,13 @@ public sealed class PartnerDocumentQueries(AdminDbContext db) : IPartnerDocument
             .Where(a => a.CreatedOwnerProfileId == ownerProfileId
                         && (a.Status == PartnerApplicationStatus.AccountIssued || a.Status == PartnerApplicationStatus.Activated))
             .OrderByDescending(a => a.Id)
-            .Select(a => new PartnerApplicationRef(a.Id, a.Code, a.BusinessName, a.PrimaryLotAddress, a.CreatedAtUtc))
+            .Select(a => new PartnerApplicationRef(a.Id, a.Code, a.BusinessName, a.PrimaryLotAddress, a.CreatedAtUtc, a.BusinessAddress))
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<int?> FindOwnerUserIdAsync(int ownerProfileId, CancellationToken cancellationToken)
+        => db.PartnerApplications.AsNoTracking()
+            .Where(a => a.CreatedOwnerProfileId == ownerProfileId && a.CreatedUserId != null)
+            .OrderByDescending(a => a.Id)
+            .Select(a => a.CreatedUserId)
             .FirstOrDefaultAsync(cancellationToken);
 }

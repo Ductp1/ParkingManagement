@@ -8,7 +8,7 @@ namespace AdminService.Application.Features.PartnerOnboarding;
 /// LotLegalProof chỉ dùng lại khi bãi trùng địa chỉ bãi đã khai (PrimaryLotAddress) – phía web so địa chỉ.
 /// </summary>
 public sealed record OwnerPartnerDocumentsDto(int ApplicationId, string ApplicationCode, string BusinessName, string PrimaryLotAddress,
-    DateTime SubmittedAtUtc, IReadOnlyList<PartnerDocumentDto> Documents);
+    DateTime SubmittedAtUtc, IReadOnlyList<PartnerDocumentDto> Documents, string? BusinessAddress = null);
 
 public interface IGetOwnerPartnerDocumentsUseCase
 {
@@ -35,7 +35,7 @@ public sealed class GetOwnerPartnerDocumentsUseCase(IPartnerDocumentQueries quer
         var documents = rows.Where(r => Reusable.Contains(r.DocumentType))
             .Select(r => new PartnerDocumentDto(r.Id, r.DocumentType.ToString(), r.OriginalFileName, r.ContentType, r.SizeBytes, r.CreatedAtUtc))
             .ToList();
-        return new(app.Id, app.Code, app.BusinessName, app.PrimaryLotAddress, app.SubmittedAtUtc, documents);
+        return new(app.Id, app.Code, app.BusinessName, app.PrimaryLotAddress, app.SubmittedAtUtc, documents, app.BusinessAddress);
     }
 
     public async Task<ContractFileResult> GetFileAsync(int ownerProfileId, int documentId, CancellationToken cancellationToken = default)

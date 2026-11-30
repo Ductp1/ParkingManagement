@@ -116,6 +116,21 @@ public class KybDocumentUploadAndAuthTests : IDisposable
     }
 
     [Fact]
+    public async Task UploadKybDocument_SurveyReport_IsAdminOnly()
+    {
+        var lotRepo = new FakeLotManagementRepo();
+        await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10));
+        var useCase = new UploadKybDocumentUseCase(lotRepo, new FakeKybDocumentStorage());
+        var pdf = CreateValidPdfBytes();
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => useCase.ExecuteAsync(1, KybDocumentType.SurveyReport, "bien-ban.pdf",
+            "application/pdf", pdf.Length, new MemoryStream(pdf), 10));
+        var result = await useCase.ExecuteAsync(1, KybDocumentType.SurveyReport, "bien-ban.pdf", "application/pdf", pdf.Length,
+            new MemoryStream(pdf), null, isAdmin: true);
+        Assert.Equal("application/pdf", result.ContentType);
+    }
+
+    [Fact]
     public async Task UploadKybDocument_ValidPngSitePhoto_Succeeds()
     {
         var lotRepo = new FakeLotManagementRepo();

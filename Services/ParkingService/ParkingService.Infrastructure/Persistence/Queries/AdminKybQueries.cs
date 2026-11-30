@@ -47,6 +47,6 @@ public sealed class AdminKybQueries(ParkingDbContext db) : IAdminKybQueries
                 k.ParkingLot.Latitude, k.ParkingLot.Longitude, k.ParkingLot.TotalSlots, k.ParkingLot.MaxHeightCm,
                 k.ParkingLot.OpenTime, k.ParkingLot.CloseTime, k.ParkingLot.Status, k.ParkingLot.OwnerProfileId,
                 db.Slots.Count(sl => sl.IsActive && sl.Floor.Zone.ParkingLotId == k.ParkingLotId),
-                k.BusinessLicenseFromPartner, k.FieldSurveyPassed, k.FieldSurveyorName))
+                k.BusinessLicenseFromPartner, k.FieldSurveyPassed, k.FieldSurveyorName, k.SurveyReportUrlsJson))
             .FirstOrDefaultAsync(cancellationToken);
 }

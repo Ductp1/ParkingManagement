@@ -2,6 +2,8 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 
 interface PanelProps {
+  /** Neo để thông báo cuộn tới. */
+  id?: string;
   title: string;
   /** Dòng mô tả nguồn dữ liệu (description strip nền surface/page). */
   description?: string;
@@ -14,8 +16,8 @@ interface PanelProps {
 }
 
 /** Shell/Panel: surface/card, viền 1px border/default, radius 0; title strip 33 + description strip 29. */
-export const Panel: React.FC<PanelProps> = ({ title, description, action, padded = true, className, children }) => (
-  <section className={`flex flex-col border border-(--admin-border-default) bg-(--admin-surface-card) ${className ?? ''}`}>
+export const Panel: React.FC<PanelProps> = ({ id, title, description, action, padded = true, className, children }) => (
+  <section id={id} className={`flex flex-col border border-(--admin-border-default) bg-(--admin-surface-card) ${className ?? ''}`}>
     <header className="flex h-[33px] shrink-0 items-center justify-between gap-2 border-b border-(--admin-border-default) px-3">
       <h2 className="adm-type-panel-title m-0 flex items-center gap-2 uppercase text-(--admin-text-secondary)">
         {title}

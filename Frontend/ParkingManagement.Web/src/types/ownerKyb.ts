@@ -33,6 +33,9 @@ export interface KybApplicationDto {
   fieldSurveyRequired: boolean;
   fieldSurveyAtUtc: string | null;
   fieldSurveyNote: string | null;
+  fieldSurveyCompletedAtUtc?: string | null;
+  fieldSurveyPassed?: boolean | null;
+  fieldSurveyorName?: string | null;
   submittedAtUtc: string | null;
   reviewedAtUtc: string | null;
   rejectReason: string | null;

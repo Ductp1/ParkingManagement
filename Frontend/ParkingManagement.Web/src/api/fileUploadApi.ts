@@ -1,7 +1,7 @@
 import { apiClient } from './client';
 
 /** Loại tài liệu KYB – BE bắt buộc (thiếu → 400) vì luật định dạng / dung lượng khác nhau theo loại. */
-export type KybDocumentType = 'BusinessLicense' | 'FireSafetyCertificate' | 'SitePhoto';
+export type KybDocumentType = 'BusinessLicense' | 'FireSafetyCertificate' | 'SitePhoto' | 'SurveyReport';
 
 export interface UploadedDocumentInfo {
   url: string;

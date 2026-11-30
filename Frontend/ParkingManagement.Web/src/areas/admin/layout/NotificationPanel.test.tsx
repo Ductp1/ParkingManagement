@@ -73,6 +73,18 @@ describe('NotificationPanel', () => {
     expect(screen.getByText('Application screen')).toBeTruthy();
   });
 
+  it('filters by category tab', () => {
+    renderPanel([
+      { ...item(1, 'KYB submitted', null), templateKey: 'KYB_SUBMITTED' },
+      { ...item(2, 'Contract expiring', null), templateKey: 'LOT_CONTRACT_EXPIRING' },
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Contracts (1)' }));
+
+    expect(screen.getByText('Contract expiring')).toBeTruthy();
+    expect(screen.queryByText('KYB submitted')).toBeNull();
+  });
+
   it.each([
     ['no data', null],
     ['broken data', '{'],

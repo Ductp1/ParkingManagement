@@ -36,6 +36,9 @@ public static class KybMapper
             app.ReviewedAtUtc,
             app.RejectReason,
             app.ReviewNote,
-            app.BusinessLicenseFromPartner);
+            app.BusinessLicenseFromPartner,
+            app.FieldSurveyCompletedAtUtc,
+            app.FieldSurveyPassed,
+            app.FieldSurveyorName);
     }
 }
