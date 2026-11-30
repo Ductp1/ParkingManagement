@@ -1,11 +1,11 @@
-import { loadImageFileToCanvas } from './imageCanvas';
+import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
 import { cardExpiry, issuePlaceFor } from './representativeIdentity';
 
 /**
  * Plan "Quét QR CCCD": mã QR mặt trước CCCD gắn chip là chuỗi phân cách bằng "|":
  *   số CCCD | số CMND cũ | họ tên | ngày sinh ddMMyyyy | giới tính | nơi thường trú | ngày cấp ddMMyyyy
  * Thẻ mới có thể thêm phần ở cuối → nhận ít nhất 7 phần, bỏ qua phần thừa. Một phần sai định dạng → không điền gì.
- * Đọc hoàn toàn trên máy người dùng (jsQR); QR không phải bằng chứng xác thực – server vẫn kiểm từng trường, Admin đối chiếu ảnh.
+ * Đọc hoàn toàn trên máy người dùng (zxing-wasm); QR không phải bằng chứng xác thực – server vẫn kiểm từng trường, Admin đối chiếu ảnh.
  */
 export interface CitizenCardData {
   idNumber: string;
@@ -71,34 +71,17 @@ export const citizenCardWarnings = (
   return warnings;
 };
 
-/** Các vùng thử giải mã: ảnh gốc, ảnh thu nhỏ, rồi bốn góc (QR nằm góc trên phải mặt trước nhưng ảnh có thể xoay). */
-const regions = (w: number, h: number) => [
-  { x: 0, y: 0, w, h },
-  { x: w / 2, y: 0, w: w / 2, h: h / 2 },
-  { x: 0, y: 0, w: w / 2, h: h / 2 },
-  { x: w / 2, y: h / 2, w: w / 2, h: h / 2 },
-  { x: 0, y: h / 2, w: w / 2, h: h / 2 },
-];
-
-/** Đọc QR trong ảnh (không gửi ảnh đi đâu). null = không thấy QR đọc được. */
+/**
+ * Đọc QR trong ảnh (không gửi ảnh đi đâu). null = không thấy QR đọc được.
+ * Dùng zxing-wasm vì jsQR không tìm ra QR CCCD trong ảnh chụp điện thoại (QR nhỏ trên nền hoa văn).
+ */
 export const readQrText = async (file: File): Promise<string | null> => {
-  const jsQR = (await import('jsqr')).default;
-  const source = await loadImageFileToCanvas(file);
-  for (const maxSide of [Math.max(source.width, source.height), 1600, 1000]) {
-    const scale = Math.min(1, maxSide / Math.max(source.width, source.height));
-    for (const r of regions(source.width, source.height)) {
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(r.w * scale));
-      canvas.height = Math.max(1, Math.round(r.h * scale));
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return null;
-      ctx.drawImage(source, r.x, r.y, r.w, r.h, 0, 0, canvas.width, canvas.height);
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = jsQR(data.data, data.width, data.height, { inversionAttempts: 'attemptBoth' });
-      if (code?.data) return code.data;
-    }
-  }
-  return null;
+  const { prepareZXingModule, readBarcodes } = await import('zxing-wasm/reader');
+  // Mặc định thư viện tải .wasm từ CDN; ở đây phục vụ cùng nguồn với trang.
+  prepareZXingModule({ overrides: { locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? wasmUrl : prefix + path) } });
+  const [found] = await readBarcodes(file, { formats: ['QRCode'], tryHarder: true, maxNumberOfSymbols: 1 });
+  // QR CCCD là UTF-8 không khai bảng mã: tự giải mã từ byte để dấu tiếng Việt không bị đoán sai.
+  return found ? new TextDecoder().decode(found.bytes) : null;
 };
 
 export type CitizenCardScan =

@@ -1,4 +1,4 @@
-/** Đọc 1 file ảnh lên <canvas> (giữ nguyên kích thước gốc) – dùng chung cho jsQR (cổng, CCCD) và quét biển số. */
+/** Đọc 1 file ảnh lên <canvas> (giữ nguyên kích thước gốc) – dùng chung cho jsQR (cổng) và quét biển số. */
 export const loadImageFileToCanvas = (file: File): Promise<HTMLCanvasElement> =>
   new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);

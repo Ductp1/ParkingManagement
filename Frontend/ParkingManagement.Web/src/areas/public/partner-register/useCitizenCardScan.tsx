@@ -89,7 +89,7 @@ export function useCitizenCardScan({
       </Notice>
     ) : (
       <Notice tone="info" title={state.status === 'notFound' ? 'Không đọc được mã QR trong ảnh' : 'Mã QR không phải CCCD hợp lệ'} role="status">
-        Bạn có thể nhập tay các ô bên dưới, hoặc chụp lại mặt trước rõ nét, đủ sáng, không lóa.
+        Bạn có thể nhập tay các ô bên dưới, hoặc chụp lại mặt có mã QR (mặt trước thẻ CCCD gắn chip, mặt sau thẻ Căn cước mới): cận thẻ, rõ nét, đủ sáng, không lóa.
       </Notice>
     );
 
