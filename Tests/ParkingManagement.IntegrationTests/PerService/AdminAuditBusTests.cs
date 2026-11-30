@@ -12,7 +12,10 @@ namespace ParkingManagement.IntegrationTests.PerService;
 /// AuditRecorded đến qua RabbitMQ (lỗi 30/11: không ai nghe nên Admin không nhận thông báo KYB). Chạy đúng phần xử lý của
 /// consumer trên Postgres thật: transaction + inbox chống trùng, ghi AuditLogs, báo Admin.
 /// </summary>
-public sealed class AdminAuditBusTests(AdminApiFixture fixture) : IClassFixture<AdminApiFixture>
+// Dùng chung fixture của collection "Admin API": fixture ghi biến môi trường khóa JWT cho cả tiến trình, hai bản chạy song
+// song thì request của nhau bị 401 (CI 30/11).
+[Collection("Admin API")]
+public sealed class AdminAuditBusTests(AdminApiFixture fixture)
 {
     [Fact]
     public async Task Kyb_submit_from_the_bus_is_logged_once_and_alerts_admins()
