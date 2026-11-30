@@ -50,9 +50,9 @@ public sealed record PartnerDocumentRecord(int Id, int PartnerApplicationId, Par
 public interface IPartnerRegistrationRepository
 {
     /// <summary>
-    /// Đã có hồ sơ chưa kết thúc (không phải Activated / Rejected / Cancelled) của cùng tài khoản (nếu có), hoặc cùng mã số thuế / email.
+    /// Đã có hồ sơ chưa kết thúc (không phải Activated / Rejected / Cancelled) của cùng tài khoản, hoặc cùng mã số thuế / email.
     /// </summary>
-    Task<bool> HasOpenApplicationAsync(int? applicantUserId, string taxCode, string email, CancellationToken cancellationToken);
+    Task<bool> HasOpenApplicationAsync(int applicantUserId, string taxCode, string email, CancellationToken cancellationToken);
 
     /// <summary>Hồ sơ của một tài khoản, mới nhất trước.</summary>
     Task<IReadOnlyList<MyPartnerApplicationDto>> ListByApplicantAsync(int applicantUserId, CancellationToken cancellationToken);

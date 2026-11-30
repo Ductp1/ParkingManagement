@@ -213,7 +213,6 @@ public class PartnerRegistrationTests
         Assert.DoesNotContain("PA-2026", ex.Message);                   // form public không lộ mã hồ sơ của người khác
         Assert.Empty(storage.Files);
     }
-    }
 
     [Theory] // Thiếu giấy tờ bắt buộc → 400, không ghi file nào.
     [InlineData(PartnerDocumentType.BusinessLicense, "giấy đăng ký kinh doanh")]
@@ -334,7 +333,7 @@ public class PartnerRegistrationTests
         var repository = new FakeRepository();
         await UseCase(repository, new FakeStorage()).ExecuteAsync(Applicant, Valid(), ValidDocs());
 
-        var mine = await new ListMyPartnerApplicationsUseCase(repository).ExecuteAsync(Applicant.UserId!.Value);
+        var mine = await new ListMyPartnerApplicationsUseCase(repository).ExecuteAsync(Applicant.UserId);
         var others = await new ListMyPartnerApplicationsUseCase(repository).ExecuteAsync(99);
 
         var item = Assert.Single(mine);
