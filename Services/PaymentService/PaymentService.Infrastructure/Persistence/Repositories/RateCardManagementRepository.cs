@@ -26,15 +26,6 @@ public sealed class RateCardManagementRepository(PaymentDbContext db) : IRateCar
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
     }
 
-    public async Task<RateCard?> GetCurrentActiveAsync(int parkingLotId, DateTime atUtc, CancellationToken cancellationToken)
-    {
-        return await db.RateCards
-            .Where(c => c.ParkingLotId == parkingLotId && c.IsActive
-                     && c.EffectiveFromUtc <= atUtc && (c.EffectiveToUtc == null || c.EffectiveToUtc > atUtc))
-            .OrderByDescending(c => c.EffectiveFromUtc)
-            .FirstOrDefaultAsync(cancellationToken);
-    }
-
     public async Task AddAsync(RateCard rateCard, CancellationToken cancellationToken)
     {
         await db.RateCards.AddAsync(rateCard, cancellationToken);

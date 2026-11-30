@@ -1,14 +1,21 @@
-import React, { useState } from 'react';
-import { X, Building2, AlertCircle, Plus } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Building2, MapPin, AlertCircle, Plus } from 'lucide-react';
 import { ownerLotsApi } from '@/api/ownerLotsApi';
+import { ownerKybApi } from '@/api/ownerKybApi';
+import type { OwnerPartnerDocumentsDto } from '@/types/partnerDocuments';
 import type { CreateParkingLotRequest } from '@/types/ownerKyb';
-import { LocationPickerMap } from './LocationPickerMap';
+import { LotMapPicker } from '@/areas/public/partner-register/LotMapPicker';
+
+/** BE coi giờ mở = giờ đóng là mở 24/7 (ParkingLot.IsOpenAt) – không cần trường riêng. */
+export const ALL_DAY_TIME = '00:00';
 
 interface RegisterLotModalProps {
   isOpen: boolean;
   onClose: () => void;
   ownerProfileId: number;
   onSuccess: (newLotId: number, lotName: string) => void;
+  /** Bãi đầu tiên: điền sẵn địa chỉ bãi đã khai khi đăng ký đối tác. */
+  isFirstLot?: boolean;
 }
 
 export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
@@ -16,13 +23,16 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
   onClose,
   ownerProfileId,
   onSuccess,
+  isFirstLot = false,
 }) => {
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('TP. Hồ Chí Minh');
-  const [district, setDistrict] = useState('Quận 1');
-  const [latitude, setLatitude] = useState<number>(10.776889);
-  const [longitude, setLongitude] = useState<number>(106.700806);
+  // Từ 01/07/2025 bỏ cấp quận/huyện: ô này là phường/xã (vẫn gửi trong trường `district` của BE), tuỳ chọn.
+  const [district, setDistrict] = useState('');
+  // Toạ độ chỉ lấy từ ghim trên bản đồ (mục 1) – không mặc định Quận 1 nữa.
+  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [allDay, setAllDay] = useState(false);
   const [totalSlots, setTotalSlots] = useState<number>(60);
   const [maxHeightCm, setMaxHeightCm] = useState<number>(220);
   const [openTime, setOpenTime] = useState('06:00');
@@ -33,8 +43,25 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  if (!isOpen) return null;
+  const [partner, setPartner] = useState<OwnerPartnerDocumentsDto | null>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    let alive = true;
+    // Không có hồ sơ đối tác / AdminService lỗi → chỉ mất nút điền nhanh, vẫn nhập tay được.
+    ownerKybApi
+      .getPartnerDocuments()
+      .then((found) => {
+        if (!alive) return;
+        setPartner(found);
+        if (isFirstLot && found?.primaryLotAddress) setAddress((current) => current || found.primaryLotAddress);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [isOpen, isFirstLot]);
 
+  if (!isOpen) return null;
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -46,6 +73,10 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
     }
     if (!address.trim()) {
       setError('Vui lòng nhập địa chỉ cụ thể.');
+      return;
+    }
+    if (!pin) {
+      setError('Vui lòng ghim vị trí bãi trên bản đồ.');
       return;
     }
     if (totalSlots <= 0) {
@@ -60,13 +91,13 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
         name: name.trim(),
         address: address.trim(),
         city: city.trim(),
-        district: district.trim(),
-        latitude,
-        longitude,
+        district: district.trim() || null,
+        latitude: pin.lat,
+        longitude: pin.lng,
         totalSlots,
         maxHeightCm,
-        openTime: openTime.length === 5 ? `${openTime}:00` : openTime,
-        closeTime: closeTime.length === 5 ? `${closeTime}:00` : closeTime,
+        openTime: `${allDay ? ALL_DAY_TIME : openTime.slice(0, 5)}:00`,
+        closeTime: `${allDay ? ALL_DAY_TIME : closeTime.slice(0, 5)}:00`,
         integrationTier: 'Manual',
         hotlinePhone: hotlinePhone.trim() || undefined,
         description: description.trim() || undefined,
@@ -148,19 +179,19 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
                 disabled={busy}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="VD: 720A Điện Biên Phủ, Phường 22"
+                placeholder="VD: 720A Điện Biên Phủ"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-hidden focus:border-blue-600"
               />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Quận / Huyện
+                Phường / Xã
               </label>
               <input
                 disabled={busy}
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
-                placeholder="VD: Bình Thạnh"
+                placeholder="VD: Phường Long Bình"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-hidden focus:border-blue-600"
               />
             </div>
@@ -178,20 +209,52 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
             </div>
           </div>
 
-          {/* Vị trí trên Bản đồ & Tự động định vị (TASK-LOC-01, TASK-LOC-02) */}
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/90">
-            <LocationPickerMap
-              latitude={latitude}
-              longitude={longitude}
-              searchAddress={address}
-              district={district}
-              city={city}
-              onChange={(lat, lng) => {
-                setLatitude(lat);
-                setLongitude(lng);
-              }}
+          {partner && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+              <span>Từ hồ sơ đối tác {partner.applicationCode}:</span>
+              {[
+                ['Dùng địa chỉ bãi đã khai', partner.primaryLotAddress],
+                ['Dùng địa chỉ trụ sở', partner.businessAddress],
+              ].map(
+                ([label, value]) =>
+                  value && (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setAddress(value)}
+                      className="cursor-pointer font-bold text-blue-600 hover:underline"
+                    >
+                      {label}
+                    </button>
+                  )
+              )}
+            </div>
+          )}
+
+          {/* Vị trí bãi: ghim trên bản đồ (dùng lại bản đồ của form đăng ký đối tác) */}
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <MapPin size={14} className="text-blue-600" />
+              Vị trí bãi trên bản đồ <span className="text-rose-600">*</span>
+            </span>
+            <LotMapPicker
+              defaultOpen
               disabled={busy}
+              initial={pin}
+              onPick={(lat, lng) => setPin({ lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) })}
+              onAddress={(found) => {
+                // Hợp đồng ghép địa chỉ + phường + tỉnh, nên ô địa chỉ không lặp lại phường.
+                if (found.street) setAddress(found.street);
+                if (found.ward) setDistrict(found.ward);
+                if (found.province) setCity(found.province);
+              }}
             />
+            <p className="text-[11px] text-slate-500" data-testid="lot-pin">
+              {pin
+                ? `Đã ghim: ${pin.lat.toFixed(6)}, ${pin.lng.toFixed(6)} – địa chỉ được điền sẵn, bạn vẫn sửa được ô địa chỉ.`
+                : 'Chưa ghim vị trí. Toạ độ này dùng để đối chiếu với vị trí ảnh hiện trường ở bước KYB.'}
+            </p>
           </div>
 
           {/* Quy mô & Giới hạn kỹ thuật */}
@@ -239,8 +302,8 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
               <div className="relative">
                 <input
                   type="time"
-                  disabled={busy}
-                  value={openTime}
+                  disabled={busy || allDay}
+                  value={allDay ? ALL_DAY_TIME : openTime}
                   onChange={(e) => setOpenTime(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
                 />
@@ -254,14 +317,19 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
               <div className="relative">
                 <input
                   type="time"
-                  disabled={busy}
-                  value={closeTime}
+                  disabled={busy || allDay}
+                  value={allDay ? ALL_DAY_TIME : closeTime}
                   onChange={(e) => setCloseTime(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
                 />
               </div>
             </div>
           </div>
+
+          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer w-fit">
+            <input type="checkbox" checked={allDay} disabled={busy} onChange={(e) => setAllDay(e.target.checked)} />
+            Mở cửa 24/7
+          </label>
 
           {/* Hotline & Mô tả */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

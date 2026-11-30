@@ -50,6 +50,7 @@ import { FloorSlotsDrawer } from '../components/structure/FloorSlotsDrawer';
 import { QuickClosureModal } from '../components/structure/QuickClosureModal';
 import { RegisterLotModal } from '../components/RegisterLotModal';
 import { DeleteLotConfirmModal } from '../components/DeleteLotConfirmModal';
+import { PinMap } from '@/components/PinMap';
 import { CapacitySummaryCards } from '../components/capacity/CapacitySummaryCards';
 import { EmergencyStopAlert } from '../components/capacity/EmergencyStopAlert';
 import { CapacityConfigSection } from '../components/capacity/CapacityConfigSection';
@@ -64,7 +65,8 @@ export const OwnerLotsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAppSelector((s) => s.auth);
-  const ownerProfileId = user?.ownerProfileId ?? user?.id ?? 2;
+  // OwnerProfile.Id của chủ bãi đang đăng nhập (KHÔNG phải User.Id); 0 = tài khoản không có hồ sơ chủ bãi → API trả lỗi thay vì đọc nhầm tenant khác.
+  const ownerProfileId = user?.ownerProfileId ?? 0;
 
   // Danh sách bãi đỗ
   const [lots, setLots] = useState<OwnerParkingLotItemDto[]>([]);
@@ -1042,6 +1044,15 @@ export const OwnerLotsPage: React.FC = () => {
             </button>
           </div>
 
+          <button
+            type="button"
+            onClick={() => navigate(`/owner/lots/${selectedLot.id}/layout`)}
+            className="h-11 px-5 rounded-xl bg-white text-blue-600 border border-blue-200 hover:bg-blue-50 hover:border-blue-300 transition-all shadow-xs font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer shrink-0 self-start sm:self-auto"
+          >
+            <Layers size={18} className="text-blue-600" />
+            <span>Thiết kế sơ đồ</span>
+          </button>
+
           {/* Nút Thẩm định cơ sở (KYB) nằm riêng bên phải, thẳng cột với nút Đăng ký bãi */}
           <button
             type="button"
@@ -1053,6 +1064,19 @@ export const OwnerLotsPage: React.FC = () => {
             <span>Thẩm định cơ sở (KYB)</span>
           </button>
         </div>
+      )}
+
+      {selectedLot && activeTab === 'structure' && selectedLot.latitude != null && selectedLot.longitude != null && (
+        <section aria-label="Vị trí bãi" className="mt-4 rounded-2xl border border-slate-200 bg-white p-3">
+          <p className="mb-2 text-xs text-slate-600">
+            Vị trí đã đăng ký: {selectedLot.latitude.toFixed(6)}, {selectedLot.longitude.toFixed(6)}. Cổng chủ bãi không sửa được toạ độ; nếu ghim sai, báo quản trị viên trước khi nộp KYB.
+          </p>
+          <PinMap
+            label="Bản đồ vị trí bãi"
+            className="h-48 w-full rounded-xl"
+            points={[{ lat: selectedLot.latitude, lng: selectedLot.longitude, color: '#2c5cf2' }]}
+          />
+        </section>
       )}
 
       {/* =====================================================================
@@ -1383,11 +1407,12 @@ export const OwnerLotsPage: React.FC = () => {
         isOpen={isRegisterModalOpen}
         onClose={() => setIsRegisterModalOpen(false)}
         ownerProfileId={ownerProfileId}
+        isFirstLot={lots.length === 0}
         onSuccess={(newLotId, lotName) => {
           loadOwnerLots(newLotId);
           setActionMessage({
             type: 'success',
-            text: `Đã đăng ký cơ sở bãi đỗ "${lotName}" thành công! Vui lòng khai báo Zone và Floor bên dưới.`,
+            text: `Đã đăng ký cơ sở bãi đỗ "${lotName}" (đang chờ duyệt). Khai báo Zone và Floor bên dưới, sau đó nộp hồ sơ KYB ở mục Hồ sơ KYB để ParkMaster thẩm định và lập hợp đồng – bãi chỉ nhận khách sau khi được duyệt.`,
           });
         }}
       />

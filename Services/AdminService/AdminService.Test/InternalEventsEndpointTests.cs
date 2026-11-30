@@ -1,3 +1,4 @@
+using AdminService.Application.Features.Notifications;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
@@ -76,6 +77,8 @@ public sealed class InternalEventsEndpointTests : IAsyncLifetime
         builder.Services.AddInternalEventReceiver();
         builder.Services.AddSingleton<IAuditEventInboxRepository>(repo);
         builder.Services.AddScoped<IRecordAuditEventUseCase, RecordAuditEventUseCase>();
+        builder.Services.AddSingleton(TestAdminAlerts.Create());
+        builder.Services.AddScoped<KybAuditAlerts>();
 
         app = builder.Build();
         app.UseServiceDefaults();

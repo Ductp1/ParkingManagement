@@ -8,7 +8,7 @@ using UserService.Infrastructure.Persistence;
 namespace ParkingManagement.IntegrationTests.PerService;
 
 /// <summary>
-/// US-053: form public đăng ký đối tác chủ bãi + giấy tờ pháp lý trên AdminService thật (pm_admin + kho file local).
+/// US-053 / US-116: form public đăng ký đối tác chủ bãi + giấy tờ pháp lý trên AdminService thật (pm_admin + kho file local).
 /// Kiểm tra: nộp không cần đăng nhập → Submitted; chỉ Admin xem được giấy tờ (không token 401, chủ bãi / tài xế 403);
 /// phải bắt đầu thẩm định rồi mới cấp tài khoản được.
 /// </summary>
@@ -39,10 +39,20 @@ public class PartnerRegistrationApiTests(AdminApiFixture fixture)
         Text("taxCode", taxCode);
         Text("businessAddress", "1 Võ Văn Ngân, TP. Thủ Đức");
         Text("legalRepresentativeName", "Trần Thị Bình");
+        Text("legalRepresentativeIdNumber", "079190001234");
+        Text("legalRepresentativeDateOfBirth", "1990-05-20");
+        Text("legalRepresentativeAddress", "Số 1 Đường Giả, Phường Mẫu, TP. Thử");
+        Text("legalRepresentativeIdIssueDate", "2021-06-01");
+        Text("legalRepresentativeIdIssuePlace", "Cục Cảnh sát quản lý hành chính về trật tự xã hội");
+        Text("legalRepresentativeGender", "Nữ");
         Text("lotCount", "1");
         Text("primaryLotAddress", "10 Kha Vạn Cân, TP. Thủ Đức");
         Text("estimatedCarSlots", "30");
         Text("consentAccepted", "true");
+        Text("payoutBankBin", "970436");
+        Text("payoutBankName", "Vietcombank");
+        Text("payoutBankAccountNumber", "0123456789");
+        Text("payoutBankAccountName", "CONG TY BINH AN");
         File("businessLicenseFiles", license, "dang-ky-kinh-doanh.pdf", "application/pdf");
         File("lotLegalProofFiles", Pdf, "hop-dong-thue-mat-bang.pdf", "application/pdf");
         File("idCardFrontFiles", Png, "cccd-mat-truoc.png", "image/png");
@@ -59,22 +69,26 @@ public class PartnerRegistrationApiTests(AdminApiFixture fixture)
     private static string UniqueTaxCode() => $"09{Random.Shared.NextInt64(10_000_000, 99_999_999)}";
 
     [Fact]
-    public async Task Logged_in_registration_keeps_legal_documents_admin_only_until_reviewed()
+    public async Task Registration_without_or_with_login_keeps_legal_documents_admin_only_until_reviewed()
     {
         var taxCode = UniqueTaxCode();
         using var anonymous = fixture.AdminFactory.CreateClient();
         using var applicant = fixture.CreateClientWithRole(ApplicantUserId, "Driver");
 
-        // 1. Khách vãng lai (chưa đăng nhập) nộp thành công (201); tài khoản đã đăng nhập nộp → 201 + mã hồ sơ, trạng thái Submitted
-        var anonTax = UniqueTaxCode();
-        var anonSubmit = await anonymous.PostAsync(RegisterUrl, Form(anonTax, $"guest.{anonTax}@baixe.test", Pdf));
-        Assert.Equal(HttpStatusCode.Created, anonSubmit.StatusCode);
+        // 1. Chủ bãi chưa có tài khoản nộp được KHÔNG cần đăng nhập (US-116) → 201, hồ sơ không gắn tài khoản.
+        var anonymousTax = UniqueTaxCode();
+        var anonymousSubmit = await anonymous.PostAsync(RegisterUrl, Form(anonymousTax, $"anon.{anonymousTax}@baixe.test", Pdf));
+        Assert.Equal(HttpStatusCode.Created, anonymousSubmit.StatusCode);
+        Assert.Equal("Submitted", (await anonymousSubmit.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+        // Tài khoản đã đăng nhập nộp → 201 + mã hồ sơ, trạng thái Submitted, hồ sơ gắn với tài khoản đó
         var submit = await applicant.PostAsync(RegisterUrl, Form(taxCode, $"it.{taxCode}@baixe.test", Pdf));
         Assert.Equal(HttpStatusCode.Created, submit.StatusCode);
         var receipt = await submit.Content.ReadFromJsonAsync<JsonElement>();
         var code = receipt.GetProperty("code").GetString()!;
         Assert.Matches(@"^PA-\d{4}-\d{4}$", code);
         Assert.Equal("Submitted", receipt.GetProperty("status").GetString());
+        Assert.Contains(fixture.Notifications.Sent,
+            n => n.TemplateKey == "PARTNER_APPLICATION_SUBMITTED" && n.Body.Contains(code));
 
         // Cùng tài khoản nộp tiếp khi hồ sơ cũ còn chờ (dù khác MST / email) → 409
         var otherTax = UniqueTaxCode();
@@ -94,6 +108,7 @@ public class PartnerRegistrationApiTests(AdminApiFixture fixture)
         // 2. Admin thấy hồ sơ trong hàng chờ
         var page = await fixture.AdminClient.GetFromJsonAsync<JsonElement>($"{AdminUrl}?search={code}");
         var id = page.GetProperty("items")[0].GetProperty("id").GetInt32();
+        Assert.DoesNotContain("079190001234", page.GetRawText());   // danh sách không trả số CCCD
         var documentsUrl = $"{AdminUrl}/{id}/documents";
 
         // 3. Giấy tờ: không token 401, chủ bãi / tài xế 403, Admin 200
@@ -127,7 +142,11 @@ public class PartnerRegistrationApiTests(AdminApiFixture fixture)
         Assert.Equal(HttpStatusCode.Conflict, (await fixture.AdminClient.PostAsJsonAsync($"{AdminUrl}/{id}/issue-account", bank)).StatusCode);
         var review = await fixture.AdminClient.PostAsync($"{AdminUrl}/{id}/start-review", null);
         Assert.Equal(HttpStatusCode.OK, review.StatusCode);
-        Assert.Equal("UnderReview", (await review.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+        var detail = await review.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("UnderReview", detail.GetProperty("status").GetString());
+        Assert.Equal("079190001234", detail.GetProperty("legalRepresentativeIdNumber").GetString());
+        Assert.Equal("1990-05-20", detail.GetProperty("legalRepresentativeDateOfBirth").GetString());
+        Assert.Equal("0123456789", detail.GetProperty("payoutBank").GetProperty("accountNumber").GetString());
     }
 
     [Fact] // US-053 trọn luồng: driver2 (tài khoản seed thật) nộp hồ sơ → Admin thẩm định → duyệt → driver2 có 2 role Driver + LotOwner.

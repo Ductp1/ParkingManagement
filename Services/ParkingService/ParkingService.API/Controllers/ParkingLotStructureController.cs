@@ -1,8 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ParkingManagement.SharedKernel.Enums;
 using ParkingService.Application.Features.Floors;
 using ParkingService.Application.Features.Slots;
 using ParkingService.Application.Features.Zones;
+using ParkingService.API.Authorization;
+using ParkingService.Application.Abstractions;
 
 namespace ParkingService.API.Controllers;
 
@@ -48,6 +51,8 @@ public sealed class ParkingLotStructureController(
 
     /// <summary>POST /api/v1/parking-lots/{lotId}/zones – Tạo khu vực mới.</summary>
     [HttpPost("{lotId:int}/zones")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "lotId")]
     [ProducesResponseType<ZoneDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -61,6 +66,8 @@ public sealed class ParkingLotStructureController(
 
     /// <summary>PUT /api/v1/parking-lots/zones/{id} – Cập nhật khu vực.</summary>
     [HttpPut("zones/{id:int}")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Zone, "id")]
     [ProducesResponseType<ZoneDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -73,6 +80,8 @@ public sealed class ParkingLotStructureController(
 
     /// <summary>DELETE /api/v1/parking-lots/zones/{id} – Xóa khu vực (chặn xóa nếu còn tầng con).</summary>
     [HttpDelete("zones/{id:int}")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Zone, "id")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -92,6 +101,8 @@ public sealed class ParkingLotStructureController(
 
     /// <summary>POST /api/v1/parking-lots/zones/{zoneId}/floors – Tạo tầng mới.</summary>
     [HttpPost("zones/{zoneId:int}/floors")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Zone, "zoneId")]
     [ProducesResponseType<FloorDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -105,6 +116,8 @@ public sealed class ParkingLotStructureController(
 
     /// <summary>PUT /api/v1/parking-lots/floors/{id} – Cập nhật thông số tầng.</summary>
     [HttpPut("floors/{id:int}")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "id")]
     [ProducesResponseType<FloorDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -116,6 +129,8 @@ public sealed class ParkingLotStructureController(
 
     /// <summary>DELETE /api/v1/parking-lots/floors/{id} – Xóa tầng (chặn xóa nếu còn ô đỗ).</summary>
     [HttpDelete("floors/{id:int}")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "id")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -135,6 +150,8 @@ public sealed class ParkingLotStructureController(
 
     /// <summary>POST /api/v1/parking-lots/floors/{floorId}/slots – Tạo ô đỗ đơn lẻ.</summary>
     [HttpPost("floors/{floorId:int}/slots")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "floorId")]
     [ProducesResponseType<SlotDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -148,6 +165,8 @@ public sealed class ParkingLotStructureController(
 
     /// <summary>POST /api/v1/parking-lots/floors/{floorId}/slots/batch – Tạo hàng loạt ô đỗ tự động theo lưới.</summary>
     [HttpPost("floors/{floorId:int}/slots/batch")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "floorId")]
     [ProducesResponseType<int>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -160,6 +179,8 @@ public sealed class ParkingLotStructureController(
 
     /// <summary>PUT /api/v1/parking-lots/slots/{id} – Cập nhật cấu hình ô đỗ.</summary>
     [HttpPut("slots/{id:int}")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Slot, "id")]
     [ProducesResponseType<SlotDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -172,6 +193,8 @@ public sealed class ParkingLotStructureController(
 
     /// <summary>DELETE /api/v1/parking-lots/slots/{id} – Xóa ô đỗ (chặn xóa nếu slot đang có xe hoặc đang giữ chỗ).</summary>
     [HttpDelete("slots/{id:int}")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Slot, "id")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

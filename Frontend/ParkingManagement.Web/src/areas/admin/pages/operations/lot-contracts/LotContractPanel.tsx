@@ -15,23 +15,24 @@ import { useAdminQuery } from '../../../hooks/useAdminQuery';
 import { useAdminToast } from '../../../hooks/useAdminToast';
 import { formatDateTimeIct, orEmpty } from '../../../utils/format';
 import { ownerLabel } from '../kyb/kybFormat';
-import { ContractTermsDialog, SignContractDialog } from './LotContractDialogs';
+import { ApproveKybDialog, ContractTermsDialog, SignContractDialog } from './LotContractDialogs';
 import { LotContractVersions } from './LotContractVersions';
 import { bankText, percentText, templateKindLabel } from './lotContractFormat';
 
-type Dialog = 'create' | 'revise' | 'sign' | 'cancel' | null;
+type Dialog = 'create' | 'revise' | 'sign' | 'approve' | 'cancel' | null;
 
 interface LotContractPanelProps {
   kyb: AdminKybApplicationDetailDto;
   /** Hợp đồng chưa hủy của bãi (tìm theo parkingLotId), null nếu chưa lập. */
   summary: LotContractSummaryDto | null;
-  /** Gọi sau mỗi thao tác – ký hợp đồng cũng duyệt KYB nên trang KYB phải tải lại. */
+  /** Gọi sau mỗi thao tác – duyệt KYB đổi trạng thái hồ sơ nên trang KYB phải tải lại. */
   onChanged: () => void;
 }
 
 /**
- * Hợp đồng bãi trong KYB review (US-116, design v9): lập v1 khi KYB đang thẩm định, sửa (bàn bạc) ra v2, v3…,
- * tải bản đã ký lên = duyệt KYB + kích hoạt bãi; hủy khi đối tác không đồng ý hoặc KYB bị từ chối.
+ * Hợp đồng bãi trong KYB review (US-116): lập v1 khi KYB đang thẩm định, sửa (bàn bạc) ra v2, v3…,
+ * tải bản đã ký lên (Signed), rồi duyệt KYB là bước riêng (tách khỏi design v9 ngày 30/11); hủy khi đối tác không đồng ý.
+ * Nhận blockers vì nút duyệt chỉ bật khi hồ sơ đủ điều kiện.
  */
 export const LotContractPanel: React.FC<LotContractPanelProps> = ({ kyb, summary, onChanged }) => {
   const toast = useAdminToast();
@@ -40,6 +41,7 @@ export const LotContractPanel: React.FC<LotContractPanelProps> = ({ kyb, summary
   const contract = detail.data;
   const underReview = kyb.status === KybStatus.UnderReview;
   const pending = contract?.status === LotContractStatus.Pending;
+  const signed = contract?.status === LotContractStatus.Signed;
   /** Phiên bản mới nhất (danh sách sắp xếp mới nhất trước). */
   const latest = contract?.versions[0];
 
@@ -52,20 +54,29 @@ export const LotContractPanel: React.FC<LotContractPanelProps> = ({ kyb, summary
 
   const actions = !summary ? (
     underReview && <AdminButton onClick={() => setDialog('create')}>Create contract</AdminButton>
+  ) : pending ? (
+    <>
+      <AdminButton variant="secondary" onClick={() => setDialog('cancel')}>
+        Cancel contract
+      </AdminButton>
+      {underReview && (
+        <>
+          <AdminButton variant="secondary" onClick={() => setDialog('revise')}>
+            Revise
+          </AdminButton>
+          <AdminButton onClick={() => setDialog('sign')}>Upload signed contract</AdminButton>
+        </>
+      )}
+    </>
   ) : (
-    pending && (
+    // Đã ký nhưng KYB chưa duyệt: vẫn hủy được (KYB bị từ chối, tải nhầm bản scan) để lập hợp đồng mới.
+    signed &&
+    kyb.status !== KybStatus.Approved && (
       <>
         <AdminButton variant="secondary" onClick={() => setDialog('cancel')}>
           Cancel contract
         </AdminButton>
-        {underReview && (
-          <>
-            <AdminButton variant="secondary" onClick={() => setDialog('revise')}>
-              Revise
-            </AdminButton>
-            <AdminButton onClick={() => setDialog('sign')}>Upload signed contract & approve</AdminButton>
-          </>
-        )}
+        {underReview && <AdminButton onClick={() => setDialog('approve')}>Approve KYB</AdminButton>}
       </>
     )
   );
@@ -73,7 +84,7 @@ export const LotContractPanel: React.FC<LotContractPanelProps> = ({ kyb, summary
   return (
     <Panel
       title="Lot contract"
-      description="Created and negotiated during review · uploading the signed contract approves the KYB and activates the lot"
+      description="Created and negotiated during review · upload the signed copy, then approve the KYB to activate the lot"
       padded={false}
     >
       <div className="flex flex-col gap-3 px-4 py-3">
@@ -96,8 +107,8 @@ export const LotContractPanel: React.FC<LotContractPanelProps> = ({ kyb, summary
         )}
         {contract && (
           <>
-            {pending && kyb.status === KybStatus.Rejected && (
-              <Banner tone="warning">The KYB was rejected – cancel this pending contract.</Banner>
+            {(pending || signed) && kyb.status === KybStatus.Rejected && (
+              <Banner tone="warning">The KYB was rejected – cancel this contract.</Banner>
             )}
             {pending && kyb.status === KybStatus.NeedsMoreInfo && (
               <Banner tone="info">Waiting for the owner to resubmit KYB; the contract stays pending.</Banner>
@@ -144,7 +155,10 @@ export const LotContractPanel: React.FC<LotContractPanelProps> = ({ kyb, summary
         />
       )}
       {dialog === 'revise' && contract && <ContractTermsDialog target={{ mode: 'revise', contract }} onClose={close} onDone={done} />}
-      {dialog === 'sign' && contract && <SignContractDialog contract={contract} blockers={kyb.approvalBlockers} onClose={close} onDone={done} />}
+      {dialog === 'sign' && contract && <SignContractDialog contract={contract} onClose={close} onDone={done} />}
+      {dialog === 'approve' && contract && (
+        <ApproveKybDialog contract={contract} blockers={kyb.approvalBlockers} onClose={close} onDone={done} />
+      )}
       {contract && (
         <ActionDialog
           open={dialog === 'cancel'}

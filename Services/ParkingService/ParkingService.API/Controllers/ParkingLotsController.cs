@@ -1,5 +1,9 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ParkingManagement.SharedKernel.Contracts;
 using ParkingManagement.SharedKernel.Enums;
+using ParkingService.API.Authorization;
+using ParkingService.Application.Abstractions;
 using ParkingService.Application.Features.ParkingLots;
 
 namespace ParkingService.API.Controllers;
@@ -46,8 +50,16 @@ public sealed class ParkingLotsController(
     IGetOwnerParkingLotsUseCase getOwnerParkingLots,
     IGetParkingLotHierarchyUseCase getParkingLotHierarchy,
     IGetOwnerExitImpactUseCase getOwnerExitImpact,
-    ISuspendOwnerLotsUseCase suspendOwnerLots) : ControllerBase
+    ISuspendOwnerLotsUseCase suspendOwnerLots,
+    ICurrentUser currentUser) : ControllerBase
 {
+    /// <summary>
+    /// Chủ bãi thao tác cho chính mình: lấy OwnerProfileId từ token, bỏ qua giá trị client gửi.
+    /// Chỉ Admin được chỉ định chủ bãi khác. Không phải Admin và token không có OwnerProfileId → null (403).
+    /// </summary>
+    private int? ActingOwnerId(int requested) =>
+        currentUser.Roles.Contains("Admin") ? requested : currentUser.OwnerProfileId;
+
     /// <summary>GET /api/v1/parking-lots/{id} – Xem chi tiết bãi đỗ (UC-09).</summary>
     [HttpGet("{id:int}")]
     [ProducesResponseType<ParkingLotDto>(StatusCodes.Status200OK)]
@@ -73,13 +85,16 @@ public sealed class ParkingLotsController(
 
     /// <summary>POST /api/v1/parking-lots – Chủ bãi đăng ký bãi đỗ mới (UC-07).</summary>
     [HttpPost]
+    [Authorize(Roles = "LotOwner,Admin")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> Create([FromBody] CreateParkingLotRequest request, CancellationToken cancellationToken)
     {
+        if (ActingOwnerId(request.OwnerProfileId) is not { } ownerProfileId) return Forbid();
         var command = new CreateParkingLotCommand(
-            request.OwnerProfileId,
+            ownerProfileId,
             request.Name,
             request.Address,
             request.City,
@@ -100,15 +115,19 @@ public sealed class ParkingLotsController(
 
     /// <summary>PUT /api/v1/parking-lots/{id} – Cập nhật thông tin bãi đỗ (UC-10).</summary>
     [HttpPut("{id:int}")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "id")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> Update(int id, [FromBody] UpdateParkingLotRequest request, CancellationToken cancellationToken)
     {
+        if (ActingOwnerId(request.OwnerProfileId) is not { } ownerProfileId) return Forbid();
         var command = new UpdateParkingLotCommand(
             id,
-            request.OwnerProfileId,
+            ownerProfileId,
             request.Name,
             request.Address,
             request.City,
@@ -139,7 +158,17 @@ public sealed class ParkingLotsController(
     [HttpGet("owner/{ownerProfileId:int}")]
     [ProducesResponseType<IReadOnlyList<OwnerParkingLotItemDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<OwnerParkingLotItemDto>>> GetByOwner(int ownerProfileId, CancellationToken cancellationToken)
-        => Ok(await getOwnerParkingLots.ExecuteAsync(ownerProfileId, cancellationToken));
+    {
+        // SupportService / GateService gọi bằng khóa nội bộ; người dùng: Admin mọi chủ bãi, LotOwner chỉ của mình.
+        var keys = HttpContext.RequestServices.GetRequiredService<ParkingManagement.ServiceDefaults.Security.InternalApiKeyAuthenticator>();
+        if (!keys.IsFrom(Request.Headers.Authorization, "SupportService", "GateService"))
+        {
+            if (User.Identity?.IsAuthenticated != true) return Unauthorized();
+            if (!User.IsInRole("Admin") && !(User.IsInRole("LotOwner") && User.FindFirst("OwnerProfileId")?.Value == ownerProfileId.ToString()))
+                return Forbid();
+        }
+        return Ok(await getOwnerParkingLots.ExecuteAsync(ownerProfileId, cancellationToken));
+    }
 
     /// <summary>
     /// GET /api/v1/parking-lots/{id}/hierarchy – Toàn bộ cây cấu trúc Lot → Zone → Floor → Slot.
@@ -153,17 +182,25 @@ public sealed class ParkingLotsController(
 
     /// <summary>GET /api/v1/parking-lots/owner-exit/impact – Đánh giá tác động bãi đỗ trước khi chủ bãi rời nền tảng (US-057).</summary>
     [HttpGet("owner-exit/impact")]
+    [Authorize(Roles = "LotOwner,Admin")]
     [ProducesResponseType<OwnerExitImpactSummaryDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<OwnerExitImpactSummaryDto>> GetOwnerExitImpact(
         [FromQuery] int ownerProfileId,
         CancellationToken cancellationToken)
-        => Ok(await getOwnerExitImpact.ExecuteAsync(ownerProfileId, cancellationToken));
+        => ActingOwnerId(ownerProfileId) == ownerProfileId
+            ? Ok(await getOwnerExitImpact.ExecuteAsync(ownerProfileId, cancellationToken))
+            : Forbid();
 
     /// <summary>POST /api/v1/parking-lots/owner-exit/suspend-all – Đình chỉ toàn bộ bãi xe khi chủ bãi rời nền tảng (US-057).</summary>
     [HttpPost("owner-exit/suspend-all")]
+    [Authorize(Roles = "LotOwner,Admin")]
     [ProducesResponseType<SuspendOwnerLotsResultDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<SuspendOwnerLotsResultDto>> SuspendOwnerLots(
         [FromQuery] int ownerProfileId,
         CancellationToken cancellationToken)
-        => Ok(await suspendOwnerLots.ExecuteAsync(ownerProfileId, cancellationToken));
+        => ActingOwnerId(ownerProfileId) == ownerProfileId
+            ? Ok(await suspendOwnerLots.ExecuteAsync(ownerProfileId, cancellationToken))
+            : Forbid();
 }

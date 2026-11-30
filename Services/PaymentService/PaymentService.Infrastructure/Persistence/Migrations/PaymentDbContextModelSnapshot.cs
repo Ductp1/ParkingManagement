@@ -40,6 +40,9 @@ namespace PaymentService.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<DateTime?>("NextAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("OccurredAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -582,6 +585,9 @@ namespace PaymentService.Infrastructure.Persistence.Migrations
                     b.Property<int>("RetryCount")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("ShiftId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -608,6 +614,8 @@ namespace PaymentService.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("ParkingSessionId");
+
+                    b.HasIndex("ShiftId");
 
                     b.HasIndex("Method", "ProviderTransactionId")
                         .IsUnique()

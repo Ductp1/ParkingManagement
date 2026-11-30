@@ -1,27 +1,35 @@
+using System.Globalization;
 using System.Net.Mail;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using AdminService.Application.Features.Notifications;
 using AdminService.Domain.Entities;
 using AdminService.Domain.Enums;
+using AdminService.Domain.ValueObjects;
 using ParkingManagement.SharedKernel.Exceptions;
 
 namespace AdminService.Application.Features.PartnerOnboarding;
 
 // ===== REQUEST / DTO =====
 
-/// <summary>Người nộp lấy từ JWT nếu đã đăng nhập (null nếu khách vãng lai) + đã là chủ bãi chưa.</summary>
-public sealed record PartnerApplicant(int? UserId, bool IsLotOwner);
+/// <summary>Người nộp lấy từ JWT (không nhận từ form) khi đang đăng nhập: tài khoản + đã là chủ bãi chưa. Không đăng nhập → null.</summary>
+public sealed record PartnerApplicant(int UserId, bool IsLotOwner);
 
 /// <summary>Hồ sơ đăng ký của chính người nộp: chỉ trạng thái và phản hồi của Admin, không có giấy tờ.</summary>
 public sealed record MyPartnerApplicationDto(string Code, string Status, string BusinessName, string TaxCode, int DocumentCount,
     string? InfoRequestNote, string? RejectReason, DateTime SubmittedAtUtc, DateTime? UpdatedAtUtc);
 
-/// <summary>Form đăng ký đối tác chủ bãi (US-053, cần đăng nhập). Giấy tờ đi riêng trong <see cref="PartnerDocumentUpload"/>.</summary>
+/// <summary>
+/// Form đăng ký đối tác chủ bãi (US-053 / US-116 T1) – KHÔNG bắt buộc đăng nhập. Giấy tờ đi riêng trong <see cref="PartnerDocumentUpload"/>.
+/// Cũng là dữ liệu form khi Admin nhập hồ sơ thay đối tác và khi đối tác gửi bổ sung qua link (T4).
+/// </summary>
 public sealed record SubmitPartnerApplicationRequest(
     string? FullName, string? Email, string? Phone, string? Position,
     PartnerBusinessType? BusinessType, string? BusinessName, string? TaxCode, string? BusinessAddress,
     string? LegalRepresentativeName, string? LegalRepresentativePosition,
     int? LotCount, string? PrimaryLotAddress, int? EstimatedCarSlots, int? EstimatedMotorbikeSlots, string? OperatingHours,
-    bool ConsentAccepted);
+    bool ConsentAccepted, string? LegalRepresentativeIdNumber = null, DateOnly? LegalRepresentativeDateOfBirth = null,
+    PartnerBankAccountRequest? PayoutBank = null, RepresentativeCardInput? RepresentativeCard = null);
 
 /// <summary>Một file giấy tờ kèm loại giấy tờ.</summary>
 public sealed record PartnerDocumentUpload(PartnerDocumentType Type, UploadedFile File);
@@ -50,11 +58,11 @@ public interface IPartnerRegistrationRepository
     Task<IReadOnlyList<MyPartnerApplicationDto>> ListByApplicantAsync(int applicantUserId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Sinh mã PA-{năm}-{số thứ tự} rồi lưu hồ sơ + giấy tờ trong một SaveChanges.
+    /// Sinh mã PA-{năm}-{số thứ tự} rồi lưu hồ sơ + giấy tờ (+ audit log nếu có, cần Id hồ sơ) trong CÙNG một transaction.
     /// Trùng mã (hai người nộp cùng lúc) thì lấy số kế tiếp và thử lại. Trả mã đã lưu.
     /// </summary>
     Task<string> AddWithNewCodeAsync(PartnerApplication application, IReadOnlyList<PartnerApplicationDocument> documents, int year,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken, Func<PartnerApplication, AuditLog>? buildAuditLog = null);
 }
 
 public interface IPartnerDocumentQueries
@@ -64,7 +72,17 @@ public interface IPartnerDocumentQueries
     Task<IReadOnlyList<PartnerDocumentRecord>> ListAsync(int applicationId, CancellationToken cancellationToken);
 
     Task<PartnerDocumentRecord?> FindAsync(int applicationId, int documentId, CancellationToken cancellationToken);
+
+    /// <summary>Q7: hồ sơ đối tác đã cấp tài khoản cho chủ bãi này (mới nhất), null nếu chủ bãi không đi qua Partner Onboarding.</summary>
+    Task<PartnerApplicationRef?> FindIssuedByOwnerAsync(int ownerProfileId, CancellationToken cancellationToken);
+
+    /// <summary>Tài khoản đã cấp cho chủ bãi (người nhận thông báo); null khi không đi qua Partner Onboarding.</summary>
+    Task<int?> FindOwnerUserIdAsync(int ownerProfileId, CancellationToken cancellationToken) => Task.FromResult<int?>(null);
 }
+
+/// <summary>Định danh hồ sơ đối tác đủ để hiện "Đã nộp khi đăng ký đối tác PA-…" và so địa chỉ bãi.</summary>
+public sealed record PartnerApplicationRef(int Id, string Code, string BusinessName, string PrimaryLotAddress, DateTime SubmittedAtUtc,
+    string? BusinessAddress = null);
 
 // ===== QUY TẮC GIẤY TỜ =====
 
@@ -156,25 +174,33 @@ public static class PartnerDocumentRules
 
 public interface ISubmitPartnerApplicationUseCase
 {
-    Task<PartnerApplicationReceiptDto> ExecuteAsync(PartnerApplicant applicant, SubmitPartnerApplicationRequest request,
+    Task<PartnerApplicationReceiptDto> ExecuteAsync(PartnerApplicant? applicant, SubmitPartnerApplicationRequest request,
         IReadOnlyList<PartnerDocumentUpload> documents, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
-/// US-053 (T1): người dùng ĐÃ ĐĂNG NHẬP nộp hồ sơ làm chủ bãi + giấy tờ pháp lý. Hồ sơ gắn với tài khoản (ApplicantUserId),
-/// ở trạng thái Submitted và chờ Admin bắt đầu thẩm định (T2) rồi mới được duyệt / cấp quyền chủ bãi (T6).
-/// Đã là chủ bãi hoặc đang có hồ sơ chờ → 409. File lưu trước, lưu database lỗi thì xóa file đã ghi.
+/// US-053 / US-116 (T1): chủ bãi nộp hồ sơ đối tác + giấy tờ pháp lý, KHÔNG cần đăng nhập (đối tác chưa có tài khoản; Admin duyệt xong
+/// mới cấp – T6). Nếu người nộp đang đăng nhập thì hồ sơ gắn với tài khoản đó (ApplicantUserId) và khi duyệt, chính tài khoản đó được
+/// thêm quyền chủ bãi; tài khoản đã là chủ bãi → 409. Trùng email / mã số thuế với hồ sơ đang xử lý → 409.
+/// Hồ sơ ở trạng thái Submitted, audit log ghi cùng transaction. File lưu trước, lưu database lỗi thì xóa file đã ghi.
 /// </summary>
 public sealed partial class SubmitPartnerApplicationUseCase(
     IPartnerRegistrationRepository repository,
     IFileStorage storage,
-    TimeProvider timeProvider) : ISubmitPartnerApplicationUseCase
+    TimeProvider timeProvider,
+    AdminAlerts alerts,
+    IRepresentativeIdCipher cipher) : ISubmitPartnerApplicationUseCase
 {
-    public async Task<PartnerApplicationReceiptDto> ExecuteAsync(PartnerApplicant applicant, SubmitPartnerApplicationRequest request,
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<PartnerApplicationReceiptDto> ExecuteAsync(PartnerApplicant? applicant, SubmitPartnerApplicationRequest request,
         IReadOnlyList<PartnerDocumentUpload> documents, CancellationToken cancellationToken = default)
     {
-        if (applicant.UserId.HasValue && applicant.UserId.Value <= 0) throw new ValidationException("Tài khoản người nộp không hợp lệ.");
-        if (applicant.IsLotOwner) throw new ConflictException("Tài khoản của bạn đã là chủ bãi, không cần đăng ký đối tác nữa.");
+        if (applicant is not null)
+        {
+            if (applicant.UserId <= 0) throw new ValidationException("Tài khoản người nộp không hợp lệ.");
+            if (applicant.IsLotOwner) throw new ConflictException("Tài khoản của bạn đã là chủ bãi, không cần đăng ký đối tác nữa.");
+        }
         if (!request.ConsentAccepted) throw new ValidationException("Vui lòng đồng ý với điều khoản xử lý dữ liệu để gửi hồ sơ.");
 
         var fullName = Text(request.FullName, "Họ tên người đăng ký", 200);
@@ -193,16 +219,21 @@ public sealed partial class SubmitPartnerApplicationUseCase(
         var primaryLotAddress = Text(request.PrimaryLotAddress, "Địa chỉ bãi chính", 500);
         var carSlots = Slots(request.EstimatedCarSlots, "Số chỗ ô tô");
         var motorbikeSlots = Slots(request.EstimatedMotorbikeSlots, "Số chỗ xe máy");
+        // US-053 AC1: form công khai bắt buộc tài khoản nhận tiền (Admin nhập hộ qua điện thoại thì không).
+        var payoutBank = BankAccount.Create(request.PayoutBank?.Bin, request.PayoutBank?.Name, request.PayoutBank?.AccountNumber,
+            request.PayoutBank?.AccountName);
 
         PartnerDocumentRules.EnsureSet(documents);
         var detected = documents.Select(d => (Upload: d, Kind: PartnerDocumentRules.Detect(d))).ToList();
 
-        if (await repository.HasOpenApplicationAsync(applicant.UserId, taxCode, email, cancellationToken))
-            throw new ConflictException("Bạn (hoặc mã số thuế / email này) đã có hồ sơ đang chờ xử lý. Vui lòng chờ Admin phản hồi.");
+        // Không đăng nhập: applicantUserId = 0 không khớp hồ sơ nào, chỉ so mã số thuế / email.
+        if (await repository.HasOpenApplicationAsync(applicant?.UserId ?? 0, taxCode, email, cancellationToken))
+            throw new ConflictException(
+                "Đã có hồ sơ đối tác đang được xử lý với mã số thuế / email này. Vui lòng chờ Admin phản hồi hoặc gọi hotline 1900 6868.");
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var app = PartnerApplication.Submit(string.Empty, now);
-        app.ApplicantUserId = applicant.UserId;
+        app.ApplicantUserId = applicant?.UserId;
         app.FullName = fullName;
         app.Email = email;
         app.Phone = phone;
@@ -218,11 +249,18 @@ public sealed partial class SubmitPartnerApplicationUseCase(
         app.EstimatedCarSlots = carSlots;
         app.EstimatedMotorbikeSlots = motorbikeSlots;
         app.OperatingHours = Optional(request.OperatingHours, "Giờ hoạt động", 100);
+        // Mã hóa trước khi ghi file: thiếu khóa thì dừng sớm.
+        var identity = RepresentativeIdentity.Parse(request.LegalRepresentativeIdNumber, request.LegalRepresentativeDateOfBirth,
+            ContractSupport.TodayInVietnam(now), request.RepresentativeCard);
+        identity.EnsureComplete();
+        identity.ApplyTo(app, cipher);
+        app.SetPayoutBank(payoutBank);
 
         // Khóa file do server sinh (thư mục GUID vì hồ sơ chưa có id), không dùng tên file của client.
         var folder = $"partner-applications/{Guid.NewGuid():N}";
         var saved = new List<string>();
         var entities = new List<PartnerApplicationDocument>();
+        string code;
         try
         {
             var index = 0;
@@ -237,8 +275,24 @@ public sealed partial class SubmitPartnerApplicationUseCase(
                     upload.File.Content.Length, ContractSupport.Sha256Hex(upload.File.Content)));
             }
 
-            var code = await repository.AddWithNewCodeAsync(app, entities, now.Year, cancellationToken);
-            return new PartnerApplicationReceiptDto(code, app.Status.ToString(), now);
+            code = await repository.AddWithNewCodeAsync(app, entities, now.Year, cancellationToken, saved => new AuditLog
+            {
+                SourceService = "AdminService",
+                UserId = applicant?.UserId,
+                Action = $"{PartnerApplicationAudit.EntityName}.Submitted",
+                EntityName = PartnerApplicationAudit.EntityName,
+                EntityId = saved.Id.ToString(CultureInfo.InvariantCulture),
+                NewValuesJson = JsonSerializer.Serialize(new
+                {
+                    code = saved.Code,
+                    status = saved.Status.ToString(),
+                    businessName = saved.BusinessName,
+                    taxCode = saved.TaxCode,
+                    lotCount = saved.LotCount,
+                    documentCount = entities.Count,
+                }, Json),
+                Reason = applicant is null ? "Đối tác tự nộp qua form đăng ký" : "Đối tác tự nộp qua form đăng ký (đã đăng nhập)",
+            });
         }
         catch
         {
@@ -249,6 +303,10 @@ public sealed partial class SubmitPartnerApplicationUseCase(
             }
             throw;
         }
+
+        await alerts.RaiseAsync("PARTNER_APPLICATION_SUBMITTED", "Hồ sơ đối tác mới",
+            $"{app.BusinessName} ({code}) vừa nộp hồ sơ đăng ký đối tác.", $"/admin/operations/partner-onboarding/{app.Id}");
+        return new PartnerApplicationReceiptDto(code, app.Status.ToString(), now);
     }
 
     private static string Text(string? value, string field, int max)

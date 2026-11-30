@@ -2,9 +2,11 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using ParkingManagement.SharedKernel.Enums;
 using ParkingManagement.SharedKernel.Exceptions;
+using ParkingManagement.SharedKernel.Contracts;
 using ParkingService.Application.Abstractions;
+using ParkingService.Application.Features.KybReview;
+using ParkingService.Application.Features.LotOperations;
 using ParkingService.Domain.Entities;
-using ParkingService.Domain.Services;
 
 namespace ParkingService.Application.Features.Kyb;
 
@@ -17,7 +19,7 @@ public interface ISubmitKybApplicationUseCase
 /// USE CASE: Nộp hồ sơ thẩm định KYB 4 bước chính thức (US-054).
 /// Kiểm tra nghiêm ngặt tính đầy đủ và hợp lệ của cả 4 bước:
 /// Bước 1: Giấy phép đăng ký kinh doanh.
-/// Bước 2: Ảnh hiện trường bãi đỗ và tọa độ GPS khớp với vị trí bãi (<= 500m).
+/// Bước 2: Ảnh hiện trường bãi đỗ; tọa độ GPS ảnh chỉ để Admin đối chiếu (cảnh báo khi lệch > 500 m, không chặn).
 /// Bước 3: Giấy chứng nhận đủ điều kiện an toàn PCCC.
 /// Bước 4: Lịch hẹn khảo sát thực địa đối với bãi có quy mô > 50 chỗ.
 /// Cơ chế Upsert: Cập nhật trực tiếp bản ghi hiện tại của bãi đỗ (Draft, Rejected, NeedsMoreInfo)
@@ -26,6 +28,7 @@ public interface ISubmitKybApplicationUseCase
 public sealed class SubmitKybApplicationUseCase(
     IKybApplicationRepository kybRepository,
     IParkingLotManagementRepository lotRepository,
+    ILotEventPublisher events,
     ILogger<SubmitKybApplicationUseCase> logger) : ISubmitKybApplicationUseCase
 {
     public async Task<KybApplicationDto> ExecuteAsync(SubmitKybApplicationCommand command, CancellationToken cancellationToken = default)
@@ -56,8 +59,8 @@ public sealed class SubmitKybApplicationUseCase(
 
         // ==================== VALIDATE 4 BƯỚC THẨM ĐỊNH ====================
 
-        // Bước 1: Pháp lý
-        if (string.IsNullOrWhiteSpace(command.BusinessLicenseUrl))
+        // Bước 1: Pháp lý – ĐKKD tải mới, hoặc tham chiếu bản đã nộp khi đăng ký đối tác (Q7; Admin đối chiếu trong KYB review).
+        if (!command.UsePartnerBusinessLicense && string.IsNullOrWhiteSpace(command.BusinessLicenseUrl))
             throw new ValidationException("Bước 1: Giấy phép đăng ký kinh doanh không được để trống.");
 
         // Bước 2: Địa điểm & Hiện trường
@@ -73,8 +76,7 @@ public sealed class SubmitKybApplicationUseCase(
         {
             if (command.PhotoLatitude is < -90 or > 90 || command.PhotoLongitude is < -180 or > 180)
                 throw new ValidationException("Bước 2: Tọa độ GPS của ảnh không hợp lệ.");
-
-            // Đã bỏ giới hạn khoảng cách 500m so với vị trí bãi để thuận tiện test và tránh lỗi định vị thực tế
+            // Lệch xa vị trí bãi không chặn nộp; Admin thấy cảnh báo khi vượt KybApplication.PhotoGpsWarningMeters (US-054, quyết định 30/11).
         }
 
         // Bước 3: PCCC
@@ -101,8 +103,10 @@ public sealed class SubmitKybApplicationUseCase(
             };
         }
 
+        var before = KybReviewEvents.Snapshot(app);
         app.Status = KybStatus.Submitted;
-        app.BusinessLicenseUrl = command.BusinessLicenseUrl.Trim();
+        app.BusinessLicenseFromPartner = command.UsePartnerBusinessLicense;
+        app.BusinessLicenseUrl = command.UsePartnerBusinessLicense ? null : command.BusinessLicenseUrl!.Trim();
         app.SitePhotoUrlsJson = JsonSerializer.Serialize(validPhotos);
         app.PhotoLatitude = command.PhotoLatitude;
         app.PhotoLongitude = command.PhotoLongitude;
@@ -122,6 +126,13 @@ public sealed class SubmitKybApplicationUseCase(
             await kybRepository.UpdateAsync(app, cancellationToken);
         }
 
+        app.ParkingLot ??= lot;
+        await kybRepository.SaveChangesAsync(cancellationToken);
+        // Sau khi có Id: AuditRecorded qua outbox → AdminService ghi audit + báo Admin "bãi X nộp KYB" (mục 15).
+        // shortcut: outbox lưu ở lần SaveChanges thứ hai, mất sự kiện nếu tiến trình chết giữa hai lần; chấp nhận vì chỉ là thông báo.
+        events.Enqueue(new AuditRecorded(KybReviewEvents.SourceService, command.ActorUserId, $"{KybReviewEvents.EntityName}.Submitted",
+            KybReviewEvents.EntityName, app.Id.ToString(), JsonSerializer.Serialize(before), JsonSerializer.Serialize(KybReviewEvents.Snapshot(app)),
+            isNew ? null : "Nộp lại"));
         await kybRepository.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation("Chủ bãi {OwnerId} đã nộp chính thức hồ sơ KYB Id={AppId} cho bãi Id={LotId}",

@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IZoneRepository, ZoneRepository>();
         services.AddScoped<IFloorRepository, FloorRepository>();
         services.AddScoped<ISlotRepository, SlotRepository>();
+        services.AddScoped<ILotOwnershipQueries, LotOwnershipQueries>(); // quyền sở hữu cho API sơ đồ / cấu trúc bãi
         services.AddScoped<ISlotStateRepository, SlotStateRepository>(); // US-039/US-049: trạng thái vận hành slot + SlotStateLogs
         // US-052: kết nối PMS (xác thực API key, đẩy booking qua webhook ký HMAC).
         services.AddScoped<ILotIntegrationRepository, LotIntegrationRepository>();
@@ -39,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<ILotPhysicalChangeRepository, LotPhysicalChangeRepository>(); // US-061
         services.AddScoped<IKybApplicationRepository, KybApplicationRepository>();
         services.AddScoped<IKybDocumentStorage, ParkingService.Infrastructure.Storage.LocalKybDocumentStorage>();
+        services.AddSingleton<IPhotoMetadataReader, ParkingService.Infrastructure.Imaging.ExifPhotoMetadataReader>();
         services.AddScoped<IKybReviewRepository, KybReviewRepository>();       // US-055 (ghi)
         services.AddScoped<IAdminKybQueries, AdminKybQueries>();               // US-055 (đọc)
         services.AddScoped<IAdminLotSummaryQueries, AdminLotSummaryQueries>(); // US-081 (đọc)

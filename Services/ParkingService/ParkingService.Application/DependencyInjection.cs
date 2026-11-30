@@ -42,6 +42,7 @@ public static class DependencyInjection
         // KYB Review – Admin (US-055)
         services.AddScoped<IListAdminKybApplicationsUseCase, ListAdminKybApplicationsUseCase>();
         services.AddScoped<IGetAdminKybApplicationUseCase, GetAdminKybApplicationUseCase>();
+        services.AddScoped<IGetKybSitePhotosUseCase, GetKybSitePhotosUseCase>();
         services.AddScoped<IStartKybReviewUseCase, StartKybReviewUseCase>();
         services.AddScoped<IScheduleKybFieldSurveyUseCase, ScheduleKybFieldSurveyUseCase>();
         services.AddScoped<IRecordKybFieldSurveyResultUseCase, RecordKybFieldSurveyResultUseCase>();

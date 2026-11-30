@@ -27,7 +27,7 @@ interface UserDto {
   phoneNumber?: string;
   roles: string[];
   avatarUrl?: string | null;
-  ownerProfile?: { id: number; businessName: string } | null;
+  ownerProfile?: { id: number; businessName?: string } | null;
 }
 
 function save(tokens: Tokens) {
@@ -53,7 +53,8 @@ export async function currentUser(): Promise<AuthUser> {
     avatarUrl: data.avatarUrl,
     status: data.status,
     kycStatus: data.kycStatus,
-    ownerProfileId: data.ownerProfile?.id,
+    // Tenant của chủ bãi = OwnerProfile.Id (khác User.Id) – Owner portal phải dùng giá trị này cho mọi API theo bãi.
+    ownerProfileId: data.ownerProfile?.id ?? undefined,
   };
 }
 export async function forgotPassword(contact: string) {

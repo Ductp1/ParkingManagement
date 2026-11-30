@@ -34,6 +34,10 @@ public sealed class LotContractRepository(AdminDbContext db) : ILotContractRepos
 
     public void Add(LotContract contract) => db.LotContracts.Add(contract);
 
+    public Task<string?> FindContractNumberBySignedHashAsync(string sha256, int exceptContractId, CancellationToken cancellationToken)
+        => db.LotContracts.Where(c => c.Id != exceptContractId && c.SignedFileSha256 == sha256)
+            .Select(c => (string?)c.ContractNumber).FirstOrDefaultAsync(cancellationToken);
+
     public async Task SaveWithAuditAsync(AuditLog auditLog, CancellationToken cancellationToken)
     {
         db.AuditLogs.Add(auditLog);
