@@ -36,6 +36,7 @@ import { CompactStepper, RegisterStepper, type StepStatus } from './partner-regi
 import { AfterSubmitAccordion, AfterSubmitCard, PrepareCard, SupportText } from './partner-register/SidebarCards';
 import { ApplicantStep, BusinessStep, DocumentsStep, LotStep, RepresentativeStep, ReviewStep } from './partner-register/Steps';
 import { useCitizenCardScan } from './partner-register/useCitizenCardScan';
+import { useCardCamera } from './partner-register/CardCamera';
 import { SuccessView } from './partner-register/SuccessView';
 import { BrandLink } from './partner-register/PublicTopBar';
 import { Notice } from './partner-register/ui';
@@ -149,6 +150,8 @@ export function PartnerRegisterPage() {
     });
   };
   const cardScan = useCitizenCardScan({ apply: update, applicantName: form.fullName, representativeIsMe: form.representativeIsMe });
+  // Ảnh chụp đi đúng đường của ảnh chọn từ máy (kiểm tra, đọc QR); chụp lại = thay ảnh của mặt đó.
+  const camera = useCardCamera((side, file) => onPick(side, [file], files[side][0]));
 
   const stepErrors = (s: StepId, source: FieldErrors = errors) => (Object.keys(source) as FieldKey[]).filter((k) => FIELD_STEP[k] === s);
 
@@ -420,7 +423,7 @@ export function PartnerRegisterPage() {
                     )}
                     {step === 2 && <BusinessStep {...stepProps} />}
                     {step === 3 && (
-                      <RepresentativeStep {...stepProps} files={files} onPick={onPick} onRemove={onRemove} scanSlot={cardScan.slot} />
+                      <RepresentativeStep {...stepProps} files={files} onPick={onPick} onRemove={onRemove} scanSlot={cardScan.slot} onCapture={camera.open} />
                     )}
                     {step === 4 && <LotStep {...stepProps} />}
                     {step === 5 && <DocumentsStep files={files} errors={errors} disabled={submitting} onPick={onPick} onRemove={onRemove} />}
@@ -472,6 +475,7 @@ export function PartnerRegisterPage() {
               </div>
             </div>
           </div>
+          {camera.dialog}
         </main>
       )}
     </div>

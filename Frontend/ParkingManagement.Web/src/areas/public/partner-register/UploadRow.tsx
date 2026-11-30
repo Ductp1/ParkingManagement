@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { FileText, Plus, Upload } from 'lucide-react';
+import { Camera, FileText, Plus, Upload } from 'lucide-react';
 import { PARTNER_DOCUMENT_LIMITS as LIMITS } from '@/api/partnerRegistrationApi';
 import { fileTypeLabel, formatBytes, isImageFile, type DocumentSpec } from './registrationForm';
 import { FieldMessage } from './ui';
-import { messageId } from './styles';
+import { buttonClass, messageId } from './styles';
 
 /**
  * Ảnh xem trước: object URL tạo và thu hồi trong cùng một effect (an toàn với StrictMode mount 2 lần), gán thẳng vào <img>.
@@ -36,6 +36,8 @@ interface UploadRowProps {
   /** Parent kiểm tra (checkFile) rồi thêm / thay; `replacing` = file bị thay. */
   onPick: (picked: File[], replacing?: File) => void;
   onRemove: (file: File) => void;
+  /** Có thì hiện nút chụp ảnh bằng camera bên cạnh nút chọn file. */
+  onCapture?: () => void;
 }
 
 const actionClass =
@@ -45,7 +47,7 @@ const actionClass =
  * Một loại giấy tờ (Figma 5 mixed uploads): rỗng → vùng "Kéo thả hoặc Chọn file"; có file → thumbnail + "Thay file" / "Xóa";
  * lỗi → viền đỏ + message. Vùng chọn là <button> nên dùng được bằng bàn phím; input file ẩn.
  */
-export function UploadRow({ spec, files, error, disabled, onPick, onRemove }: UploadRowProps) {
+export function UploadRow({ spec, files, error, disabled, onPick, onRemove, onCapture }: UploadRowProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const replacingRef = useRef<File | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
@@ -130,6 +132,11 @@ export function UploadRow({ spec, files, error, disabled, onPick, onRemove }: Up
                 <button type="button" className={actionClass} disabled={disabled} onClick={() => open(file)} aria-label={`Thay file ${file.name}`}>
                   Thay file
                 </button>
+                {onCapture && (
+                  <button type="button" className={actionClass} disabled={disabled} onClick={onCapture} aria-label={`Chụp lại ${spec.label}`}>
+                    Chụp lại
+                  </button>
+                )}
                 <button type="button" className={actionClass} disabled={disabled} onClick={() => onRemove(file)} aria-label={`Xóa ${file.name}`}>
                   Xóa
                 </button>
@@ -140,20 +147,28 @@ export function UploadRow({ spec, files, error, disabled, onPick, onRemove }: Up
       )}
 
       {files.length === 0 ? (
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => open()}
-          aria-describedby={error ? messageId(id) : undefined}
-          aria-label={`${spec.label}: kéo thả hoặc chọn file`}
-          className={`mt-3 flex h-11 w-full items-center gap-2 rounded-lg border border-dashed px-3 text-[13px] font-semibold text-(--admin-brand-navy-900) outline-none transition-colors focus-visible:ring-2 focus-visible:ring-(--admin-brand-navy-900) disabled:cursor-not-allowed disabled:opacity-50 ${
-            dragging ? 'border-(--admin-brand-navy-900) bg-(--admin-surface-selected)' : 'border-(--public-border) bg-(--admin-surface-row-alt) enabled:hover:bg-(--admin-surface-selected)'
-          }`}
-          {...dragProps}
-        >
-          <Upload size={16} aria-hidden="true" className="text-(--admin-text-secondary)" />
-          Kéo thả hoặc Chọn file
-        </button>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => open()}
+            aria-describedby={error ? messageId(id) : undefined}
+            aria-label={`${spec.label}: kéo thả hoặc chọn file`}
+            className={`flex h-11 w-full items-center gap-2 rounded-lg border border-dashed px-3 text-[13px] font-semibold text-(--admin-brand-navy-900) outline-none transition-colors focus-visible:ring-2 focus-visible:ring-(--admin-brand-navy-900) disabled:cursor-not-allowed disabled:opacity-50 ${
+              dragging ? 'border-(--admin-brand-navy-900) bg-(--admin-surface-selected)' : 'border-(--public-border) bg-(--admin-surface-row-alt) enabled:hover:bg-(--admin-surface-selected)'
+            }`}
+            {...dragProps}
+          >
+            <Upload size={16} aria-hidden="true" className="text-(--admin-text-secondary)" />
+            Kéo thả hoặc Chọn file
+          </button>
+          {onCapture && (
+            <button type="button" className={`${buttonClass('secondary')} h-11`} disabled={disabled} onClick={onCapture} aria-label={`Chụp ảnh ${spec.label}`}>
+              <Camera size={16} aria-hidden="true" />
+              Chụp ảnh
+            </button>
+          )}
+        </div>
       ) : (
         multi && (
           <button type="button" className={`${actionClass} mt-2 inline-flex items-center gap-1`} disabled={disabled} onClick={() => open()}>

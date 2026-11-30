@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Lock } from 'lucide-react';
+import { Camera, Lock } from 'lucide-react';
 import { PARTNER_DOCUMENT_LIMITS as LIMITS, type PartnerDocumentFiles, type PartnerDocumentKind } from '@/api/partnerRegistrationApi';
 import { cardExpiry, formatBirthDate, GENDERS, ISSUE_PLACES, latestAdultBirthDate, maskCitizenId } from '@/utils/representativeIdentity';
 import { maskAccountNumber } from '@/utils/vietnamBanks';
@@ -25,6 +25,7 @@ import { LotMapPicker } from './LotMapPicker';
 import { Checkbox, Field, FieldMessage, Notice, NumberStepper, PositionSelect, TextInput, Toggle } from './ui';
 import { buttonClass, inputClass, messageId } from './styles';
 import { UploadRow } from './UploadRow';
+import type { CardSide } from './CardCamera';
 
 export interface StepProps {
   form: RegistrationForm;
@@ -293,11 +294,14 @@ export function RepresentativeStep({
   onPick,
   onRemove,
   scanSlot,
+  onCapture,
 }: StepProps & {
   files: PartnerDocumentFiles;
   onPick: (kind: PartnerDocumentKind, picked: File[], replacing?: File) => void;
   onRemove: (kind: PartnerDocumentKind, file: File) => void;
   scanSlot?: ReactNode;
+  /** Mở camera chụp các mặt CCCD được yêu cầu. */
+  onCapture: (sides: CardSide[]) => void;
 }) {
   const labels = businessLabels(form.businessType);
   const rep = representativeOf(form);
@@ -311,8 +315,13 @@ export function RepresentativeStep({
   return (
     <div className="flex flex-col gap-5">
       <Notice tone="lock" title="Ảnh CCCD chỉ Admin ParkMaster xem để thẩm định.">
-        Chụp rõ hai mặt. Mã QR ở mặt trước được đọc ngay trên máy của Bạn để điền sẵn thông tin bên dưới; Bạn vẫn sửa được.
+        Chụp trực tiếp hoặc chọn ảnh có sẵn, rõ hai mặt. Mã QR trên thẻ được đọc ngay trên máy của Bạn để điền sẵn thông tin bên dưới; Bạn vẫn
+        sửa được.
       </Notice>
+      <button type="button" className={`${buttonClass('primary')} w-fit`} disabled={disabled} onClick={() => onCapture(['idCardFront', 'idCardBack'])}>
+        <Camera size={16} aria-hidden="true" />
+        Chụp 2 mặt CCCD
+      </button>
       {DOCUMENTS.filter((d) => d.imageOnly).map((spec) => (
         <UploadRow
           key={spec.kind}
@@ -322,6 +331,7 @@ export function RepresentativeStep({
           disabled={disabled}
           onPick={(picked, replacing) => onPick(spec.kind, picked, replacing)}
           onRemove={(file) => onRemove(spec.kind, file)}
+          onCapture={() => onCapture([spec.kind as CardSide])}
         />
       ))}
       {scanSlot}

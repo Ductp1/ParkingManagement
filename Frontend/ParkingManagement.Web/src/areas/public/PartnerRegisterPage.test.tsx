@@ -331,6 +331,21 @@ describe('PartnerRegisterPage – wizard 6 bước (US-053, Figma Partner Regist
     expect((h.post.mock.calls[0][1] as FormData).get('primaryLotAddress')).toBe('118 Nguyễn Thị Minh Khai, Phường Bến Thành, TP. Hồ Chí Minh');
   });
 
+  it('bước Người đại diện: có nút chụp 2 mặt và vẫn chọn file được', () => {
+    seedDraft();
+    renderPage();
+    refillUnsaved();
+    next();
+
+    expect(screen.getByLabelText('Tải lên CCCD người đại diện – mặt sau')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Chụp ảnh CCCD người đại diện – mặt trước' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Chụp 2 mặt CCCD' }));
+
+    expect(screen.getByText('Chụp CCCD – mặt trước (1/2)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
+    expect(screen.queryByText('Chụp CCCD – mặt trước (1/2)')).toBeNull();
+  });
+
   it('bước Người đại diện: CCCD chỉ nhận JPG/PNG và chọn lại thì thay; QR không đọc được thì cho nhập tay', async () => {
     seedDraft();
     renderPage();

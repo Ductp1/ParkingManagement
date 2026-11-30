@@ -13,6 +13,7 @@ import { BankFields } from './partner-register/BankFields';
 import { PublicTopBar } from './partner-register/PublicTopBar';
 import { Checkbox, Notice, NumberStepper, PositionSelect, TextInput } from './partner-register/ui';
 import { UploadRow } from './partner-register/UploadRow';
+import { useCardCamera, type CardSide } from './partner-register/CardCamera';
 import { buttonClass } from './partner-register/styles';
 import { SupportText } from './partner-register/SidebarCards';
 import { APPLICANT_POSITIONS, applyPick, DOCUMENTS, EMPTY_FILES, formatBytes, REPRESENTATIVE_POSITIONS } from './partner-register/registrationForm';
@@ -170,6 +171,9 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
       field === 'legalRepresentativeName' ? can('legalRepresentativeName') : field === 'legalRepresentativeDateOfBirth' ? can('legalRepresentativeDateOfBirth') : cardOpen,
     inputId: (field) => EDIT_INPUT_IDS[field],
   });
+  const cardSides = docSpecs.filter((d) => d.imageOnly).map((d) => d.kind as CardSide);
+  // Mặt được yêu cầu bổ sung thì ảnh chụp vào ô giấy tờ; không thì chỉ đọc QR, không gửi lên.
+  const camera = useCardCamera((side, file) => (cardSides.includes(side) ? onPick(side, [file], files[side][0]) : cardScan.scan(file)));
 
   const text_ = (id: string, label: string, key: Exclude<keyof typeof values, 'lotCount' | 'legalRepresentativeIdExpiryEdited'>, item: FieldKey, extra: { required?: boolean; maxLength?: number; inputMode?: 'numeric'; suffix?: string } = {}) => (
     <TextInput
@@ -387,6 +391,11 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
                 />
               </label>
             )}
+            {!docSpecs.some((d) => d.kind === 'idCardFront') && (
+              <button type="button" className={`${buttonClass('secondary')} w-fit`} disabled={busy} onClick={() => camera.open(['idCardFront'])}>
+                Chụp mặt trước để đọc QR
+              </button>
+            )}
             {cardScan.slot}
             <TextInput
               id="edit-repAddress"
@@ -493,6 +502,11 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
               .
             </p>
           </div>
+          {cardSides.length > 1 && (
+            <button type="button" className={`${buttonClass('primary')} w-fit`} disabled={busy} onClick={() => camera.open(cardSides)}>
+              Chụp 2 mặt CCCD
+            </button>
+          )}
           {docSpecs.map((spec) => (
             <UploadRow
               key={spec.kind}
@@ -502,10 +516,13 @@ function EditForm({ view, code, token }: { view: PartnerApplicationEditView; cod
               disabled={busy}
               onPick={(picked, replacing) => onPick(spec.kind, picked, replacing)}
               onRemove={(file) => setFiles((prev) => ({ ...prev, [spec.kind]: prev[spec.kind].filter((f) => f !== file) }))}
+              onCapture={spec.imageOnly ? () => camera.open([spec.kind as CardSide]) : undefined}
             />
           ))}
         </section>
       )}
+
+      {camera.dialog}
 
       <Checkbox id="edit-consent" checked={consent} onChange={setConsent} disabled={busy}>
         Tôi xác nhận thông tin và giấy tờ là chính xác, đồng ý để ParkMaster lưu trữ và xử lý dữ liệu này nhằm thẩm định hồ sơ đối tác.
