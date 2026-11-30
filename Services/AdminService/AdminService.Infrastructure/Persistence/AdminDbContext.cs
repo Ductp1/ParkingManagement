@@ -26,6 +26,7 @@ public sealed class AdminDbContext(DbContextOptions<AdminDbContext> options) : S
     public DbSet<ContractTemplate> ContractTemplates => Set<ContractTemplate>();
     public DbSet<LotContract> LotContracts => Set<LotContract>();
     public DbSet<LotContractVersion> LotContractVersions => Set<LotContractVersion>();
+    public DbSet<LotDecoration> LotDecorations => Set<LotDecoration>();   // US-059: vật trang trí 3D
 
     // US-100 AC2: AuditLogs chỉ thêm, không sửa / xóa.
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

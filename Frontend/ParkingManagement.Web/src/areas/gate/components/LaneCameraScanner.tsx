@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { gateApi } from '@/api/gateApi';
+import { loadImageFileToCanvas } from '@/utils/imageCanvas';
 
 // Plate Recognizer giới hạn ảnh 3MB – thu nhỏ cạnh dài về 1600px là đủ rõ biển số mà vẫn nhẹ.
 const MAX_UPLOAD_SIDE = 1600;
@@ -7,31 +8,6 @@ const MAX_UPLOAD_SIDE = 1600;
 // → quét tự động ~1,5s/lần và tạm dừng sau ~30s để không đốt hết quota khi camera bị bỏ bật.
 const AUTO_SCAN_INTERVAL_MS = 1500;
 const MAX_AUTO_SCAN_ATTEMPTS = 20;
-
-/** Đọc 1 file ảnh lên <canvas> (giữ nguyên kích thước gốc) để dùng chung cho jsQR và quét biển số. */
-const loadImageFileToCanvas = (file: File): Promise<HTMLCanvasElement> =>
-  new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d');
-      URL.revokeObjectURL(url);
-      if (!ctx) {
-        reject(new Error('canvas 2d context không khả dụng'));
-        return;
-      }
-      ctx.drawImage(img, 0, 0);
-      resolve(canvas);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Không đọc được file ảnh.'));
-    };
-    img.src = url;
-  });
 
 const canvasToJpeg = (source: HTMLCanvasElement): Promise<Blob> => {
   const scale = Math.min(1, MAX_UPLOAD_SIDE / Math.max(source.width, source.height));

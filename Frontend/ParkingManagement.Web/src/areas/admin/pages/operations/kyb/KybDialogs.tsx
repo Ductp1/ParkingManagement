@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { adminKybApi } from '@/api/adminKybApi';
+import { fileUploadApi } from '@/api/fileUploadApi';
 import type { AdminKybApplicationDetailDto } from '@/types/adminKyb';
 import { ActionDialog } from '../../../components/ActionDialog';
 import { AdminDialog, DialogSummary } from '../../../components/AdminDialog';
 import { Banner } from '../../../components/Banner';
-import { DateTimeField, TextAreaField } from '../../../components/FormFields';
+import { DateTimeField, RadioField, TextAreaField, TextField } from '../../../components/FormFields';
 import { formatDate, formatNumber, localInputToUtcIso } from '../../../utils/format';
 import { kybCode, ownerLabel } from './kybFormat';
 
@@ -66,7 +67,7 @@ const ScheduleSurveyDialog: React.FC<{
     <AdminDialog
       open={open}
       title={reschedule ? 'Reschedule field survey' : 'Schedule field survey'}
-      description="Sets FieldSurveyRequired = true and FieldSurveyAtUtc; a previous survey result is cleared."
+      description="Marks a site visit as required and schedules it. Any previous visit result is cleared."
       onClose={onClose}
       onConfirm={confirm}
       confirmLabel="Save schedule"
@@ -80,8 +81,102 @@ const ScheduleSurveyDialog: React.FC<{
   );
 };
 
+/** Ghi kết quả khảo sát (mục 6): đạt / không đạt, người khảo sát và biên bản tóm tắt – cả ba bắt buộc. */
+const RecordSurveyDialog: React.FC<{
+  open: boolean;
+  summary: React.ReactNode;
+  scheduledAtUtc: string | null;
+  onClose: () => void;
+  onSubmit: (passed: boolean, surveyorName: string, note: string, files: File[]) => Promise<void>;
+}> = ({ open, summary, scheduledAtUtc, onClose, onSubmit }) => {
+  const [outcome, setOutcome] = useState('');
+  const [surveyor, setSurveyor] = useState('');
+  const [note, setNote] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  const confirm = async () => {
+    setSubmitted(true);
+    if (files.length > 10) return;
+    if (!outcome || !surveyor.trim() || !note.trim()) return;
+    setSubmitting(true);
+    setApiError(null);
+    try {
+      await onSubmit(outcome === 'passed', surveyor.trim(), note.trim(), files);
+      setFiles([]);
+      setOutcome('');
+      setSurveyor('');
+      setNote('');
+      setSubmitted(false);
+      onClose();
+    } catch (err: unknown) {
+      setApiError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <AdminDialog
+      open={open}
+      title="Record field survey result"
+      description="Records the site visit as done now. Lots over 50 slots need a passed survey before approval."
+      onClose={onClose}
+      onConfirm={confirm}
+      confirmLabel="Save result"
+      submitting={submitting}
+      error={apiError}
+    >
+      {summary}
+      <Banner tone="info">Scheduled {formatDate(scheduledAtUtc)}.</Banner>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="adm-type-body-strong mb-1 text-(--admin-text-primary)">Outcome *</legend>
+        <RadioField
+          name="survey-outcome"
+          value={outcome}
+          onChange={setOutcome}
+          options={[
+            { value: 'passed', label: 'Passed – the site matches the application' },
+            { value: 'failed', label: 'Failed – blocks approval (request more info, reschedule or reject)' },
+          ]}
+        />
+        {submitted && !outcome && <span className="adm-type-body-small text-(--admin-status-danger)">Choose passed or failed.</span>}
+      </fieldset>
+      <TextField
+        label="Surveyor"
+        required
+        value={surveyor}
+        onChange={setSurveyor}
+        maxLength={200}
+        placeholder="Who visited the site"
+        error={submitted && !surveyor.trim() ? 'The surveyor is required.' : null}
+      />
+      <TextAreaField
+        label="Survey findings"
+        required
+        value={note}
+        onChange={setNote}
+        maxLength={2000}
+        placeholder="Entrance, signage, fire equipment, slot layout…"
+        error={submitted && !note.trim() ? 'Describe what the survey found.' : null}
+      />
+      <label className="adm-type-body-small flex flex-col gap-1 text-(--admin-text-secondary)">
+        Report files (optional, up to 10 · PDF, JPG, PNG · max 10 MB each)
+        <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
+        {files.length > 10 && (
+          <span role="alert" className="text-(--admin-status-danger)">
+            Choose at most 10 files.
+          </span>
+        )}
+      </label>
+    </AdminDialog>
+  );
+};
+
 /**
- * Dialog của màn KYB Detail: Start review / Reject / Request more info / Schedule field survey / Record survey result.
+ * Dialog của màn KYB Detail: Claim review (StartReview) / Reject / Request more info / Schedule field survey / Record survey result.
  * Duyệt KYB nằm ở panel hợp đồng bãi (tải bản hợp đồng đã ký = duyệt, US-116 design v9).
  * Lỗi 400 / 409 từ ParkingService (thông điệp tiếng Việt) hiện ngay trên dialog.
  */
@@ -95,13 +190,13 @@ export const KybDialogs: React.FC<KybDialogsProps> = ({ kyb, open, onClose, onDo
     <>
       <ActionDialog
         open={open === 'startReview'}
-        title="Start review"
-        description="Status Submitted → Under review; ReviewedByUserId = you."
-        confirmLabel="Start review"
+        title="Claim this review"
+        description="You become the reviewer and the owner can no longer edit the application until you request more info. Needed before you can schedule the survey, design the layout or create the lot contract."
+        confirmLabel="Claim review"
         onClose={onClose}
         onSubmit={async () => {
           await adminKybApi.startReview(kyb.id);
-          onDone('Review started', `${kybCode(kyb.id)} is now Under review.`);
+          onDone('Review claimed', `${kybCode(kyb.id)} is now Under review – you are the reviewer.`);
         }}
       >
         {summary}
@@ -110,7 +205,7 @@ export const KybDialogs: React.FC<KybDialogsProps> = ({ kyb, open, onClose, onDo
       <ActionDialog
         open={open === 'reject'}
         title="Reject KYB"
-        description="Status → Rejected; the lot stays Pending approval."
+        description="The review is rejected; the lot stays pending approval."
         confirmLabel="Reject"
         destructive
         field={{
@@ -133,7 +228,7 @@ export const KybDialogs: React.FC<KybDialogsProps> = ({ kyb, open, onClose, onDo
       <ActionDialog
         open={open === 'requestInfo'}
         title="Request more information"
-        description="Status → Needs more info; owner can edit and resubmit."
+        description="The owner is asked for more information and can edit and resubmit."
         confirmLabel="Send request"
         field={{
           label: 'What is missing',
@@ -163,28 +258,18 @@ export const KybDialogs: React.FC<KybDialogsProps> = ({ kyb, open, onClose, onDo
         }}
       />
 
-      <ActionDialog
+      <RecordSurveyDialog
         open={open === 'recordSurvey'}
-        title="Record field survey result"
-        description="Sets FieldSurveyCompletedAtUtc = now; required before approving lots over 50 slots."
-        confirmLabel="Save result"
-        field={{
-          label: 'Survey result',
-          required: true,
-          requiredMessage: 'Describe what the survey found.',
-          placeholder: 'Entrance, signage, fire equipment, slot layout…',
-          helper: 'Saved to KybApplications.FieldSurveyNote',
-          maxLength: 2000,
-        }}
+        summary={summary}
+        scheduledAtUtc={kyb.fieldSurveyAtUtc}
         onClose={onClose}
-        onSubmit={async (note) => {
-          await adminKybApi.recordSurveyResult(kyb.id, { note });
-          onDone('Survey recorded', `${kybCode(kyb.id)} field survey is done.`);
+        onSubmit={async (passed, surveyorName, note, files) => {
+          const uploaded = await Promise.all(files.map((f) => fileUploadApi.uploadKybDocument(f, lot.id, 'SurveyReport')));
+          const reportUrls = uploaded.map((u) => u.url);
+          await adminKybApi.recordSurveyResult(kyb.id, { passed, surveyorName, note, ...(reportUrls.length > 0 && { reportUrls }) });
+          onDone('Survey recorded', `${kybCode(kyb.id)} field survey ${passed ? 'passed' : 'failed'}.`);
         }}
-      >
-        {summary}
-        <Banner tone="info">Scheduled {formatDate(kyb.fieldSurveyAtUtc)}.</Banner>
-      </ActionDialog>
+      />
     </>
   );
 };

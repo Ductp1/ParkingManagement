@@ -34,6 +34,7 @@ public sealed class LocalKybDocumentStorage(
             KybDocumentType.BusinessLicense => "license_",
             KybDocumentType.FireSafetyCertificate => "pccc_",
             KybDocumentType.SitePhoto => "photo_",
+            KybDocumentType.SurveyReport => "survey_",
             _ => "doc_"
         };
 
@@ -86,6 +87,7 @@ public sealed class LocalKybDocumentStorage(
             ".png" => "image/png",
             ".jpg" or ".jpeg" => "image/jpeg",
             ".webp" => "image/webp",
+            ".heic" or ".heif" => "image/heic",
             _ => "application/octet-stream"
         };
 

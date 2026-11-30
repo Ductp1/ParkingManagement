@@ -228,6 +228,10 @@ public sealed class AdminDataSeeder(ILogger<AdminDataSeeder> logger) : IDataSeed
         app.FullName = person; app.Email = email; app.Phone = phone; app.Position = "Giám đốc";
         app.BusinessType = PartnerBusinessType.Company; app.BusinessName = business; app.TaxCode = taxCode;
         app.BusinessAddress = address; app.LegalRepresentativeName = person; app.LegalRepresentativePosition = "Giám đốc";
+        // Dữ liệu CCCD giả cho demo. Không seed số CCCD: trường đó phải mã hóa bằng khóa của môi trường.
+        app.LegalRepresentativeDateOfBirth = new DateOnly(1990, 1, 1); app.LegalRepresentativeGender = "Nam";
+        app.LegalRepresentativeAddress = "Địa chỉ thường trú mẫu (dữ liệu demo)"; app.LegalRepresentativeIdIssuePlace = "Bộ Công an";
+        app.LegalRepresentativeIdIssueDate = new DateOnly(2024, 1, 1); app.LegalRepresentativeIdExpiryDate = new DateOnly(2030, 1, 1);
         app.BusinessLicenseUrl = $"/uploads/partner/{seq:0000}/giay-phep-kinh-doanh.pdf";
         app.LotCount = lotCount; app.PrimaryLotAddress = address; app.EstimatedCarSlots = 120 * lotCount;
         app.EstimatedMotorbikeSlots = 300 * lotCount; app.OperatingHours = "06:00 – 23:00";

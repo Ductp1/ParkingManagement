@@ -112,12 +112,15 @@ public sealed class GetFloorLayoutDraftUseCase(
                             }
                             else
                             {
+                                var (direction, rampTo) = LayoutCellRules.Read(cellEl);
                                 cellsList.Add(new LayoutCellDto(
                                     X: x,
                                     Y: y,
                                     Type: type.ToLowerInvariant(),
                                     WidthCells: widthCells,
-                                    HeightCells: heightCells));
+                                    HeightCells: heightCells,
+                                    Direction: direction,
+                                    RampTo: rampTo));
                             }
                         }
                         catch (Exception cellEx)

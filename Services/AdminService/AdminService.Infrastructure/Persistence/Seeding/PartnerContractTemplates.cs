@@ -197,6 +197,8 @@ public static class PartnerContractTemplates
         || Mã số doanh nghiệp: || {{TaxCode}}
         || Điện thoại / Email: || {{Phone}} · {{Email}}
         || Người đại diện: || **{{LegalRepresentativeName}}** – Chức vụ: {{LegalRepresentativePosition}}
+        || Số CCCD người đại diện: || {{LegalRepresentativeIdNumber}}, cấp ngày {{LegalRepresentativeIdIssueDate}} tại {{LegalRepresentativeIdIssuePlace}}
+        || Nơi thường trú: || {{LegalRepresentativeAddress}}
         || Tài khoản nhận thanh toán: || Chi tiết tại Phụ lục 02
         ~ (Sau đây gọi là “Bên B” hoặc “Chủ bãi”)
 

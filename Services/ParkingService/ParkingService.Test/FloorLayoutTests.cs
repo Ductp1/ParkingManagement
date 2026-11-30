@@ -1642,6 +1642,63 @@ public class FloorLayoutTests
 
     // ==================== FAKE REPOSITORIES FOR TESTING ====================
 
+    [Fact]
+    public async Task Direction_and_ramp_target_survive_draft_publish_and_rollback()
+    {
+        var floors = new FakeFloorRepo();
+        var layouts = new FakeLayoutVersionRepo();
+        var slots = new FakeSlotRepo();
+        await floors.AddAsync(WithId(new Floor { ZoneId = 1, Name = "B1", Level = -1, GridColumns = 5, GridRows = 5 }, 1));
+        var read = new GetFloorLayoutUseCase(floors, layouts, slots, NullLogger<GetFloorLayoutUseCase>.Instance);
+        var readDraft = new GetFloorLayoutDraftUseCase(floors, layouts, slots, read, NullLogger<GetFloorLayoutDraftUseCase>.Instance);
+        LayoutCellInputDto[] cells =
+        [
+            new(0, 0, "road", Direction: "E"),
+            new(1, 0, "road"),
+            new(2, 0, "ramp", Direction: "n"),
+            new(3, 0, "ramp", Direction: "s", RampTo: "down"),
+        ];
+        static string[] Summary(IEnumerable<LayoutCellDto> result) =>
+            result.OrderBy(c => c.X).Select(c => $"{c.Direction ?? "-"}/{c.RampTo ?? "-"}").ToArray();
+        string[] expected = ["e/-", "-/-", "n/up", "s/down"];
+
+        var saved = await new SaveFloorLayoutDraftUseCase(floors, layouts, NullLogger<SaveFloorLayoutDraftUseCase>.Instance)
+            .ExecuteAsync(new SaveFloorLayoutDraftCommand(1, 5, 5, cells));
+        Assert.Equal(expected, Summary(saved.Cells));
+        Assert.Equal(expected, Summary((await readDraft.ExecuteAsync(1)).Cells));
+
+        var published = await new PublishFloorLayoutUseCase(floors, slots, layouts, NullLogger<PublishFloorLayoutUseCase>.Instance)
+            .ExecuteAsync(new PublishFloorLayoutCommand(1, 5, 5, cells));
+        Assert.Equal(expected, Summary(published.Cells));
+        Assert.Equal(expected, Summary((await read.ExecuteAsync(1)).Cells));
+        var byVersion = await new GetFloorLayoutByVersionUseCase(floors, layouts, slots, NullLogger<GetFloorLayoutByVersionUseCase>.Instance)
+            .ExecuteAsync(1, published.VersionNo);
+        Assert.Equal(expected, Summary(byVersion.Cells));
+
+        var restored = await new RollbackFloorLayoutUseCase(floors, slots, layouts, NullLogger<RollbackFloorLayoutUseCase>.Instance)
+            .ExecuteAsync(new RollbackFloorLayoutCommand(1, published.VersionNo));
+        Assert.Equal(expected, Summary(restored.Cells));
+    }
+
+    [Theory]
+    [InlineData("road", "x", null)]
+    [InlineData("wall", "n", null)]
+    [InlineData("ramp", "n", "sideways")]
+    [InlineData("road", null, "up")]
+    public async Task Invalid_direction_or_ramp_target_is_rejected_on_save_and_publish(string type, string? direction, string? rampTo)
+    {
+        var floors = new FakeFloorRepo();
+        var layouts = new FakeLayoutVersionRepo();
+        await floors.AddAsync(WithId(new Floor { ZoneId = 1, Name = "B1", Level = -1, GridColumns = 5, GridRows = 5 }, 1));
+        LayoutCellInputDto[] cells = [new(0, 0, type, Direction: direction, RampTo: rampTo)];
+
+        await Assert.ThrowsAsync<ValidationException>(() => new SaveFloorLayoutDraftUseCase(floors, layouts, NullLogger<SaveFloorLayoutDraftUseCase>.Instance)
+            .ExecuteAsync(new SaveFloorLayoutDraftCommand(1, 5, 5, cells)));
+        await Assert.ThrowsAsync<ValidationException>(() => new PublishFloorLayoutUseCase(floors, new FakeSlotRepo(), layouts, NullLogger<PublishFloorLayoutUseCase>.Instance)
+            .ExecuteAsync(new PublishFloorLayoutCommand(1, 5, 5, cells)));
+        Assert.Null(await layouts.GetLatestDraftByFloorIdAsync(1));
+    }
+
     private sealed class FakeLayoutVersionRepo : ILayoutVersionRepository
     {
         private readonly List<LayoutVersion> _versions = [];

@@ -32,7 +32,8 @@ public sealed record CreateRateCardCommand(
     decimal OversizedMultiplier,
     decimal OverstayMultiplier,
     decimal? MaxDailyAmount,
-    IReadOnlyList<CreateRateRuleRequest> Rules);
+    IReadOnlyList<CreateRateRuleRequest> Rules,
+    int ChangedByUserId = 0);
 
 /// <summary>
 /// DTO trả về kết quả chi tiết của bảng giá kèm cờ cảnh báo duyệt tăng giá (US-072).
@@ -81,6 +82,9 @@ public interface ICreateRateCardUseCase
 /// </summary>
 public sealed class CreateRateCardUseCase : ICreateRateCardUseCase
 {
+    /// <summary>Đồng hồ máy chủ và trình duyệt lệch nhau vài phút: "hiệu lực ngay" gửi lên có thể sớm hơn now một chút.</summary>
+    private const int ClockSkewMinutes = 10;
+
     private readonly IRateCardManagementRepository repo;
     private readonly IRateCardAuditLogRepository? auditRepo;
     private readonly TimeProvider timeProvider;
@@ -107,17 +111,34 @@ public sealed class CreateRateCardUseCase : ICreateRateCardUseCase
         if (string.IsNullOrWhiteSpace(command.Name))
             throw new ValidationException("Tên bảng giá không được để trống.");
 
-        // US-072 AC1: Kiểm soát ngày hiệu lực (Effective Date) phải sau thời điểm hiện tại ít nhất 12 giờ
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        if (command.EffectiveFromUtc < now)
-            throw new ValidationException("Ngày bắt đầu hiệu lực (EffectiveFromUtc) không thể ở trong quá khứ.");
+        var effectiveFromUtc = command.EffectiveFromUtc;
 
-        var minEffectiveTime = now.AddHours(12);
-        if (command.EffectiveFromUtc < minEffectiveTime)
-            throw new ValidationException($"Ngày bắt đầu hiệu lực phải sau thời điểm hiện tại ít nhất 12 giờ (tối thiểu từ {minEffectiveTime:dd/MM/yyyy HH:mm} UTC) để thông báo cho khách hàng.");
+        // Bãi chưa từng có giá nào có hiệu lực → chưa có khách nào thấy giá để báo trước: bảng giá đầu tiên được hiệu lực ngay
+        // (bãi mới làm KYB cần giá hiệu lực lúc Admin duyệt – US-055 AC2).
+        var lotCards = await repo.GetByParkingLotIdAsync(command.ParkingLotId, cancellationToken);
+        // Xét cả bảng giá đã tắt: nếu không, tắt giá đang chạy rồi lập giá mới là né được luật báo trước 12 giờ.
+        var neverPriced = lotCards.All(c => c.EffectiveFromUtc > now);
+        if (neverPriced && effectiveFromUtc <= now.AddHours(12))
+        {
+            if (effectiveFromUtc < now.AddMinutes(-ClockSkewMinutes))
+                throw new ValidationException("Ngày bắt đầu hiệu lực (EffectiveFromUtc) không thể ở trong quá khứ.");
+            effectiveFromUtc = effectiveFromUtc < now ? now : effectiveFromUtc;
+        }
+        else
+        {
+            // US-072 AC1: đổi giá khi bãi đã có giá → hiệu lực sau thời điểm hiện tại ít nhất 12 giờ để báo khách
+            if (effectiveFromUtc < now)
+                throw new ValidationException("Ngày bắt đầu hiệu lực (EffectiveFromUtc) không thể ở trong quá khứ.");
 
-        if (command.EffectiveToUtc.HasValue && command.EffectiveToUtc.Value <= command.EffectiveFromUtc)
-            throw new ValidationException("Ngày kết thúc hiệu lực (EffectiveToUtc) phải lớn hơn ngày bắt đầu hiệu lực (EffectiveFromUtc).");
+            var minEffectiveTime = now.AddHours(12);
+            if (effectiveFromUtc < minEffectiveTime)
+                throw new ValidationException($"Ngày bắt đầu hiệu lực phải sau thời điểm hiện tại ít nhất 12 giờ (tối thiểu từ {minEffectiveTime:dd/MM/yyyy HH:mm} UTC) để thông báo cho khách hàng.");
+        }
+
+        // Chủ bãi tự đặt ngày kết thúc thì bãi mất giá và bảng sau không còn mốc so tăng giá (US-072 AC2).
+        if (command.EffectiveToUtc.HasValue)
+            throw new ValidationException("Không được tự đặt ngày kết thúc hiệu lực (EffectiveToUtc). Bảng giá chỉ kết thúc khi có bảng giá mới thay thế.");
 
         // 2. Kiểm tra các hệ số phụ thu (US-071)
         if (command.OvernightSurcharge < 0)
@@ -134,6 +155,9 @@ public sealed class CreateRateCardUseCase : ICreateRateCardUseCase
 
         if (command.OversizedMultiplier < 1.0m || command.OversizedMultiplier > 3.0m)
             throw new ValidationException("Hệ số xe quá khổ phải nằm trong khoảng từ 1.0 đến 3.0.");
+
+        if (command.MaxDailyAmount <= 0)
+            throw new ValidationException("Trần giá ngày (MaxDailyAmount) phải lớn hơn 0, hoặc để trống nếu không giới hạn.");
 
         // 3. Kiểm tra danh sách quy tắc block giờ (US-070)
         if (command.Rules == null || command.Rules.Count == 0)
@@ -154,69 +178,13 @@ public sealed class CreateRateCardUseCase : ICreateRateCardUseCase
                 throw new ValidationException($"Khoảng thời gian không hợp lệ: ToMinute ({rule.ToMinute.Value}) phải lớn hơn FromMinute ({rule.FromMinute}).");
         }
 
-        // 4. Lấy bảng giá đang chạy hiện tại của bãi để so sánh tỷ lệ tăng giá (US-072 AC2)
-        var currentActive = await repo.GetCurrentActiveAsync(command.ParkingLotId, now, cancellationToken);
-        decimal maxIncreasePercentage = 0m;
-
-        if (currentActive != null)
-        {
-            // So sánh đơn giá block đầu tiên của từng loại xe
-            foreach (var newRule in command.Rules)
-            {
-                var oldRule = currentActive.Rules
-                    .FirstOrDefault(r => r.VehicleType == newRule.VehicleType && r.FromMinute == newRule.FromMinute);
-
-                if (oldRule != null && oldRule.PricePerBlock > 0)
-                {
-                    var blockIncrease = ((newRule.PricePerBlock - oldRule.PricePerBlock) / oldRule.PricePerBlock) * 100m;
-                    if (blockIncrease > maxIncreasePercentage)
-                    {
-                        maxIncreasePercentage = blockIncrease;
-                    }
-                }
-            }
-
-            // So sánh phụ thu qua đêm
-            if (currentActive.OvernightSurcharge > 0 && command.OvernightSurcharge > currentActive.OvernightSurcharge)
-            {
-                var overnightIncrease = ((command.OvernightSurcharge - currentActive.OvernightSurcharge) / currentActive.OvernightSurcharge) * 100m;
-                if (overnightIncrease > maxIncreasePercentage)
-                {
-                    maxIncreasePercentage = overnightIncrease;
-                }
-            }
-
-            // So sánh hệ số phạt quá giờ
-            if (currentActive.OverstayMultiplier > 0 && command.OverstayMultiplier > currentActive.OverstayMultiplier)
-            {
-                var overstayIncrease = ((command.OverstayMultiplier - currentActive.OverstayMultiplier) / currentActive.OverstayMultiplier) * 100m;
-                if (overstayIncrease > maxIncreasePercentage)
-                {
-                    maxIncreasePercentage = overstayIncrease;
-                }
-            }
-        }
-
-        // US-072 AC2: Nếu tăng > 30% thì đánh dấu cần Admin phê duyệt và tạm thời chưa kích hoạt
-        var requiresApproval = maxIncreasePercentage > 30m;
-        var isActive = !requiresApproval;
-
-        // 5. Nếu bảng giá mới hợp lệ và tự động kích hoạt, đóng thời hạn bảng giá cũ tại mốc bắt đầu giá mới
-        if (isActive && currentActive != null)
-        {
-            currentActive.EffectiveToUtc = command.EffectiveFromUtc;
-            await repo.UpdateAsync(currentActive, cancellationToken);
-        }
-
-        // 6. Khởi tạo thực thể RateCard mới
+        // 4. Khởi tạo thực thể RateCard mới
         var newCard = new RateCard
         {
             ParkingLotId = command.ParkingLotId,
             OwnerProfileId = command.OwnerProfileId,
             Name = command.Name.Trim(),
-            EffectiveFromUtc = command.EffectiveFromUtc,
-            EffectiveToUtc = command.EffectiveToUtc,
-            IsActive = isActive,
+            EffectiveFromUtc = effectiveFromUtc,
             OvernightSurcharge = command.OvernightSurcharge,
             WeekendMultiplier = command.WeekendMultiplier,
             HolidayMultiplier = command.HolidayMultiplier,
@@ -238,19 +206,48 @@ public sealed class CreateRateCardUseCase : ICreateRateCardUseCase
             });
         }
 
-        // Lưu bảng giá xuống cơ sở dữ liệu
+        // 5. US-072 AC2: so với giá đã từng chạy; tăng > 30% thì chờ Admin phê duyệt, chưa kích hoạt
+        var history = lotCards.Where(c => c.IsActive && c.EffectiveFromUtc <= now)
+            .OrderByDescending(c => c.EffectiveFromUtc)
+            .ToList();
+        var currentActive = history.FirstOrDefault(c => c.EffectiveToUtc == null || c.EffectiveToUtc > now);
+        var maxIncreasePercentage = RateCardPriceIncrease.Calculate(history, newCard);
+        var requiresApproval = maxIncreasePercentage > 30m;
+        newCard.IsActive = !requiresApproval;
+
+        var oldValueJson = currentActive != null ? JsonSerializer.Serialize(MapToDto(currentActive)) : null;
+        var pendingCards = lotCards.Where(c => c.IsActive && c.EffectiveFromUtc > now).ToList();
+
+        // Lưu bảng mới trước: nếu bước sau lỗi thì bãi vẫn không bị mất giá
         await repo.AddAsync(newCard, cancellationToken);
+
+        // 6. Bảng mới được kích hoạt thì thay mọi bảng đang chờ ngày (mỗi bãi tối đa một bảng chờ, không bảng cũ nào đè lại
+        // bảng mới) và dời mốc kết thúc của bảng đang chạy về mốc bắt đầu giá mới, kể cả muộn hơn mốc cũ.
+        if (newCard.IsActive)
+        {
+            foreach (var pending in pendingCards)
+            {
+                pending.IsActive = false;
+                await repo.UpdateAsync(pending, cancellationToken);
+            }
+
+            if (currentActive != null)
+            {
+                currentActive.EffectiveToUtc = effectiveFromUtc;
+                await repo.UpdateAsync(currentActive, cancellationToken);
+            }
+        }
 
         // 7. US-072 AC3: Ghi vết Audit Log (ai, lúc nào, giá cũ/mới, phần trăm tăng)
         var auditLog = new RateCardAuditLog
         {
             RateCardId = newCard.Id,
             ParkingLotId = command.ParkingLotId,
-            ChangedByUserId = command.OwnerProfileId,
+            ChangedByUserId = command.ChangedByUserId,
             Action = requiresApproval ? "PriceIncreaseWarning" : "CreateRateCard",
-            OldValueJson = currentActive != null ? JsonSerializer.Serialize(MapToDto(currentActive)) : null,
+            OldValueJson = oldValueJson,
             NewValueJson = JsonSerializer.Serialize(MapToDto(newCard)),
-            MaxPriceIncreasePercentage = Math.Round(maxIncreasePercentage, 2),
+            MaxPriceIncreasePercentage = maxIncreasePercentage,
             RequiresAdminApproval = requiresApproval
         };
         if (auditRepo != null)
@@ -262,7 +259,7 @@ public sealed class CreateRateCardUseCase : ICreateRateCardUseCase
             ? $"Mức giá mới tăng {maxIncreasePercentage:N1}% (> 30% so với giá hiện tại). Bảng giá đã được gửi yêu cầu phê duyệt tới Admin/Partner Ops trước khi có hiệu lực."
             : null;
 
-        return MapToDto(newCard, requiresApproval, Math.Round(maxIncreasePercentage, 2), warningMsg);
+        return MapToDto(newCard, requiresApproval, maxIncreasePercentage, warningMsg);
     }
 
     /// <summary>
