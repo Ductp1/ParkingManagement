@@ -14,6 +14,7 @@ using AdminService.Application.Features.Users;
 using AdminService.Infrastructure.Documents;
 using AdminService.Infrastructure.Integrations;
 using AdminService.Infrastructure.Jobs;
+using AdminService.Infrastructure.Messaging;
 using AdminService.Infrastructure.Persistence;
 using AdminService.Infrastructure.Persistence.Queries;
 using AdminService.Infrastructure.Persistence.Repositories;
@@ -24,6 +25,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using ParkingManagement.ServiceDefaults;
+using ParkingManagement.ServiceDefaults.Messaging;
 using ParkingManagement.ServiceDefaults.Persistence;
 
 namespace AdminService.Infrastructure;
@@ -46,6 +48,9 @@ public static class DependencyInjection
         services.AddScoped<ISanctionRepository, SanctionRepository>();
         services.AddSingleton(SanctionSettingsFrom(configuration));
         services.AddScoped<IAuditEventInboxRepository, AuditEventInboxRepository>();         // T-802: nhận AuditRecorded
+        // T-802 qua RabbitMQ: chỉ dựng bus khi bật rõ ràng ("EventBus:Enabled": true – run-all.sh đặt khi có broker).
+        if (configuration.GetValue<bool>("EventBus:Enabled"))
+            services.AddRabbitMqInboxConsumer<AdminDbContext, AuditEventBusHandler>(configuration);
         services.AddScoped<IPartnerApplicationRepository, PartnerApplicationRepository>();   // US-116
         services.AddScoped<IPartnerApplicationIntakeRepository, PartnerApplicationIntakeRepository>();   // US-116 T1: Admin nhập hồ sơ, T4
         services.AddScoped<IPartnerRegistrationRepository, PartnerRegistrationRepository>(); // US-053: form public đăng ký đối tác

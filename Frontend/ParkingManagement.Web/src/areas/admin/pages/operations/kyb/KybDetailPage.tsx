@@ -192,15 +192,14 @@ const KybDetailBody: React.FC<{
         actions={
           underReview && (
             <>
-              {surveyDue ? (
+              {surveyDue && (
                 <AdminButton variant="secondary" icon="calendar" onClick={() => onAction('recordSurvey')}>
                   Record survey result
                 </AdminButton>
-              ) : (
-                <AdminButton variant="secondary" icon="calendar" onClick={() => onAction('scheduleSurvey')}>
-                  {kyb.fieldSurveyAtUtc ? 'Reschedule field survey' : 'Schedule field survey'}
-                </AdminButton>
               )}
+              <AdminButton variant="secondary" icon="calendar" onClick={() => onAction('scheduleSurvey')}>
+                {kyb.fieldSurveyAtUtc ? 'Reschedule field survey' : 'Schedule field survey'}
+              </AdminButton>
               <AdminButton variant="destructive" onClick={() => onAction('reject')}>
                 Reject
               </AdminButton>
