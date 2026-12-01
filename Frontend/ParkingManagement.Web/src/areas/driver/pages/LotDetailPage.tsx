@@ -21,6 +21,10 @@ import type {
 import type { BookingDetailDto } from '@/types/booking';
 import type { AppliedPromotionDto, VietQrPaymentDto } from '@/types/payment';
 import type { LotReviewsDto } from '@/types/support';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
+import { useParkingQuote } from '../hooks/useParkingQuote';
+import { useFromPrices } from '../hooks/useFromPrices';
+import { QuoteLines } from '../components/QuoteLines';
 
 interface FloorOption {
   id: number;
@@ -38,6 +42,7 @@ const toLocalInput = (d: Date): string => {
 };
 
 export const LotDetailPage: React.FC = () => {
+  const vnpayEnabled = useFeatureFlag('FEATURE_VNPAY');
   const { id } = useParams<{ id: string }>();
   const lotId = id ? parseInt(id, 10) : 1;
   const navigate = useNavigate();
@@ -60,9 +65,6 @@ export const LotDetailPage: React.FC = () => {
   const [isLoadingLayout, setIsLoadingLayout] = useState<boolean>(false);
   const [selectedSpotCode, setSelectedSpotCode] = useState<string>('');
   const [slotConflictNotice, setSlotConflictNotice] = useState<string | null>(null);
-  const [hasEvService, setHasEvService] = useState<boolean>(false);
-  const [hasWashService, setHasWashService] = useState<boolean>(false);
-  const [hasInsurance] = useState<boolean>(true);
   const [bookingNote, setBookingNote] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<'gate' | 'vnpay' | 'vietqr'>('gate');
   const [promoCodeInput, setPromoCodeInput] = useState<string>('');
@@ -136,7 +138,6 @@ export const LotDetailPage: React.FC = () => {
           const firstAvail = layout.cells.find((c) => c.type === 'slot' && c.state === 'Available' && c.code);
           if (firstAvail?.code) {
             setSelectedSpotCode(firstAvail.code);
-            setHasEvService(firstAvail.slotType === 'EVCharging');
           }
           setIsLoadingLayout(false);
           return;
@@ -174,7 +175,6 @@ export const LotDetailPage: React.FC = () => {
           const firstAvail = floor.slots.find((s) => s.state === 'Available');
           if (firstAvail) {
             setSelectedSpotCode(firstAvail.code);
-            setHasEvService(firstAvail.slotType === 'EVCharging');
           }
         } else {
           setFloorLayout(null);
@@ -277,7 +277,6 @@ export const LotDetailPage: React.FC = () => {
           });
           const nearest = availCells[0];
           setSelectedSpotCode(nearest.code!);
-          setHasEvService(nearest.slotType === 'EVCharging');
           setSlotConflictNotice(
             `Ô ${affectedCode} vừa được khách khác đặt — hệ thống đã tự động chuyển bạn sang ô trống gần nhất: ${nearest.code}.`
           );
@@ -329,32 +328,25 @@ export const LotDetailPage: React.FC = () => {
     Math.ceil((new Date(endAtLocal).getTime() - new Date(startAtLocal).getTime()) / 3600000)
   );
 
-  // US-070/071: báo giá THẬT từ bảng giá của bãi (GET /api/v1/pricing/quote — PaymentService).
-  // Lỗi quote → null → fallback giá client bên dưới (không chặn UI).
-  const [quoteFinalAmount, setQuoteFinalAmount] = useState<number | null>(null);
-  useEffect(() => {
-    if (!startAtLocal || !endAtLocal) return;
-    const startUtc = new Date(startAtLocal).toISOString();
-    const endUtc = new Date(endAtLocal).toISOString();
-    bookingApi
-      .getQuote(lotId, vehicleTypeStr, startUtc, endUtc)
-      .then((q) => setQuoteFinalAmount(q.finalAmount))
-      .catch(() => setQuoteFinalAmount(null));
-  }, [lotId, startAtLocal, endAtLocal, vehicleTypeStr]);
-
-  // Pricing calculations
-  const hourlyRate = 30000;
-  const parkingFee = quoteFinalAmount ?? hourlyRate * durationHours; // giá thật từ PaymentService, fallback theo giờ client
-  const techFee = 10000;
-  const vipDiscount = 24000; // -20%
-  const evFee = hasEvService ? 50000 : 0;
-  const washFee = hasWashService ? 80000 : 0;
-  const subTotalAmount = Math.max(0, parkingFee + techFee - vipDiscount + evFee + washFee);
+  // US-070/071: giá luôn từ bảng giá của bãi (PaymentService); không báo giá được thì không đặt.
+  const { quote, error: quoteError, isLoading: isQuoting } = useParkingQuote(lotId, vehicleTypeStr, startAtLocal, endAtLocal);
+  const fromPrice = useFromPrices([lotId]);
   const promoDiscount = appliedPromo?.discountAmount ?? 0;
-  const totalAmount = Math.max(0, subTotalAmount - promoDiscount);
+  const totalAmount = quote ? Math.max(0, quote.finalAmount - promoDiscount) : null;
+  const totalLabel = totalAmount === null ? '—' : `${totalAmount.toLocaleString('vi-VN')} đ`;
+  const selectedPayment = paymentMethod === 'vnpay' && !vnpayEnabled ? 'gate' : paymentMethod;
+
+  // Mã đã áp dụng tính theo giá cũ → đổi giá thì phải áp dụng lại.
+  useEffect(() => {
+    setAppliedPromo(null);
+  }, [quote?.finalAmount]);
 
   const handleApplyPromo = async () => {
     const code = promoCodeInput.trim();
+    if (!quote) {
+      setPromoError('Chưa có giá để áp dụng mã khuyến mãi.');
+      return;
+    }
     if (!code) {
       setPromoError('Vui lòng nhập mã khuyến mãi.');
       return;
@@ -365,7 +357,7 @@ export const LotDetailPage: React.FC = () => {
       const applied = await paymentApi.applyPromotion({
         code,
         parkingLotId: lotId,
-        originalAmount: subTotalAmount,
+        originalAmount: quote.finalAmount,
       });
       setAppliedPromo(applied);
     } catch (err) {
@@ -388,9 +380,8 @@ export const LotDetailPage: React.FC = () => {
     setPromoError(null);
   };
 
-  const handleSpotSelect = (spotCode: string, slotType?: string | null) => {
+  const handleSpotSelect = (spotCode: string) => {
     setSelectedSpotCode(spotCode);
-    setHasEvService(slotType === 'EVCharging');
   };
 
   // US-022 + US-032/034: xác nhận đặt chỗ → POST /api/v1/bookings → khởi tạo thanh toán nếu chọn VNPAY/VietQR
@@ -402,8 +393,8 @@ export const LotDetailPage: React.FC = () => {
       setBookingError('Vui lòng thêm xe của bạn trong mục "Xe của tôi" trước khi đặt chỗ.');
       return;
     }
-    if (new Date(endAtLocal).getTime() <= new Date(startAtLocal).getTime()) {
-      setBookingError('Giờ ra dự kiến phải sau giờ vào dự kiến.');
+    if (!quote) {
+      setBookingError(quoteError ?? 'Đang lấy giá, vui lòng thử lại sau giây lát.');
       return;
     }
 
@@ -423,10 +414,9 @@ export const LotDetailPage: React.FC = () => {
         allocationMode: 'Dynamic',
         startAtUtc: new Date(startAtLocal).toISOString(),
         endAtUtc: new Date(endAtLocal).toISOString(),
-        totalAmount,
         promotionCode: appliedPromo?.code ?? null,
         requiresOwnerApproval: false,
-        payAtGate: paymentMethod === 'gate',
+        payAtGate: selectedPayment === 'gate',
       });
       setBookingResult(result);
       if (selectedSlotObj) {
@@ -457,7 +447,7 @@ export const LotDetailPage: React.FC = () => {
         setNotifySent(false);
       }
 
-      if (paymentMethod === 'vnpay') {
+      if (selectedPayment === 'vnpay') {
         try {
           const vnpay = await paymentApi.createVnpayPayment({
             bookingId: result.id,
@@ -465,7 +455,7 @@ export const LotDetailPage: React.FC = () => {
             parkingLotId: lotId,
             ownerProfileId: lot?.ownerProfileId ?? 0,
             userId,
-            amount: totalAmount,
+            amount: result.totalAmount,
           });
           window.location.href = vnpay.paymentUrl;
           return;
@@ -477,7 +467,7 @@ export const LotDetailPage: React.FC = () => {
               'Đã tạo booking nhưng chưa khởi tạo được cổng VNPAY — bạn có thể thanh toán lại từ Lịch sử đặt chỗ.'
           );
         }
-      } else if (paymentMethod === 'vietqr') {
+      } else if (selectedPayment === 'vietqr') {
         try {
           const qr = await paymentApi.createVietQrPayment({
             bookingId: result.id,
@@ -485,7 +475,7 @@ export const LotDetailPage: React.FC = () => {
             parkingLotId: lotId,
             ownerProfileId: lot?.ownerProfileId ?? 0,
             userId,
-            amount: totalAmount,
+            amount: result.totalAmount,
             bankBin: '970436',
             bankAccountNumber: '1012345678',
             bankAccountName: 'PARKMASTER VIETNAM',
@@ -585,7 +575,7 @@ export const LotDetailPage: React.FC = () => {
             </div>
             <div className="flex flex-col min-w-0 text-left">
               <span className="text-xs font-semibold text-slate-600 truncate">3. Thanh toán</span>
-              <span className="text-[11px] text-slate-400 truncate">{totalAmount.toLocaleString('vi-VN')} đ</span>
+              <span className="text-[11px] text-slate-400 truncate">{totalLabel}</span>
             </div>
           </div>
         </div>
@@ -889,7 +879,7 @@ export const LotDetailPage: React.FC = () => {
                         type="button"
                         style={posStyle}
                         disabled={!isAvailable}
-                        onClick={() => handleSpotSelect(cell.code!, cell.slotType)}
+                        onClick={() => handleSpotSelect(cell.code!)}
                         title={
                           isAvailable
                             ? `Chọn ô ${cell.code} (${cell.slotType || 'Standard'})`
@@ -950,7 +940,7 @@ export const LotDetailPage: React.FC = () => {
                   return (
                     <div
                       key={spot.code}
-                      onClick={() => handleSpotSelect(spot.code, spot.slotType)}
+                      onClick={() => handleSpotSelect(spot.code)}
                       className={`p-4 rounded-xl cursor-pointer transition-all duration-200 group shadow-xs flex flex-col justify-between ${
                         isSelected
                           ? 'border-2 border-blue-600 bg-blue-50/60 ring-2 ring-blue-100'
@@ -1142,76 +1132,6 @@ export const LotDetailPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* 7c. Dịch vụ tiện ích cộng thêm */}
-              <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-200">
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 mb-4">
-                  <span className="material-symbols-outlined text-blue-600 text-[20px]">tune</span>
-                  Dịch vụ tiện ích cộng thêm
-                </h3>
-
-                <div className="flex flex-col gap-3">
-                  {/* Service 1: EV Fast-charge */}
-                  <label className="flex items-center justify-between p-4 rounded-xl bg-slate-50 hover:bg-slate-100 cursor-pointer transition-colors border border-slate-200">
-                    <div className="flex items-center gap-3.5">
-                      <input
-                        type="checkbox"
-                        checked={hasEvService}
-                        onChange={(e) => setHasEvService(e.target.checked)}
-                        className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
-                      />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-slate-900">
-                            Sạc pin xe điện Fast-charge DC 120kW (Trụ {currentSpot.code})
-                          </span>
-                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                            Tự ngắt an toàn
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-500">Công suất tối đa 120kW, sạc từ 20% lên 80% chỉ trong 35 phút</p>
-                      </div>
-                    </div>
-                    <span className="text-sm font-bold text-blue-600 whitespace-nowrap">+50.000 đ</span>
-                  </label>
-
-                  {/* Service 2: Car wash */}
-                  <label className="flex items-center justify-between p-4 rounded-xl bg-slate-50 hover:bg-slate-100 cursor-pointer transition-colors border border-slate-200">
-                    <div className="flex items-center gap-3.5">
-                      <input
-                        type="checkbox"
-                        checked={hasWashService}
-                        onChange={(e) => setHasWashService(e.target.checked)}
-                        className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
-                      />
-                      <div>
-                        <span className="text-sm font-bold text-slate-900">Rửa xe bọt tuyết & Hút bụi nội thất VIP</span>
-                        <p className="text-xs text-slate-500">Kỹ thuật viên phục vụ tận ô đỗ xe {currentSpot.code} trước giờ hẹn</p>
-                      </div>
-                    </div>
-                    <span className="text-sm font-bold text-slate-900 whitespace-nowrap">+80.000 đ</span>
-                  </label>
-
-                  {/* Service 3: Insurance */}
-                  <label className="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="flex items-center gap-3.5">
-                      <input
-                        type="checkbox"
-                        checked={hasInsurance}
-                        readOnly
-                        className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
-                      />
-                      <div>
-                        <span className="text-sm font-bold text-slate-900">
-                          Bảo hiểm trầy xước & rủi ro bãi đỗ ParkMaster Care
-                        </span>
-                        <p className="text-xs text-slate-500">Đền bù 100% rủi ro trầy xước với hệ thống AI giám sát 360° liên tục</p>
-                      </div>
-                    </div>
-                    <span className="text-sm font-bold text-emerald-700 whitespace-nowrap">0 đ (VIP Miễn phí)</span>
-                  </label>
-                </div>
-              </div>
-
               {/* 7d. Ghi chú điều phối */}
               <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-200">
                 <label className="text-base font-bold text-slate-900 flex items-center gap-2 mb-3">
@@ -1295,35 +1215,13 @@ export const LotDetailPage: React.FC = () => {
                 <div className="flex flex-col gap-2.5 text-xs pt-2">
                   <div className="flex items-center justify-between text-slate-500">
                     <span>Đơn giá gửi</span>
-                    <span className="text-slate-900 font-semibold">{hourlyRate.toLocaleString('vi-VN')} đ/h</span>
+                    <span className="text-slate-900 font-semibold">{fromPrice(lotId)}</span>
                   </div>
-                  <div className="flex items-center justify-between text-slate-500">
-                    <span>Tạm tính 4 giờ gửi xe</span>
-                    <span className="text-slate-900 font-semibold">{parkingFee.toLocaleString('vi-VN')} đ</span>
-                  </div>
-                  <div className="flex items-center justify-between text-slate-500">
-                    <span>Phí công nghệ ANPR & IoT</span>
-                    <span className="text-slate-900 font-semibold">{techFee.toLocaleString('vi-VN')} đ</span>
-                  </div>
-                  <div className="flex items-center justify-between text-emerald-700 font-medium">
-                    <span className="flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[15px]">stars</span>
-                      Chiết khấu VIP (-20%)
-                    </span>
-                    <span className="font-bold">-{vipDiscount.toLocaleString('vi-VN')} đ</span>
-                  </div>
-                  {hasEvService && (
-                    <div className="flex items-center justify-between text-slate-500">
-                      <span>Dịch vụ sạc xe EV Fast (120kW)</span>
-                      <span className="text-slate-900 font-semibold">+{evFee.toLocaleString('vi-VN')} đ</span>
-                    </div>
+                  {isQuoting && <p className="text-slate-500">Đang lấy giá cho khung giờ đã chọn…</p>}
+                  {quoteError && (
+                    <p role="alert" className="text-rose-700 font-semibold">{quoteError}</p>
                   )}
-                  {hasWashService && (
-                    <div className="flex items-center justify-between text-slate-500">
-                      <span>Rửa xe bọt tuyết & Hút bụi</span>
-                      <span className="text-slate-900 font-semibold">+{washFee.toLocaleString('vi-VN')} đ</span>
-                    </div>
-                  )}
+                  {quote && <QuoteLines quote={quote} />}
                 </div>
 
                 <div className="h-px w-full bg-slate-200 my-1"></div>
@@ -1374,7 +1272,7 @@ export const LotDetailPage: React.FC = () => {
                 <div className="flex items-baseline justify-between">
                   <span className="text-sm font-bold text-slate-900">TỔNG THANH TOÁN:</span>
                   <span className="text-2xl font-extrabold text-rose-600 tracking-tight">
-                    {totalAmount.toLocaleString('vi-VN')} đ
+                    {totalLabel}
                   </span>
                 </div>
 
@@ -1385,14 +1283,14 @@ export const LotDetailPage: React.FC = () => {
                   <label
                     onClick={() => setPaymentMethod('gate')}
                     className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-colors border ${
-                      paymentMethod === 'gate' ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600' : 'bg-slate-50 border-slate-200'
+                      selectedPayment === 'gate' ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600' : 'bg-slate-50 border-slate-200'
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <input
                         type="radio"
                         name="paymethod"
-                        checked={paymentMethod === 'gate'}
+                        checked={selectedPayment === 'gate'}
                         onChange={() => setPaymentMethod('gate')}
                         className="w-4 h-4 text-blue-600 focus:ring-blue-500"
                       />
@@ -1401,6 +1299,7 @@ export const LotDetailPage: React.FC = () => {
                     <span className="material-symbols-outlined text-emerald-600 text-[18px]">local_atm</span>
                   </label>
 
+                  {vnpayEnabled && (
                   <label
                     onClick={() => setPaymentMethod('vnpay')}
                     className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-colors border ${
@@ -1419,6 +1318,7 @@ export const LotDetailPage: React.FC = () => {
                     </div>
                     <span className="material-symbols-outlined text-blue-600 text-[18px]">payments</span>
                   </label>
+                  )}
 
                   <label
                     onClick={() => setPaymentMethod('vietqr')}
@@ -1443,7 +1343,7 @@ export const LotDetailPage: React.FC = () => {
                 {/* CTA Button (AC3: Disable khi bãi không khả dụng / đang xử lý) */}
                 <button
                   type="button"
-                  disabled={bookingBusy || lot?.canBook === false}
+                  disabled={bookingBusy || lot?.canBook === false || !quote}
                   onClick={handleConfirmBooking}
                   className={`w-full py-4 rounded-xl font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2 mt-2 ${
                     lot?.canBook === false
@@ -1454,7 +1354,7 @@ export const LotDetailPage: React.FC = () => {
                   }`}
                 >
                   <span className="material-symbols-outlined text-[20px]">{lot?.canBook === false ? 'block' : bookingBusy ? 'hourglass_top' : 'lock'}</span>
-                  <span>{lot?.canBook === false ? 'Tạm ngừng nhận đặt chỗ' : bookingBusy ? 'Đang tạo booking...' : `Xác nhận & Thanh toán (${totalAmount.toLocaleString('vi-VN')}đ)`}</span>
+                  <span>{lot?.canBook === false ? 'Tạm ngừng nhận đặt chỗ' : bookingBusy ? 'Đang tạo booking...' : `Xác nhận & Thanh toán (${totalLabel})`}</span>
                 </button>
 
                 {bookingError && (
@@ -1506,7 +1406,9 @@ export const LotDetailPage: React.FC = () => {
               </div>
               <div className="flex justify-between border-t pt-2">
                 <span className="text-slate-500">Tổng thanh toán:</span>
-                <span className="font-extrabold text-blue-600">{totalAmount.toLocaleString('vi-VN')} đ</span>
+                <span className="font-extrabold text-blue-600">
+                  {bookingResult ? `${bookingResult.totalAmount.toLocaleString('vi-VN')} đ` : totalLabel}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Giữ chỗ đến:</span>

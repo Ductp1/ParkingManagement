@@ -32,7 +32,6 @@ export interface CreateBookingRequest {
   allocationMode: string;
   startAtUtc: string; // ISO UTC
   endAtUtc: string; // ISO UTC
-  totalAmount: number;
   promotionCode?: string | null;
   requiresOwnerApproval?: boolean;
   payAtGate?: boolean;
@@ -135,4 +134,20 @@ export interface PriceQuoteDto {
   multiplier: number;
   finalAmount: number;
   isWithinGracePeriod: boolean;
+  lines?: PriceLineDto[];
+}
+
+export interface PriceLineDto {
+  description: string;
+  minutes: number;
+  blocks: number;
+  unitPrice: number;
+  amount: number;
+}
+
+/** Khớp LotFromPriceDto từ GET /api/v1/pricing/from-prices */
+export interface LotFromPriceDto {
+  parkingLotId: number;
+  rateCardId: number;
+  pricePerHour: number;
 }

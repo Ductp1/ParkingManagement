@@ -9,6 +9,7 @@ import type {
   ExtendBookingRequest,
   ModifyBookingRequest,
   PriceQuoteDto,
+  LotFromPriceDto,
 } from '@/types/booking';
 
 /**
@@ -109,6 +110,14 @@ export const bookingApi = {
   ): Promise<PriceQuoteDto> => {
     const response = await apiClient.get<PriceQuoteDto>('/api/v1/pricing/quote', {
       params: { parkingLotId, vehicleType, startAtUtc, endAtUtc },
+    });
+    return response.data;
+  },
+
+  /** Giá "từ X đ/giờ" của nhiều bãi (tối đa 100); bãi chưa có bảng giá không có trong kết quả. */
+  getFromPrices: async (parkingLotIds: number[]): Promise<LotFromPriceDto[]> => {
+    const response = await apiClient.get<LotFromPriceDto[]>('/api/v1/pricing/from-prices', {
+      params: { parkingLotIds: parkingLotIds.slice(0, 100).join(',') },
     });
     return response.data;
   },
