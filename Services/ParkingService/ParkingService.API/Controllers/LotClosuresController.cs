@@ -1,6 +1,9 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ParkingManagement.SharedKernel.Contracts;
 using ParkingManagement.SharedKernel.Enums;
+using ParkingService.API.Authorization;
+using ParkingService.Application.Abstractions;
 using ParkingService.Application.Features.Closures;
 
 namespace ParkingService.API.Controllers;
@@ -25,8 +28,12 @@ public sealed class LotClosuresController(
     /// Chặn và báo lỗi 409 Conflict nếu có ô đỗ đang có xe (Occupied) hoặc giữ chỗ (Reserved) khi không bật chế độ khẩn cấp.
     /// </summary>
     [HttpPost]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "lotId")]
     [ProducesResponseType<ClosureScheduleDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ClosureScheduleDto>> Create(
@@ -53,8 +60,12 @@ public sealed class LotClosuresController(
     /// Pre-flight impact check kiểm tra trước tác động an toàn và danh sách ô đỗ có xe trước khi đóng (US-063).
     /// </summary>
     [HttpPost("impact-check")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "lotId")]
     [ProducesResponseType<ClosureImpactCheckResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ClosureImpactCheckResultDto>> ImpactCheck(
         int lotId,
@@ -78,7 +89,11 @@ public sealed class LotClosuresController(
     /// Lấy danh sách lịch tạm đóng của bãi xe, có thể lọc theo TargetType và lọc chỉ lấy lịch đang có hiệu lực (US-063).
     /// </summary>
     [HttpGet]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "lotId")]
     [ProducesResponseType<IReadOnlyList<ClosureScheduleDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<ClosureScheduleDto>>> GetAll(
         int lotId,
@@ -95,7 +110,11 @@ public sealed class LotClosuresController(
     /// Lấy chi tiết một lịch tạm đóng của bãi xe (US-063).
     /// </summary>
     [HttpGet("{closureId:int}")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "lotId")]
     [ProducesResponseType<ClosureScheduleDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ClosureScheduleDto>> GetById(
         int lotId,
@@ -111,8 +130,12 @@ public sealed class LotClosuresController(
     /// Hủy lịch tạm đóng / Mở lại trước hạn và hoàn nguyên trạng thái ô đỗ về Available (US-063).
     /// </summary>
     [HttpPost("{closureId:int}/cancel")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "lotId")]
     [ProducesResponseType<ClosureScheduleDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ClosureScheduleDto>> Cancel(

@@ -10,7 +10,8 @@ public interface ICompletePhysicalChangeUseCase
         int changeId,
         CompletePhysicalChangeRequest request,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false);
 }
 
 /// <summary>
@@ -24,14 +25,14 @@ public sealed class CompletePhysicalChangeUseCase(ILotPhysicalChangeRepository r
         int changeId,
         CompletePhysicalChangeRequest request,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false)
     {
         var lot = await repository.GetLotByIdAsync(lotId, cancellationToken);
         if (lot == null)
             throw new NotFoundException("Bãi đỗ xe", lotId);
 
-        if (ownerProfileId.HasValue && ownerProfileId.Value > 0 && lot.OwnerProfileId != ownerProfileId.Value)
-            throw new ForbiddenException("Bạn không có quyền thao tác trên bãi xe này.");
+        OwnerAccessGuard.EnsureOwner(lot.OwnerProfileId, ownerProfileId, isAdmin);
 
         var change = await repository.GetByIdAsync(changeId, cancellationToken);
         if (change == null || change.ParkingLotId != lotId)

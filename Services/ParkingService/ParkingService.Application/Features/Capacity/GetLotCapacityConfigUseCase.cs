@@ -8,7 +8,7 @@ namespace ParkingService.Application.Features.Capacity;
 
 public interface IGetLotCapacityConfigUseCase
 {
-    Task<LotCapacityConfigDto> ExecuteAsync(int lotId, int? ownerProfileId = null, CancellationToken cancellationToken = default);
+    Task<LotCapacityConfigDto> ExecuteAsync(int lotId, int? ownerProfileId = null, CancellationToken cancellationToken = default, bool isAdmin = false);
 }
 
 /// <summary>
@@ -20,7 +20,7 @@ public sealed class GetLotCapacityConfigUseCase(
     ILotCapacityConfigRepository capacityConfigRepository,
     ILogger<GetLotCapacityConfigUseCase> logger) : IGetLotCapacityConfigUseCase
 {
-    public async Task<LotCapacityConfigDto> ExecuteAsync(int lotId, int? ownerProfileId = null, CancellationToken cancellationToken = default)
+    public async Task<LotCapacityConfigDto> ExecuteAsync(int lotId, int? ownerProfileId = null, CancellationToken cancellationToken = default, bool isAdmin = false)
     {
         if (lotId <= 0)
             throw new ValidationException("Mã bãi đỗ (lotId) không hợp lệ.");
@@ -28,10 +28,8 @@ public sealed class GetLotCapacityConfigUseCase(
         var lot = await parkingLotRepository.GetByIdAsync(lotId, cancellationToken)
             ?? throw new NotFoundException("Bãi đỗ xe", lotId);
 
-        if (ownerProfileId.HasValue && ownerProfileId.Value > 0 && lot.OwnerProfileId != ownerProfileId.Value)
-        {
-            throw new ConflictException("Bạn không có quyền truy cập cấu hình của bãi đỗ xe này.");
-        }
+        OwnerAccessGuard.EnsureOwner(lot.OwnerProfileId, ownerProfileId, isAdmin,
+            "Bạn không có quyền truy cập cấu hình của bãi đỗ xe này.", useConflictOnMismatch: true);
 
         var config = await capacityConfigRepository.GetByParkingLotIdAsync(lotId, trackChanges: true, cancellationToken);
 
