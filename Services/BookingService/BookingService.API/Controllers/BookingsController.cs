@@ -45,6 +45,10 @@ public sealed class BookingsController(
                 || (isDriver && currentUser.UserId.HasValue && result.UserId == currentUser.UserId.Value);
             if (!allowed) return Forbid();
         }
+        if (!FromInternalService && !currentUser.IsAuthenticated)
+        {
+            return Ok(result with { QrToken = null });
+        }
         return Ok(result);
     }
 
