@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useState } from 'react';
+import { tr } from '@/i18n';
 import { adminDecorationsApi } from '@/api/adminDecorationsApi';
 import { adminLayoutApi } from '@/api/adminLayoutApi';
 import { adminOperationsApi } from '@/api/adminOperationsApi';
@@ -29,7 +30,7 @@ const toFloor = (dto: FloorLayoutDto): FloorModel => ({
 const summary = (dto: FloorLayoutDto) => {
   const slots = dto.cells.filter(isSlot);
   const count = (state: string) => slots.filter((s) => s.state === state).length;
-  return `${slots.length} slots · ${count('Available')} available · ${count('Reserved')} reserved · ${count('Occupied')} occupied · ${count('Maintenance')} in maintenance`;
+  return tr('{0} slots · {1} available · {2} reserved · {3} occupied · {4} in maintenance', slots.length, count('Available'), count('Reserved'), count('Occupied'), count('Maintenance'));
 };
 
 /**
@@ -59,7 +60,7 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
         error={tree.error}
         onRetry={tree.refetch}
         bare={false}
-        copy={{ emptyTitle: 'No layout yet', emptyMessage: '', errorTitle: 'Could not load the layout', service: 'ParkingService' }}
+        copy={{ emptyTitle: tr('No layout yet'), emptyMessage: '', errorTitle: tr('Could not load the layout'), service: 'ParkingService' }}
       />
     );
   }
@@ -74,7 +75,7 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
       onDone={(id) => {
         setDialog(null);
         setFloorId(id);
-        toast.show({ type: 'success', title: 'Floor added', message: 'Use “Edit layout” to design it.' });
+        toast.show({ type: 'success', title: tr('Floor added'), message: tr('Use “Edit layout” to design it.') });
         tree.refetch();
       }}
     />
@@ -85,11 +86,11 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
       <div className="flex flex-col items-start gap-3">
         <StateBlock
           type="empty"
-          title="No layout yet"
-          message="This lot has no floors. Add one to design its layout."
+          title={tr('No layout yet')}
+          message={tr('This lot has no floors. Add one to design its layout.')}
         />
         <AdminButton icon="plus" onClick={() => setDialog('floor')}>
-          Add floor
+          {tr('Add floor')}
         </AdminButton>
         {addFloor}
       </div>
@@ -105,7 +106,7 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
         error={layouts.error}
         onRetry={layouts.refetch}
         bare={false}
-        copy={{ emptyTitle: 'No layout yet', emptyMessage: '', errorTitle: 'Could not load the layout', service: 'ParkingService' }}
+        copy={{ emptyTitle: tr('No layout yet'), emptyMessage: '', errorTitle: tr('Could not load the layout'), service: 'ParkingService' }}
       />
     );
   }
@@ -136,13 +137,13 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
 
   const version =
     current.versionNo > 0 && current.publishedAtUtc
-      ? `Published v${current.versionNo} · ${formatDateTimeIct(current.publishedAtUtc)}`
-      : 'Not published yet – drawn from the slot positions';
+      ? tr('Published v{0} · {1}', current.versionNo, formatDateTimeIct(current.publishedAtUtc))
+      : tr('Not published yet – drawn from the slot positions');
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Floor" className="mr-auto flex flex-wrap gap-2">
+        <div role="group" aria-label={tr('Floor')} className="mr-auto flex flex-wrap gap-2">
           {floorRefs.map(({ zone, floor: f }) => (
             <AdminButton
               key={f.id}
@@ -150,11 +151,11 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
               aria-pressed={f.id === current.floorId}
               onClick={() => setFloorId(f.id)}
             >
-              {`${zone.code} · ${f.name}${zone.isClosed || f.isClosed ? ' (closed)' : ''}`}
+              {`${zone.code} · ${f.name}${zone.isClosed || f.isClosed ? tr(' (closed)') : ''}`}
             </AdminButton>
           ))}
         </div>
-        <div role="group" aria-label="View" className="flex gap-1">
+        <div role="group" aria-label={tr('View')} className="flex gap-1">
           {(['2d', '3d'] as const).map((v) => (
             <AdminButton key={v} variant={view === v ? 'primary' : 'secondary'} aria-pressed={view === v} onClick={() => setView(v)}>
               {v.toUpperCase()}
@@ -162,21 +163,21 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
           ))}
         </div>
         <AdminButton variant="ghost" icon="clock" onClick={() => setDialog('versions')}>
-          Versions
+          {tr('Versions')}
         </AdminButton>
         <AdminButton variant="secondary" icon="plus" onClick={() => setDialog('floor')}>
-          Add floor
+          {tr('Add floor')}
         </AdminButton>
         <AdminButton icon="edit" onClick={() => setEditing(true)}>
-          Edit layout
+          {tr('Edit layout')}
         </AdminButton>
       </div>
 
-      <Panel title={`${current.floorName} (level ${current.level})`} description={`${version} · ${summary(current)}`}>
+      <Panel title={tr('{0} (level {1})', current.floorName, current.level)} description={`${version} · ${summary(current)}`}>
         <div className="flex flex-col gap-3">
           {view === '2d' ? (
             floor.model.cells.length === 0 ? (
-              <StateBlock type="empty" bare title="Empty floor" message="Use “Edit layout” to draw roads, entries and slots." />
+              <StateBlock type="empty" bare title={tr('Empty floor')} message={tr('Use “Edit layout” to draw roads, entries and slots.')} />
             ) : (
               <LayoutGrid model={floor.model} showState />
             )
@@ -188,13 +189,12 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
           <LayoutLegend showState />
         </div>
       </Panel>
-      {view === '3d' && decorations.status === 'error' && <Banner tone="warning">{`Could not load decorations: ${decorations.error?.message ?? ''}`}</Banner>}
+      {view === '3d' && decorations.status === 'error' && <Banner tone="warning">{tr('Could not load decorations: {0}', decorations.error?.message ?? '')}</Banner>}
       {view === '3d' && decorations.data && (
         <DecorationsPanel key={floor.floorId} lotId={lotId} floor={floor} decorations={decorations.data} onChanged={decorations.refetch} />
       )}
       <Banner tone="info">
-        Publishing updates the parking slots. The lot’s total and available counters shown to drivers are not recalculated by ParkingService
-        yet.
+        {tr('Publishing updates the parking slots. The lot’s total and available counters shown to drivers are not recalculated yet.')}
       </Banner>
 
       {addFloor}
@@ -204,7 +204,7 @@ export const LayoutTab: React.FC<{ lotId: number }> = ({ lotId }) => {
           onClose={() => setDialog(null)}
           onRestored={(versionNo) => {
             setDialog(null);
-            toast.show({ type: 'success', title: 'Layout restored', message: `Version ${versionNo} is published again.` });
+            toast.show({ type: 'success', title: tr('Layout restored'), message: tr('Version {0} is published again.', versionNo) });
             reload();
           }}
         />

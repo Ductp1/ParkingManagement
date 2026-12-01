@@ -191,7 +191,7 @@ public class BookingModificationAndExtensionTests
         var repo = new FakeBookingRepo();
         repo.SavedBookings.Add(booking);
         var queries = new FakeQueries(booking);
-        var useCase = new ExtendBookingUseCase(repo, queries, new FakeBookingEventPublisher(), QrService);
+        var useCase = new ExtendBookingUseCase(repo, queries, new FakeBookingEventPublisher(), QrService, new FakePriceQuotes());
 
         var cmd = new ExtendBookingCommand(UserId: 10, NewEndAtUtc: FixedNow.AddHours(3));
 
@@ -226,7 +226,7 @@ public class BookingModificationAndExtensionTests
         var repo = new FakeBookingRepo();
         repo.SavedBookings.Add(booking);
         var queries = new FakeQueries(booking);
-        var useCase = new ExtendBookingUseCase(repo, queries, new FakeBookingEventPublisher(), QrService);
+        var useCase = new ExtendBookingUseCase(repo, queries, new FakeBookingEventPublisher(), QrService, new FakePriceQuotes());
 
         var cmd = new ExtendBookingCommand(UserId: 10, NewEndAtUtc: FixedNow.AddHours(2)); // Bằng giờ cũ
 
@@ -251,7 +251,7 @@ public class BookingModificationAndExtensionTests
         var repo = new FakeBookingRepo();
         repo.SavedBookings.Add(booking);
         var queries = new FakeQueries(booking);
-        var useCase = new ExtendBookingUseCase(repo, queries, new FakeBookingEventPublisher(), QrService);
+        var useCase = new ExtendBookingUseCase(repo, queries, new FakeBookingEventPublisher(), QrService, new FakePriceQuotes());
 
         var cmd = new ExtendBookingCommand(UserId: 10, NewEndAtUtc: FixedNow.AddHours(3));
 
@@ -337,7 +337,7 @@ public class BookingModificationAndExtensionTests
         repo.SavedBookings.Add(booking1);
         repo.SavedBookings.Add(booking2);
         var queries = new FakeQueries(booking1);
-        var useCase = new ExtendBookingUseCase(repo, queries, new FakeBookingEventPublisher(), QrService);
+        var useCase = new ExtendBookingUseCase(repo, queries, new FakeBookingEventPublisher(), QrService, new FakePriceQuotes());
 
         var cmd = new ExtendBookingCommand(UserId: 10, NewEndAtUtc: FixedNow.AddHours(3));
 
@@ -368,7 +368,7 @@ public class BookingModificationAndExtensionTests
         var repo = new FakeBookingRepo();
         repo.SavedBookings.Add(booking);
         var queries = new FakeQueries(booking);
-        var useCase = new ExtendBookingUseCase(repo, queries, new FakeBookingEventPublisher(), QrService);
+        var useCase = new ExtendBookingUseCase(repo, queries, new FakeBookingEventPublisher(), QrService, new FakePriceQuotes());
 
         // Gia hạn thêm 1 tiếng (tới FixedNow + 3h) -> phụ phí 20.000 -> TotalAmount = 60.000
         var cmd = new ExtendBookingCommand(UserId: 10, NewEndAtUtc: FixedNow.AddHours(3));

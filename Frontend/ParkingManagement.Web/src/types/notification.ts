@@ -4,7 +4,7 @@
  * và SharedKernel/Contracts/PagedResult.cs (JSON camelCase do ASP.NET Core serialize).
  */
 
-export type NotificationChannel = 'InApp' | 'Email' | 'Sms' | 'Push';
+export type NotificationChannel = 'InApp' | 'Email' | 'Push';
 
 export type NotificationStatus = 'Pending' | 'Sent' | 'Failed';
 
@@ -36,6 +36,14 @@ export interface NotificationInboxDto {
 }
 
 /** Body của POST /api/v1/notifications/send (internal API – dùng cho demo đặt chỗ). */
+export interface NotificationTemplateDto {
+  key: string;
+  channel: NotificationChannel;
+  language: string;
+  title: string;
+  body: string;
+}
+
 export interface SendNotificationRequest {
   userId: number;
   channel: NotificationChannel;

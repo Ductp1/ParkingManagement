@@ -148,7 +148,6 @@ public class DeviceAndPreferenceTests
         Assert.Equal(5, prefs.UserId);
         Assert.False(prefs.EmailEnabled);
         Assert.True(prefs.MarketingNotifications);
-        Assert.True(prefs.SmsEnabled);
         Assert.True(prefs.PushEnabled);
         Assert.True(prefs.TransactionalNotifications);
         Assert.True(prefs.UrgentNotifications);
@@ -170,12 +169,12 @@ public class DeviceAndPreferenceTests
     {
         var useCase = new UpdateNotificationPreferencesUseCase(_preferences);
 
-        await useCase.ExecuteAsync(5, new UpdatePreferencesRequest(SmsEnabled: false, MarketingNotifications: true));
+        await useCase.ExecuteAsync(5, new UpdatePreferencesRequest(PushEnabled: false, MarketingNotifications: true));
 
         await _preferences.Received(1).UpsertAsync(
             Arg.Is<NotificationPreference>(p => p.UserId == 5
                 && p.TemplateKey == NotificationPreferenceKeys.AllTemplates
-                && p.Channel == NotificationChannel.Sms
+                && p.Channel == NotificationChannel.Push
                 && !p.IsEnabled),
             Arg.Any<CancellationToken>());
         await _preferences.Received(1).UpsertAsync(

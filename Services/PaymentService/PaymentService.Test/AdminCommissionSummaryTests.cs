@@ -41,6 +41,20 @@ public class AdminCommissionSummaryTests
     }
 
     [Fact]
+    public async Task LotFilter_AppliesToTotalsLotsAndSeries()
+    {
+        var one = await UseCase().ExecuteAsync(From, To, parkingLotIds: [LotA2]);
+        var two = await UseCase().ExecuteAsync(From, To, parkingLotIds: [LotA1, LotA2, LotA2]);
+
+        Assert.Equal((40_000m, 4_000m, 1), (one.Totals.GrossAmount, one.Totals.CommissionAmount, one.Totals.TransactionCount));
+        Assert.Equal(LotA2, Assert.Single(one.ByLot).ParkingLotId);
+        Assert.Equal(4_000m, one.Series.Sum(d => d.CommissionAmount));
+        Assert.Equal((190_000m, 0), (two.Totals.GrossAmount, two.Totals.PendingCount));
+        await Assert.ThrowsAsync<ValidationException>(() => UseCase().ExecuteAsync(From, To, parkingLotIds: []));
+        await Assert.ThrowsAsync<ValidationException>(() => UseCase().ExecuteAsync(From, To, parkingLotIds: [0]));
+    }
+
+    [Fact]
     public async Task ByLot_And_ByOwner()
     {
         var summary = await UseCase().ExecuteAsync(From, To);

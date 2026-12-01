@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using AdminService.Application.Features;
 using AdminService.Application.Features.AuditLogs;
 using AdminService.Application.Features.Commission;
@@ -37,6 +39,7 @@ public static class DependencyInjection
 
     public static IServiceCollection AddAdminInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IInterceptor, AuditLogActorInterceptor>()); // US-100: tên người thao tác
         services.AddServiceDbContext<AdminDbContext>(configuration);
         services.AddScoped<ISettingsQueries, SettingsQueries>();
         services.AddScoped<IDashboardQueries, DashboardQueries>();                           // US-081: số liệu dashboard
@@ -143,10 +146,14 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(10);
             })
             .AddHttpMessageHandler<BearerTokenForwardingHandler>();
+        // Khóa = InternalEvents:ApiKeys:AdminService bên NotificationService: job và sự kiện nội bộ không có JWT Admin để chuyển tiếp.
+        var notificationKey = configuration["Services:NotificationService:ApiKey"];
         services.AddHttpClient<INotificationClient, NotificationClient>(client =>
             {
                 client.BaseAddress = new Uri(gatewayUri.AbsoluteUri.TrimEnd('/') + "/");
                 client.Timeout = TimeSpan.FromSeconds(10);
+                if (!string.IsNullOrWhiteSpace(notificationKey))
+                    client.DefaultRequestHeaders.Authorization = new("Bearer", notificationKey);
             })
             .AddHttpMessageHandler<BearerTokenForwardingHandler>();
         // Admin nhận thông báo in-app (hồ sơ đối tác mới / bổ sung, cảnh báo rủi ro).

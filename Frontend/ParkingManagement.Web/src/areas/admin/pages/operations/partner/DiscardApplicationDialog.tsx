@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { adminPartnerOnboardingApi } from '@/api/adminPartnerOnboardingApi';
 import { PartnerApplicationStatus as S } from '@/types/adminEnums';
 import type { PartnerApplicationDetailDto } from '@/types/adminPartnerOnboarding';
@@ -20,29 +21,28 @@ export const DiscardApplicationDialog: React.FC<{
   return (
     <LifecycleDialog
       open={open}
-      title="Discard application"
+      title={tr('Discard application')}
       description={
         issued
-          ? 'The application is closed as Cancelled and the issued owner account is removed.'
-          : 'The application is closed as Cancelled. The applicant can submit a new one.'
+          ? tr('The application is closed as Cancelled and the issued owner account is removed.')
+          : tr('The application is closed as Cancelled. The applicant can submit a new one.')
       }
-      confirmLabel="Discard application"
-      cancelLabel="Keep application"
+      confirmLabel={tr('Discard application')}
+      cancelLabel={tr('Keep application')}
       destructive
       reasonPlaceholder="Why is this application discarded?"
-      reasonHelper="Saved to the application and the audit log."
-      typeToConfirm={issued ? { label: 'Type the application code to confirm', expected: app.code } : undefined}
+      reasonHelper={tr('Saved to the application and the audit log.')}
+      typeToConfirm={issued ? { label: tr('Type the application code to confirm'), expected: app.code } : undefined}
       onClose={onClose}
       onSubmit={async (reason) => {
         await adminPartnerOnboardingApi.cancel(app.id, { reason, rowVersion: app.rowVersion ?? null, confirmCode: issued ? app.code : null });
         onDone();
       }}
     >
-      <DialogSummary title={`${app.code} · ${app.businessName}`} subtitle={`MST ${app.taxCode} · ${app.fullName} · ${app.email}`} />
+      <DialogSummary title={`${app.code} · ${app.businessName}`} subtitle={tr('MST {0} · {1} · {2}', app.taxCode, app.fullName, app.email)} />
       {issued && (
         <Banner tone="warning">
-          The issued owner account (never activated) will be removed and the email can be used again. If the owner has already activated it, this
-          is refused — use Suspend or Delete user instead.
+          {tr('The issued owner account (never activated) will be removed and the email can be used again. If the owner has already activated it, this is refused — use Suspend or Delete user instead.')}
         </Banner>
       )}
     </LifecycleDialog>

@@ -52,14 +52,14 @@ public sealed class AuditLogQueries(AdminDbContext db) : IAuditLogQueries
 public static class AuditLogQueryFilter
 {
     public static readonly Expression<Func<AuditLog, AuditLogSummaryDto>> ToSummary = a => new AuditLogSummaryDto(a.Id, a.CreatedAtUtc,
-        a.SourceService, a.UserId, a.OwnerProfileId, a.Action, a.EntityName, a.EntityId, a.Reason);
+        a.SourceService, a.UserId, a.OwnerProfileId, a.Action, a.EntityName, a.EntityId, a.Reason, a.ActorName, a.ActorEmail);
 
     public static readonly Expression<Func<AuditLog, AuditLogExportRow>> ToExportRow = a => new AuditLogExportRow(a.Id, a.CreatedAtUtc,
-        a.SourceService, a.UserId, a.OwnerProfileId, a.Action, a.EntityName, a.EntityId, a.Reason, a.IpAddress);
+        a.SourceService, a.UserId, a.OwnerProfileId, a.Action, a.EntityName, a.EntityId, a.Reason, a.IpAddress, a.ActorName, a.ActorEmail);
 
     public static readonly Expression<Func<AuditLog, AuditLogRecord?>> ToRecord = a => new AuditLogRecord(a.Id, a.CreatedAtUtc,
         a.SourceService, a.UserId, a.OwnerProfileId, a.Action, a.EntityName, a.EntityId, a.OldValuesJson, a.NewValuesJson, a.Reason,
-        a.IpAddress);
+        a.IpAddress, a.ActorName, a.ActorEmail);
 
     public static IQueryable<AuditLog> Apply(IQueryable<AuditLog> query, AuditLogFilter filter)
     {

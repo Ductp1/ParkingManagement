@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { areaLabel } from '../access/auditLabels';
 import { Link } from 'react-router-dom';
 import { AdminTitleBar } from '../../layout/AdminTitleBar';
 import { AdminButton } from '../../components/AdminButton';
@@ -30,10 +32,10 @@ const auditLink = (todayParam: string | null, service?: string) => {
 
 /** Breakdown booking: chỉ hiện phần nguồn đã tách được (null = chưa tách, không hiện 0). */
 const bookingBreakdown = (v: BookingsTodayDto) => {
-  const parts = [`Completed ${formatNumber(v.completed)}`, `Cancelled ${formatNumber(v.cancelled + v.cancelledNoRefund)}`];
-  if (v.noShow !== null) parts.push(`No-show ${formatNumber(v.noShow)}`);
+  const parts = [tr('Completed {0}', formatNumber(v.completed)), tr('Cancelled {0}', formatNumber(v.cancelled + v.cancelledNoRefund))];
+  if (v.noShow !== null) parts.push(tr('No-show {0}', formatNumber(v.noShow)));
   if (v.cancelledByDriver !== null && v.cancelledByLot !== null)
-    parts.push(`By driver ${formatNumber(v.cancelledByDriver)} · By lot ${formatNumber(v.cancelledByLot)}`);
+    parts.push(tr('By driver {0} · By lot {1}', formatNumber(v.cancelledByDriver), formatNumber(v.cancelledByLot)));
   return parts.join(' · ');
 };
 
@@ -64,45 +66,45 @@ const KpiRow: React.FC<{ data: DashboardOverviewDto | null }> = ({ data }) => {
   return (
     <KpiStrip>
       <KpiWidget
-        label="Revenue today (gross)"
+        label={tr('Revenue today (gross)')}
         widget={data?.kpis.revenueToday ?? null}
         count={(v) => v.gross}
         format={formatVnd}
-        detail={(v) => `Net ${formatVnd(v.net)} · refunded ${formatVnd(v.refunded)} · ${formatNumber(v.succeededCount)} payments`}
+        detail={(v) => tr('Net {0} · refunded {1} · {2} payments', formatVnd(v.net), formatVnd(v.refunded), formatNumber(v.succeededCount))}
       />
       <KpiWidget
-        label="Current occupancy"
+        label={tr('Current occupancy')}
         widget={occupancy}
         count={(v) => v.totalActive}
         format={occupancyFormat(occupancy)}
         to="/admin/operations/parking-lots"
         detail={(v) => (
           <span className={v.occupancyPercent >= OCCUPANCY_WARNING_PERCENT ? 'text-(--admin-status-warning-text)' : undefined}>
-            {formatPercent(v.occupancyPercent)} full · {formatNumber(Math.max(0, v.totalCapacity - v.totalActive))} slots free
+            {formatPercent(v.occupancyPercent)}{' '}{tr('full ·')}{' '}{formatNumber(Math.max(0, v.totalCapacity - v.totalActive))}{' '}{tr('slots free')}
           </span>
         )}
       />
       <KpiWidget
-        label="Active parking sessions"
+        label={tr('Active parking sessions')}
         widget={data?.kpis.activeSessions ?? null}
         count={(v) => v.total}
         to="/admin/operations/gate-activity"
         detail={(v) => (
           <span className="flex flex-wrap items-center gap-1.5">
             <span>
-              Walk-in {formatNumber(v.walkIn)} · Booked {formatNumber(v.booked)}
+              {tr('Walk-in')}{' '}{formatNumber(v.walkIn)}{' '}{tr('· Booked')}{' '}{formatNumber(v.booked)}
             </span>
-            <Badge tone={v.abnormal > 0 ? 'danger' : 'muted'}>Abnormal {formatNumber(v.abnormal)}</Badge>
+            <Badge tone={v.abnormal > 0 ? 'danger' : 'muted'}>{tr('Abnormal')}{' '}{formatNumber(v.abnormal)}</Badge>
           </span>
         )}
       />
-      <KpiWidget label="Bookings created today" widget={data?.kpis.bookingsToday ?? null} count={(v) => v.created} detail={bookingBreakdown} />
+      <KpiWidget label={tr('Bookings created today')} widget={data?.kpis.bookingsToday ?? null} count={(v) => v.created} detail={bookingBreakdown} />
       <KpiWidget
-        label="Open disputes"
+        label={tr('Open disputes')}
         widget={data?.kpis.openDisputes ?? null}
         count={(v) => v.unresolved}
         detail={(v) =>
-          `New ${formatNumber(v.open)} · Awaiting owner ${formatNumber(v.awaitingOwner)} · Owner replied ${formatNumber(v.ownerResponded)} · Escalated ${formatNumber(v.escalated)}`
+          tr('New {0} · Awaiting owner {1} · Owner replied {2} · Escalated {3}', formatNumber(v.open), formatNumber(v.awaitingOwner), formatNumber(v.ownerResponded), formatNumber(v.escalated))
         }
       />
     </KpiStrip>
@@ -111,15 +113,15 @@ const KpiRow: React.FC<{ data: DashboardOverviewDto | null }> = ({ data }) => {
 
 /** Lối tắt tới các trang admin đã có (thiết kế "Operational quick actions") – không có hành động nào chưa có API. */
 const QUICK_ACTIONS: Array<{ icon: AdminIconName; title: string; description: string; to: string }> = [
-  { icon: 'file', title: 'Review KYB applications', description: 'Check documents and approve new lots', to: '/admin/operations/kyb-review?status=Submitted' },
-  { icon: 'user', title: 'Partner applications', description: 'New owners waiting for review', to: '/admin/operations/partner-onboarding?status=Submitted' },
-  { icon: 'ban', title: 'Sanctions', description: 'Issue or review SLA sanctions', to: '/admin/support/sanctions' },
-  { icon: 'send', title: 'Send a notification', description: 'Message one user from a template', to: '/admin/communications/send-notification' },
-  { icon: 'eye', title: 'Gate activity', description: 'Sessions and devices at the gates', to: '/admin/operations/gate-activity' },
+  { icon: 'file', title: tr('Review KYB applications'), description: tr('Check documents and approve new lots'), to: '/admin/operations/kyb-review?status=Submitted' },
+  { icon: 'user', title: tr('Partner applications'), description: tr('New owners waiting for review'), to: '/admin/operations/partner-onboarding?status=Submitted' },
+  { icon: 'ban', title: tr('Sanctions'), description: tr('Issue or review SLA sanctions'), to: '/admin/support/sanctions' },
+  { icon: 'send', title: tr('Send a notification'), description: tr('Message one user from a template'), to: '/admin/communications/send-notification' },
+  { icon: 'eye', title: tr('Gate activity'), description: tr('Sessions and devices at the gates'), to: '/admin/operations/gate-activity' },
 ];
 
 const QuickActionsPanel: React.FC = () => (
-  <Panel title="Quick actions" padded={false}>
+  <Panel title={tr('Quick actions')} padded={false}>
     <ul className="m-0 list-none p-0">
       {QUICK_ACTIONS.map((a) => (
         <li key={a.to} className="border-b border-(--admin-border-default) last:border-b-0">
@@ -148,58 +150,58 @@ const QueuesPanel: React.FC<{ data: DashboardOverviewDto | null }> = ({ data }) 
   const q = data?.queues ?? null;
   if (allHidden(q ? Object.values(q) : null)) return null;
   return (
-    <Panel title="Work queues" padded={false}>
+    <Panel title={tr('Work queues')} padded={false}>
       <QueueRow
-        label="KYB applications to review"
+        label={tr('KYB applications to review')}
         to="/admin/operations/kyb-review?status=Submitted"
         widget={q?.kybApplications ?? null}
         count={(v) => v.toReview}
-        detail={(v) => `${formatNumber(v.underReview)} under review · ${formatNumber(v.needsMoreInfo)} waiting for the owner`}
+        detail={(v) => tr('{0} under review · {1} waiting for the owner', formatNumber(v.underReview), formatNumber(v.needsMoreInfo))}
       />
       <QueueRow
-        label="Partner applications"
+        label={tr('Partner applications')}
         to="/admin/operations/partner-onboarding?status=Submitted"
         widget={q?.partnerApplications ?? null}
         count={(v) => v.toReview}
-        detail={(v) => `${formatNumber(v.needsMoreInfo)} need more info · ${formatNumber(v.accountIssued)} awaiting activation`}
+        detail={(v) => tr('{0} need more info · {1} awaiting activation', formatNumber(v.needsMoreInfo), formatNumber(v.accountIssued))}
       />
       <QueueRow
-        label="Lot contracts to sign"
+        label={tr('Lot contracts to sign')}
         to="/admin/operations/lot-contracts?status=Pending"
         widget={q?.lotContractsToSign ?? null}
         count={(v) => v.pending}
       />
       <QueueRow
-        label="Unresolved risk flags"
+        label={tr('Unresolved risk flags')}
         widget={q?.riskFlags ?? null}
         count={(v) => v.unresolved}
         urgent={(v) => v.critical > 0 || v.overdue > 0}
         detail={(v) => (
           <span className="flex flex-wrap gap-1.5">
-            <Badge tone={v.critical > 0 ? 'danger' : 'muted'}>Critical {formatNumber(v.critical)}</Badge>
-            <Badge tone={v.overdue > 0 ? 'danger' : 'muted'}>Overdue {formatNumber(v.overdue)}</Badge>
-            <span>{formatNumber(v.investigating)} investigating</span>
+            <Badge tone={v.critical > 0 ? 'danger' : 'muted'}>{tr('Critical')}{' '}{formatNumber(v.critical)}</Badge>
+            <Badge tone={v.overdue > 0 ? 'danger' : 'muted'}>{tr('Overdue')}{' '}{formatNumber(v.overdue)}</Badge>
+            <span>{formatNumber(v.investigating)}{' '}{tr('investigating')}</span>
           </span>
         )}
       />
-      <QueueRow label="Refunds awaiting approval" widget={q?.refundsRequested ?? null} count={(v) => v.requested} />
-      <QueueRow label="Settlements awaiting review" widget={q?.settlementsPendingReview ?? null} count={(v) => v.pendingReview} />
+      <QueueRow label={tr('Refunds awaiting approval')} widget={q?.refundsRequested ?? null} count={(v) => v.requested} />
+      <QueueRow label={tr('Settlements awaiting review')} widget={q?.settlementsPendingReview ?? null} count={(v) => v.pendingReview} />
       <QueueRow
-        label="Disputes with owner reply over 48 h"
+        label={tr('Disputes with owner reply over 48 h')}
         widget={q?.disputesAwaitingOwner ?? null}
         count={(v) => v.overdue}
         urgent={(v) => v.overdue > 0}
-        detail={(v) => `Of ${formatNumber(v.awaitingOwner)} disputes awaiting the owner`}
+        detail={(v) => tr('Of {0} disputes awaiting the owner', formatNumber(v.awaitingOwner))}
       />
       <QueueRow
-        label="Personal data requests"
+        label={tr('Personal data requests')}
         widget={q?.dataSubjectRequestsDue ?? null}
         count={(v) => v.open}
         urgent={(v) => v.overdue > 0}
         detail={(v) => (
           <span className="flex flex-wrap gap-1.5">
-            <Badge tone="muted">Due soon {formatNumber(v.dueSoon)}</Badge>
-            <Badge tone={v.overdue > 0 ? 'danger' : 'muted'}>Overdue {formatNumber(v.overdue)}</Badge>
+            <Badge tone="muted">{tr('Due soon')}{' '}{formatNumber(v.dueSoon)}</Badge>
+            <Badge tone={v.overdue > 0 ? 'danger' : 'muted'}>{tr('Overdue')}{' '}{formatNumber(v.overdue)}</Badge>
           </span>
         )}
       />
@@ -213,41 +215,41 @@ const GovernancePanel: React.FC<{ data: DashboardOverviewDto | null }> = ({ data
   const next = g?.scheduledConfigChanges.status === 'available' ? g.scheduledConfigChanges.value : null;
   if (allHidden(g ? Object.values(g) : null)) return null;
   return (
-    <Panel title="Platform governance" description="Sanctions · scheduled settings · today's audit log (ICT)" padded={false}>
+    <Panel title={tr('Platform governance')} description={tr('Sanctions · scheduled settings · today\'s audit log (ICT)')} padded={false}>
       <QueueRow
-        label="Active sanctions"
+        label={tr('Active sanctions')}
         to="/admin/support/sanctions?status=Active"
         widget={g?.activeSanctions ?? null}
         count={(v) => v.total}
         detail={(v) =>
-          `Warning ${formatNumber(v.warning)} · Ranking penalty ${formatNumber(v.rankingPenalty)} · Suspended ${formatNumber(v.temporarySuspension)} · Banned ${formatNumber(v.permanentBan)}`
+          tr('Warning {0} · Ranking penalty {1} · Suspended {2} · Banned {3}', formatNumber(v.warning), formatNumber(v.rankingPenalty), formatNumber(v.temporarySuspension), formatNumber(v.permanentBan))
         }
       />
       <QueueRow
-        label="Scheduled setting changes"
+        label={tr('Scheduled setting changes')}
         to={next?.nextKey ? `/admin/access/system-settings/${encodeURIComponent(next.nextKey)}` : '/admin/access/system-settings'}
         widget={g?.scheduledConfigChanges ?? null}
         count={(v) => v.count}
-        detail={(v) => (v.nextKey ? `Next: ${v.nextKey} at ${formatDateTimeIct(v.nextEffectiveFromUtc)}` : 'Nothing scheduled')}
+        detail={(v) => (v.nextKey ? tr('Next: {0} at {1}', v.nextKey, formatDateTimeIct(v.nextEffectiveFromUtc)) : tr('Nothing scheduled'))}
       />
       <QueueRow
-        label="Audit log today"
+        label={tr('Audit log today')}
         to={auditLink(todayParam)}
         widget={g?.auditLogsToday ?? null}
         count={(v) => v.total}
         detail={(v) =>
           v.bySource.length === 0 ? (
-            'No entries yet today'
+            tr('No entries yet today')
           ) : (
             <span className="flex flex-wrap gap-x-2">
               {v.bySource.map((s) => (
                 <Link
                   key={s.sourceService}
                   to={auditLink(todayParam, s.sourceService)}
-                  aria-label={`Today's audit log from ${s.sourceService}: ${formatNumber(s.count)} entries`}
+                  aria-label={tr('Today\'s audit log from {0}: {1} entries', areaLabel(s.sourceService), formatNumber(s.count))}
                   className="rounded-[2px] text-(--admin-brand-navy-900) hover:underline focus-visible:outline-2 focus-visible:outline-(--admin-brand-navy-900)"
                 >
-                  {s.sourceService} {formatNumber(s.count)}
+                  {areaLabel(s.sourceService)} {formatNumber(s.count)}
                 </Link>
               ))}
             </span>
@@ -271,11 +273,11 @@ export const DashboardPage: React.FC = () => {
   const [openedAt] = useState(() => new Date().toISOString());
 
   const dayLabel = formatDate(data?.todayFromUtc ?? openedAt);
-  const generated = data ? `updated ${formatClockIct(data.generatedAtUtc)}` : 'loading…';
+  const generated = data ? tr('updated {0}', formatClockIct(data.generatedAtUtc)) : 'loading…';
   const titleBar = (
     <AdminTitleBar
-      title="Platform overview"
-      subtitle={`Live occupancy, work queues and gate health across all lots · ${dayLabel} (ICT) · ${generated} · refreshes every ${REFRESH_INTERVAL_MS / 1000} seconds`}
+      title={tr('Platform overview')}
+      subtitle={tr('Live occupancy, work queues and gate health across all lots · {0} (ICT) · {1} · refreshes every {2} seconds', dayLabel, generated, REFRESH_INTERVAL_MS / 1000)}
       actions={
         <AdminButton
           variant="onNavy"
@@ -283,17 +285,17 @@ export const DashboardPage: React.FC = () => {
           onClick={refresh}
           disabled={isFetching}
           loading={isFetching && data !== null}
-          loadingLabel="Refreshing…"
-          aria-label="Refresh dashboard figures"
+          loadingLabel={tr('Refreshing…')}
+          aria-label={tr('Refresh dashboard figures')}
         >
-          Refresh
+          {tr('Refresh')}
         </AdminButton>
       }
     />
   );
   const liveRegion = (
     <p className="sr-only" aria-live="polite" role="status" data-testid="dashboard-live">
-      {data && !isFetching ? `Figures updated at ${formatClockIct(data.generatedAtUtc)}` : ''}
+      {data && !isFetching ? tr('Figures updated at {0}', formatClockIct(data.generatedAtUtc)) : ''}
     </p>
   );
 
@@ -304,14 +306,14 @@ export const DashboardPage: React.FC = () => {
         {titleBar}
         {liveRegion}
         {query.status === 'forbidden' ? (
-          <StateBlock type="noPermission" title="You cannot view the dashboard" message="The dashboard is for administrators." />
+          <StateBlock type="noPermission" title={tr('You cannot view the dashboard')} message={tr('The dashboard is for administrators.')} />
         ) : isQueryIssue(query.status) ? (
           <QueryIssueState status={query.status} error={query.error} onRetry={refresh} />
         ) : (
           <StateBlock
             type="error"
-            title="Couldn't load the dashboard"
-            message={query.error?.problem ? query.error.message : 'The server did not respond. Try again.'}
+            title={tr('Couldn\'t load the dashboard')}
+            message={query.error?.problem ? query.error.message : tr('The server did not respond. Try again.')}
             onRetry={refresh}
           />
         )}
@@ -329,10 +331,10 @@ export const DashboardPage: React.FC = () => {
           className="adm-motion-fade flex flex-wrap items-center gap-2 border border-(--admin-status-danger) bg-(--admin-surface-card) px-3 py-2"
         >
           <span className="adm-type-body-small text-(--admin-status-danger)">
-            Couldn&apos;t refresh. Showing figures from {formatClockIct(data.generatedAtUtc)}.
+            {tr('Couldn\'t refresh. Showing figures from')}{' '}{formatClockIct(data.generatedAtUtc)}.
           </span>
           <AdminButton variant="secondary" icon="refresh" onClick={refresh} disabled={isFetching}>
-            Retry
+            {tr('Retry')}
           </AdminButton>
         </div>
       )}

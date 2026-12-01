@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { adminPartnerOnboardingApi } from '@/api/adminPartnerOnboardingApi';
 import { PARTNER_INFO_ITEMS, type PartnerApplicationDetailDto } from '@/types/adminPartnerOnboarding';
 import { AdminDialog, DialogSummary } from '../../../components/AdminDialog';
@@ -6,8 +7,8 @@ import { DateTimeField, TextAreaField } from '../../../components/FormFields';
 import { localInputToUtcIso } from '../../../utils/format';
 
 const GROUPS: Array<{ group: 'field' | 'document'; title: string }> = [
-  { group: 'field', title: 'Information' },
-  { group: 'document', title: 'Documents' },
+  { group: 'field', title: tr('Information') },
+  { group: 'document', title: tr('Documents') },
 ];
 
 /**
@@ -29,9 +30,9 @@ export const RequestInfoDialog: React.FC<{
   // Mốc "hiện tại" chốt khi mở hộp thoại (render phải thuần); server vẫn kiểm tra lại hạn bổ sung.
   const [openedAt] = useState(() => Date.now());
 
-  const noteError = note.trim() === '' ? 'A note is required.' : null;
+  const noteError = note.trim() === '' ? tr('A note is required.') : null;
   const dueIso = localInputToUtcIso(due);
-  const dueError = dueIso && new Date(dueIso).getTime() <= openedAt ? 'Must be after the current time.' : null;
+  const dueError = dueIso && new Date(dueIso).getTime() <= openedAt ? tr('Must be after the current time.') : null;
 
   const reset = () => {
     setNote('');
@@ -66,27 +67,27 @@ export const RequestInfoDialog: React.FC<{
   return (
     <AdminDialog
       open={open}
-      title="Request more information"
-      description={`Status changes to Needs more info and ${app.email} receives an email with a link to update the application.`}
+      title={tr('Request more information')}
+      description={tr('Status changes to Needs more info and {0} receives an email with a link to update the application.', app.email)}
       onClose={close}
       onConfirm={confirm}
-      confirmLabel="Send request"
+      confirmLabel={tr('Send request')}
       submitting={submitting}
       error={apiError}
     >
-      <DialogSummary title={`${app.code} · ${app.businessName}`} subtitle={`MST ${app.taxCode} · ${app.fullName} · ${app.email}`} />
+      <DialogSummary title={`${app.code} · ${app.businessName}`} subtitle={tr('MST {0} · {1} · {2}', app.taxCode, app.fullName, app.email)} />
       <TextAreaField
-        label="Note to applicant"
+        label={tr('Note to applicant')}
         required
         value={note}
         onChange={setNote}
         maxLength={1000}
-        placeholder="What should the applicant fix or add?"
+        placeholder={tr('What should the applicant fix or add?')}
         error={submitted ? noteError : null}
       />
       {GROUPS.map(({ group, title }) => (
         <fieldset key={group} className="m-0 flex flex-col gap-1 border-0 p-0">
-          <legend className="adm-type-body-strong mb-1 p-0 text-(--admin-text-primary)">{title} to update</legend>
+          <legend className="adm-type-body-strong mb-1 p-0 text-(--admin-text-primary)">{title}{' '}{tr('to update')}</legend>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1">
             {PARTNER_INFO_ITEMS.filter((i) => i.group === group).map((item) => (
               <label key={item.key} className="adm-type-body-default flex cursor-pointer items-center gap-2 text-(--admin-text-primary)">
@@ -103,13 +104,13 @@ export const RequestInfoDialog: React.FC<{
         </fieldset>
       ))}
       <p className="adm-type-body-regular-12 m-0 text-(--admin-text-secondary)">
-        Nothing selected = the applicant may edit every item except the payout bank account. Email stays read-only.
+        {tr('Nothing selected = the applicant may edit every item except the payout bank account. Email stays read-only.')}
       </p>
       <DateTimeField
-        label="Respond by"
+        label={tr('Respond by')}
         value={due}
         onChange={setDue}
-        helper="Empty = 7 days from now (23:59 ICT). The link stops working after this time."
+        helper={tr('Empty = 7 days from now (23:59 ICT). The link stops working after this time.')}
         error={submitted ? dueError : null}
       />
     </AdminDialog>

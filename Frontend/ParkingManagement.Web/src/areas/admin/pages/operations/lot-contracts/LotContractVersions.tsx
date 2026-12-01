@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { PersonName } from '../../../components/Names';
 import { adminLotContractsApi } from '@/api/adminLotContractsApi';
 import type { LotContractDetailDto, LotContractVersionDto } from '@/types/adminLotContracts';
 import { AdminButton } from '../../../components/AdminButton';
@@ -32,20 +34,20 @@ export const LotContractVersions: React.FC<{ contract: LotContractDetailDto; onE
   const columns: DataTableColumn<LotContractVersionDto>[] = [
     {
       key: 'version',
-      header: 'Version',
+      header: tr('Version'),
       width: 190,
       render: (v) => (
         <CellTwoLine
           primary={v.verificationCode ? `v${v.version} · ${v.verificationCode}` : `v${v.version}`}
-          secondary={v.templateName ?? `Template #${v.templateVersion}`}
+          secondary={v.templateName ?? tr('Template v{0}', v.templateVersion)}
         />
       ),
     },
-    { key: 'status', header: 'Status', width: 110, render: (v) => <CellStatus value={v.status} /> },
-    { key: 'terms', header: 'Terms', render: (v) => <CellTwoLine primary={percentText(v.commissionRate)} secondary={termText(v)} /> },
+    { key: 'status', header: tr('Status'), width: 110, render: (v) => <CellStatus value={v.status} /> },
+    { key: 'terms', header: tr('Terms'), render: (v) => <CellTwoLine primary={percentText(v.commissionRate)} secondary={termText(v)} /> },
     {
       key: 'special',
-      header: 'Special terms',
+      header: tr('Special terms'),
       width: 200,
       render: (v) =>
         v.specialTerms ? (
@@ -58,9 +60,9 @@ export const LotContractVersions: React.FC<{ contract: LotContractDetailDto; onE
     },
     {
       key: 'created',
-      header: 'Created',
+      header: tr('Created'),
       width: 170,
-      render: (v) => <CellTwoLine primary={formatDateTimeIct(v.createdAtUtc)} secondary={v.revisionReason ?? `Admin #${v.createdByAdminId}`} />,
+      render: (v) => <CellTwoLine primary={formatDateTimeIct(v.createdAtUtc)} secondary={v.revisionReason ?? <PersonName id={v.createdByAdminId} />} />,
     },
     {
       key: 'file',
@@ -68,7 +70,7 @@ export const LotContractVersions: React.FC<{ contract: LotContractDetailDto; onE
       width: 130,
       render: (v) => (
         <AdminButton variant="ghost" icon={isDocx(v) ? 'download' : 'file'} onClick={() => open(v)} disabled={downloading !== null}>
-          {downloading === v.version ? 'Loading…' : isDocx(v) ? 'DOCX' : 'View / PDF'}
+          {downloading === v.version ? tr('Loading…') : isDocx(v) ? tr('DOCX') : tr('View / PDF')}
         </AdminButton>
       ),
     },

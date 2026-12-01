@@ -1,7 +1,7 @@
 export const VehicleType = {
   Sedan: 'Sedan',
   Suv: 'Suv',
-  Hatchback: 'Hatchback',
+
   Van: 'Van',
   Pickup: 'Pickup',
   Oversized: 'Oversized',

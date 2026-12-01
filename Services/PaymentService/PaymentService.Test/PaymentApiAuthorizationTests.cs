@@ -593,6 +593,14 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
             card.Rules.Add(new RateRule { VehicleType = VehicleType.Sedan, FromMinute = 0, ToMinute = 60, BlockMinutes = 60, PricePerBlock = 30_000 });
             return Task.FromResult<RateCard?>(card);
         }
+
+        public async Task<IReadOnlyList<RateCard>> GetActiveByLotsAsync(IReadOnlyCollection<int> parkingLotIds, DateTime atUtc,
+            CancellationToken cancellationToken)
+        {
+            var cards = new List<RateCard>();
+            foreach (var id in parkingLotIds) cards.Add((await GetActiveAsync(id, atUtc, cancellationToken))!);
+            return cards;
+        }
     }
 
     private sealed class FakeHolidays : IHolidayRepository

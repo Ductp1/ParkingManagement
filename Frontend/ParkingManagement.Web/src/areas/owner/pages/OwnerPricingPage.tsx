@@ -17,6 +17,7 @@ import {
 import type { OwnerParkingLotItemDto } from '@/types/ownerKyb';
 import { RateCardModal } from '../components/pricing/RateCardModal';
 import { neverPriced, rateCardPhase, type RateCardPhase } from '@/utils/rateCardPhase';
+import { findRateRuleGap } from '../utils/rateRuleGap';
 
 const PHASE_BADGE: Record<RateCardPhase, { label: string; className: string }> = {
   current: { label: '✓ Đang hiệu lực', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -97,6 +98,11 @@ export const OwnerPricingPage: React.FC = () => {
     [rateCards]
   );
   const activePhase = activeRateCard ? rateCardPhase(activeRateCard) : null;
+  // Bảng giá lập trước khi có luật kiểm bậc có thể còn hở: đoạn hở đang tính 0đ nên phải báo chủ bãi lập lại.
+  const activeCardGap =
+    activeRateCard && (activePhase === 'current' || activePhase === 'scheduled')
+      ? findRateRuleGap(activeRateCard.rules ?? [])
+      : null;
 
   const formatVnd = (val?: number | null) => {
     if (val === undefined || val === null) return '0 ₫';
@@ -188,6 +194,13 @@ export const OwnerPricingPage: React.FC = () => {
           >
             Đóng
           </button>
+        </div>
+      )}
+
+      {activeCardGap && !loadingRateCards && (
+        <div role="alert" className="p-4 rounded-2xl text-sm bg-amber-50 border border-amber-300 text-amber-900">
+          <p className="font-bold">Bảng giá “{activeRateCard?.name}” đang bị lỗi: khách đang bị tính thiếu tiền.</p>
+          <p className="mt-1">{activeCardGap} Khoảng thời gian bị hở đang tính 0 ₫. Hãy bấm “Thiết lập bảng giá mới” để thay bảng này.</p>
         </div>
       )}
 

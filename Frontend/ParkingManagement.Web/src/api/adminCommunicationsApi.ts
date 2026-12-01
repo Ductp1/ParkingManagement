@@ -4,6 +4,7 @@ import type {
   NotificationInboxDto,
   SendNotificationRequest,
   SendNotificationResponse,
+  NotificationTemplateDto,
 } from '@/types/notification';
 
 export const adminCommunicationsApi = {
@@ -28,6 +29,9 @@ export const adminCommunicationsApi = {
    */
   markAsRead: (notificationId: number, userId: number) =>
     adminRequest<void>({ method: 'PUT', url: `/api/v1/notifications/${notificationId}/read`, params: { userId } }),
+
+  /** NotificationService – mẫu thông báo đang bật (Admin). */
+  templates: () => adminRequest<NotificationTemplateDto[]>({ method: 'GET', url: '/api/v1/notifications/templates' }),
 
   /**
    * NotificationService – gửi thông báo cho một người dùng.

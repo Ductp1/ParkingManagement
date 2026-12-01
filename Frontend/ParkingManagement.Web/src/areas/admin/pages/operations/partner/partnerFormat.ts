@@ -1,4 +1,5 @@
 import { BANK_ACCOUNT_NUMBER, BANK_BIN } from '@/utils/vietnamBanks';
+import { tr } from '@/i18n';
 
 export const PARTNER_BASE = '/admin/operations/partner-onboarding';
 
@@ -11,8 +12,8 @@ export const partnerEditUrl = (origin: string, link: { code: string; token: stri
 
 /** Kiểm tra tài khoản nhận thanh toán phía client, cùng quy tắc BankAccount của AdminService (server vẫn kiểm tra lại). */
 export const bankErrors = (v: { bin: string; bankName: string; accountNumber: string; accountName: string }) => ({
-  bin: BANK_BIN.test(v.bin.trim()) ? null : 'Bank BIN must be 6 digits.',
-  bankName: v.bankName.trim() ? null : 'Bank name is required.',
-  accountNumber: BANK_ACCOUNT_NUMBER.test(v.accountNumber.trim()) ? null : 'Account number must be 6–30 digits.',
-  accountName: v.accountName.trim() ? null : 'Account name is required.',
+  bin: BANK_BIN.test(v.bin.trim()) ? null : tr('Bank BIN must be 6 digits.'),
+  bankName: v.bankName.trim() ? null : tr('Bank name is required.'),
+  accountNumber: BANK_ACCOUNT_NUMBER.test(v.accountNumber.trim()) ? null : tr('Account number must be 6–30 digits.'),
+  accountName: v.accountName.trim() ? null : tr('Account name is required.'),
 });

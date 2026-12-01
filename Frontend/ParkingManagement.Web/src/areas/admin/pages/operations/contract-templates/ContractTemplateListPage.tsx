@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { useNavigate } from 'react-router-dom';
 import { adminContractTemplatesApi } from '@/api/adminContractTemplatesApi';
 import type { ContractTemplateDetailDto, ContractTemplateSummaryDto } from '@/types/adminContractTemplates';
@@ -31,12 +32,12 @@ export const ContractTemplateListPage: React.FC = () => {
   };
 
   const columns: DataTableColumn<ContractTemplateSummaryDto>[] = [
-    { key: 'name', header: 'Contract type', render: (r) => <CellTwoLine primary={r.name} secondary={`${kindLabel(r.kind)} · #${r.version}`} /> },
-    { key: 'status', header: 'Status', width: 100, render: (r) => <CellStatus value={r.status} /> },
-    { key: 'activated', header: 'Activated', width: 140, render: (r) => <CellMuted>{formatDateTime(r.activatedAtUtc)}</CellMuted> },
-    { key: 'used', header: 'Used by', width: 110, render: (r) => <CellText>{`${formatNumber(r.usedByVersions)} files`}</CellText> },
-    { key: 'note', header: 'Change note', render: (r) => <CellMuted>{r.changeNote ?? '—'}</CellMuted> },
-    { key: 'updated', header: 'Updated', width: 140, render: (r) => <CellMuted>{formatDateTime(r.updatedAtUtc ?? r.createdAtUtc)}</CellMuted> },
+    { key: 'name', header: tr('Contract type'), render: (r) => <CellTwoLine primary={r.name} secondary={`${kindLabel(r.kind)} · v${r.version}`} /> },
+    { key: 'status', header: tr('Status'), width: 100, render: (r) => <CellStatus value={r.status} /> },
+    { key: 'activated', header: tr('Activated'), width: 140, render: (r) => <CellMuted>{formatDateTime(r.activatedAtUtc)}</CellMuted> },
+    { key: 'used', header: tr('Used by'), width: 110, render: (r) => <CellText>{tr('{0} files', formatNumber(r.usedByVersions))}</CellText> },
+    { key: 'note', header: tr('Change note'), render: (r) => <CellMuted>{r.changeNote ?? '—'}</CellMuted> },
+    { key: 'updated', header: tr('Updated'), width: 140, render: (r) => <CellMuted>{formatDateTime(r.updatedAtUtc ?? r.createdAtUtc)}</CellMuted> },
     {
       key: 'actions',
       header: '',
@@ -49,7 +50,7 @@ export const ContractTemplateListPage: React.FC = () => {
             setRenaming(r);
           }}
         >
-          Rename
+          {tr('Rename')}
         </AdminButton>
       ),
     },
@@ -57,20 +58,19 @@ export const ContractTemplateListPage: React.FC = () => {
 
   return (
     <ListScreen
-      title="Contract Templates"
-      subtitle={query.data ? `${formatNumber(rows.length)} templates · ${formatNumber(activeCount)} active` : '—'}
+      title={tr('Contract Templates')}
+      subtitle={query.data ? tr('{0} templates · {1} active', formatNumber(rows.length), formatNumber(activeCount)) : '—'}
       actions={
         <>
           <AdminButton variant="onNavy" icon="upload" onClick={() => setDialog('import')}>
-            Import DOCX
+            {tr('Import DOCX')}
           </AdminButton>
-          <AdminButton onClick={() => setDialog('new')}>New template</AdminButton>
+          <AdminButton onClick={() => setDialog('new')}>{tr('New template')}</AdminButton>
         </>
       }
       top={
         <Banner tone="info">
-          Every active template is a contract type the admin can choose when creating a lot contract. Edit a draft with the form,
-          preview it, then activate. Signed contracts keep their own file. Wording for a single lot goes in Special terms on its KYB page.
+          {tr('Every active template is a contract type the admin can choose when creating a lot contract. Edit a draft with the form, preview it, then activate. Signed contracts keep their own file. Wording for a single lot goes in Special terms on its KYB page.')}
         </Banner>
       }
     >
@@ -85,22 +85,22 @@ export const ContractTemplateListPage: React.FC = () => {
             error={query.error}
             onRetry={query.refetch}
             copy={{
-              emptyTitle: 'No contract templates',
-              emptyMessage: 'Create a template or import a DOCX contract.',
-              errorTitle: 'Could not load contract templates',
+              emptyTitle: tr('No contract templates'),
+              emptyMessage: tr('Create a template or import a DOCX contract.'),
+              errorTitle: tr('Could not load contract templates'),
               service: 'AdminService',
             }}
           />
         }
       />
-      {dialog === 'new' && <NewTemplateDialog templates={rows} onClose={() => setDialog(null)} onCreated={(t) => opened(t, 'Template created')} />}
-      {dialog === 'import' && <ImportDocxDialog onClose={() => setDialog(null)} onCreated={(t) => opened(t, 'Contract imported')} />}
+      {dialog === 'new' && <NewTemplateDialog templates={rows} onClose={() => setDialog(null)} onCreated={(t) => opened(t, tr('Template created'))} />}
+      {dialog === 'import' && <ImportDocxDialog onClose={() => setDialog(null)} onCreated={(t) => opened(t, tr('Contract imported'))} />}
       {renaming && (
         <RenameTemplateDialog
           template={renaming}
           onClose={() => setRenaming(null)}
           onRenamed={(t) => {
-            toast.show({ type: 'success', title: 'Template renamed', message: t.name });
+            toast.show({ type: 'success', title: tr('Template renamed'), message: t.name });
             setRenaming(null);
             query.refetch();
           }}

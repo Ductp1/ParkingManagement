@@ -151,7 +151,7 @@ describe('CommissionPage (US-079)', () => {
     const vincom = screen.getByText('Vincom Bà Triệu').closest('tr') as HTMLElement;
     expect(within(vincom).getByText('Default')).toBeTruthy();
     expect(within(vincom).getByText('No signed contract')).toBeTruthy();
-    expect(within(vincom).getByText('Owner #31')).toBeTruthy();                 // chủ bãi lấy từ sổ hoa hồng
+    expect(within(vincom).getByText('Owner 31')).toBeTruthy();                 // chủ bãi lấy từ sổ hoa hồng
   });
 
   it('banner tỷ lệ mặc định + thay đổi đã lên lịch + link đổi tỷ lệ', async () => {
@@ -218,12 +218,12 @@ describe('CommissionPage (US-079)', () => {
     await waitFor(() => expect(within(screen.getByText('Bãi Xanh Ba Đình').closest('tr') as HTMLElement).getByText('₫9.750')).toBeTruthy());
   });
 
-  it('AdminService lỗi: vẫn hiện số hoa hồng theo bãi ("Bãi #id"), có nút Thử lại', async () => {
+  it('AdminService lỗi: vẫn hiện số hoa hồng theo bãi ("Lot 11"), có nút Thử lại', async () => {
     h.allRates.mockRejectedValue(new AdminApiError(503, 'AdminService chưa sẵn sàng.'));
     renderAt();
 
     expect(await screen.findByText(/Couldn't load commission rates/)).toBeTruthy();
-    const row = (await screen.findByText('Lot #11')).closest('tr') as HTMLElement;
+    const row = (await screen.findByText('Lot 11')).closest('tr') as HTMLElement;
     await waitFor(() => expect(within(row).getByText('₫9.750')).toBeTruthy());
     await waitFor(() => expect(within(kpi('Commission')).getByText('₫13.750')).toBeTruthy());
   });
@@ -234,7 +234,7 @@ describe('CommissionPage (US-079)', () => {
     }));
     renderAt();
 
-    const row = (await screen.findByText('Lot #99')).closest('tr') as HTMLElement;
+    const row = (await screen.findByText('Lot 99')).closest('tr') as HTMLElement;
     expect(within(row).getByText('Not in the rate list')).toBeTruthy();
     expect(within(row).getByText('Default')).toBeTruthy();
   });

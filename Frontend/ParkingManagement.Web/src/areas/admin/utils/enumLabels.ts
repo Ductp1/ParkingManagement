@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 /**
  * Nhãn + màu trạng thái lấy từ giá trị enum SharedKernel (src/types/adminEnums.ts).
  * Nhãn = humanise tên enum (PendingApproval → "Pending approval"), trừ vài từ viết tắt.
@@ -6,29 +7,28 @@
 export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
 const SPECIAL_LABELS: Record<string, string> = {
-  LotOwner: 'Lot owner',
-  NoShow: 'No-show',
-  InApp: 'In-app',
-  Sms: 'SMS',
-  Vnpay: 'VNPAY',
-  Momo: 'MoMo',
-  VietQr: 'VietQR',
-  PmsApi: 'PMS API',
-  EdgeIot: 'Edge IoT',
-  AnprCamera: 'ANPR camera',
-  QrScanner: 'QR scanner',
-  Qr: 'QR',
-  Ocr: 'OCR',
-  Suv: 'SUV',
+  LotOwner: tr('Lot owner'),
+  NoShow: tr('No-show'),
+  InApp: tr('In-app'),
+  Vnpay: tr('VNPAY'),
+  Momo: tr('MoMo'),
+  VietQr: tr('VietQR'),
+  PmsApi: tr('PMS API'),
+  EdgeIot: tr('Edge IoT'),
+  AnprCamera: tr('ANPR camera'),
+  QrScanner: tr('QR scanner'),
+  Qr: tr('QR'),
+  Ocr: tr('OCR'),
+  Suv: tr('SUV'),
 };
 
 /** PendingApproval → "Pending approval"; giữ nguyên chuỗi đã có khoảng trắng. */
 export const humanizeEnum = (value: string | null | undefined): string => {
   if (!value) return '—';
   if (SPECIAL_LABELS[value]) return SPECIAL_LABELS[value];
-  if (/\s/.test(value) || /Service$/.test(value)) return value;
+  if (/\s/.test(value) || /Service$/.test(value)) return tr(value);
   const words = value.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
-  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+  return tr(words.charAt(0).toUpperCase() + words.slice(1).toLowerCase());
 };
 
 const SUCCESS = new Set([

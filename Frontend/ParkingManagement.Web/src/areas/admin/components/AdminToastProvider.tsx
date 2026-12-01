@@ -1,4 +1,5 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { tr } from '@/i18n';
 import { AdminIcon } from './AdminIcon';
 import { ADMIN_ICONS } from './adminIcons';
 import { AdminToastContext, type AdminToastInput } from '../hooks/useAdminToast';
@@ -88,7 +89,7 @@ export const AdminToastProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             </div>
             <button
               type="button"
-              aria-label="Dismiss"
+              aria-label={tr('Dismiss')}
               onClick={() => dismiss(t.id)}
               className="adm-press text-(--admin-text-secondary) hover:text-(--admin-text-primary)"
             >

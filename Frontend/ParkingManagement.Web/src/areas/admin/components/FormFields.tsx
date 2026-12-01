@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { tr } from '@/i18n';
 import { AdminIcon } from './AdminIcon';
 import { ADMIN_ICONS } from './adminIcons';
 import { formatNumber } from '../utils/format';
@@ -168,7 +169,7 @@ interface SelectFieldProps {
 }
 
 /** Shell/Select – native select trong hộp 32px + chevron. */
-export const SelectField: React.FC<SelectFieldProps> = ({ label, value, onChange, options, required, placeholder = 'Select…', helper, error, disabled }) => {
+export const SelectField: React.FC<SelectFieldProps> = ({ label, value, onChange, options, required, placeholder = tr('Select…'), helper, error, disabled }) => {
   const id = useId();
   return (
     <FieldShell label={label} htmlFor={id} required={required} helper={helper} error={error}>
@@ -303,7 +304,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({ label, required, accept 
 
   const pick = (f: File | null) => {
     if (f && f.size > maxBytes) {
-      setSizeError('File is larger than 10 MB.');
+      setSizeError(tr('File is larger than 10 MB.'));
       onChange(null);
       return;
     }
@@ -348,15 +349,15 @@ export const UploadZone: React.FC<UploadZoneProps> = ({ label, required, accept 
         {file ? (
           <>
             <span className="adm-type-body-regular-12 min-w-0 flex-1 truncate">
-              {file.name} · {formatNumber(Math.round(file.size / 1024))} KB
+              {file.name} · {formatNumber(Math.round(file.size / 1024))}{' '}{tr('KB')}
             </span>
-            <button type="button" aria-label="Remove file" onClick={() => pick(null)}>
+            <button type="button" aria-label={tr('Remove file')} onClick={() => pick(null)}>
               <AdminIcon icon={ADMIN_ICONS.x} />
             </button>
           </>
         ) : (
           <button type="button" onClick={() => inputRef.current?.click()} className="adm-type-body-regular-12 text-left">
-            Drop file here or browse (PDF, JPG, PNG · max 10 MB)
+            {tr('Drop file here or browse (PDF, JPG, PNG · max 10 MB)')}
           </button>
         )}
         <input

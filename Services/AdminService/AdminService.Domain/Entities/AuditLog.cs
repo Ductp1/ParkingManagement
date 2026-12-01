@@ -11,6 +11,9 @@ public class AuditLog : BaseEntity
     /// <summary>Service phát sinh, VD "BookingService".</summary>
     public string SourceService { get; set; } = string.Empty;
     public int? UserId { get; set; }
+    /// <summary>Họ tên / email người thao tác tại thời điểm ghi (null với dòng cũ hoặc thao tác tự động).</summary>
+    public string? ActorName { get; set; }
+    public string? ActorEmail { get; set; }
     /// <summary>→ UserService (không FK).</summary>
     public int? OwnerProfileId { get; set; }
     public string Action { get; set; } = string.Empty;
@@ -27,10 +30,12 @@ public class AuditLog : BaseEntity
     /// </summary>
     public static AuditLog FromIntegrationEvent(string sourceService, int? userId, int? ownerProfileId, string action,
         string entityName, string? entityId, string? oldValuesJson, string? newValuesJson, string? reason, string? ipAddress,
-        DateTime createdAtUtc) => new()
+        DateTime createdAtUtc, string? actorName = null, string? actorEmail = null) => new()
     {
         SourceService = sourceService,
         UserId = userId,
+        ActorName = actorName,
+        ActorEmail = actorEmail,
         OwnerProfileId = ownerProfileId,
         Action = action,
         EntityName = entityName,

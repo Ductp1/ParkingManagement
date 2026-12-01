@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AdminTitleBar } from '../layout/AdminTitleBar';
 import { firstTabPath, resolveAdminLocation } from '../navigation';
@@ -45,10 +46,10 @@ export const ComingSoonScreen: React.FC<ComingSoonScreenProps> = ({ title, backT
   const section = location?.section;
   return (
     <>
-      <AdminTitleBar title={title ?? location?.tab?.label ?? section?.label ?? 'Admin'} />
+      <AdminTitleBar title={title ?? location?.tab?.label ?? section?.label ?? tr('Admin')} />
       <ComingSoonState
         backTo={backTo ?? (section ? firstTabPath(section) : '/admin')}
-        backLabel={backLabel ?? `Back to ${section?.label ?? 'Admin'}`}
+        backLabel={backLabel ?? tr('Back to {0}', section?.label ?? tr('Admin'))}
       />
     </>
   );

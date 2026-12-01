@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { adminPartnerOnboardingApi } from '@/api/adminPartnerOnboardingApi';
 import type { PartnerApplicationDetailDto } from '@/types/adminPartnerOnboarding';
 import { AdminDialog } from '../../../components/AdminDialog';
@@ -85,71 +86,71 @@ export const NewPartnerApplicationDialog: React.FC<NewPartnerApplicationDialogPr
     <AdminDialog
       open={open}
       size={640}
-      title="New partner application"
-      description="Enter an application received by phone. It starts as Submitted and is reviewed like one sent from the public form."
-      confirmLabel="Create application"
+      title={tr('New partner application')}
+      description={tr('Enter an application received by phone. It starts as Submitted and is reviewed like one sent from the public form.')}
+      confirmLabel={tr('Create application')}
       onClose={close}
       onConfirm={confirm}
       submitting={submitting}
       error={apiError}
     >
-      <Section title="Contact">
+      <Section title={tr('Contact')}>
         <Row>
-          {text('fullName', 'Contact name', { required: true, maxLength: 200 })}
-          {text('position', 'Position', { maxLength: 100, placeholder: 'Director' })}
+          {text('fullName', tr('Contact name'), { required: true, maxLength: 200 })}
+          {text('position', tr('Position'), { maxLength: 100, placeholder: tr('Director') })}
         </Row>
         <Row>
-          {text('email', 'Email', { required: true, type: 'email', maxLength: 254, placeholder: 'minh@example.vn' })}
-          {text('phone', 'Phone', { required: true, maxLength: 20, placeholder: '0901 234 567' })}
+          {text('email', tr('Email'), { required: true, type: 'email', maxLength: 254, placeholder: tr('minh@example.vn') })}
+          {text('phone', tr('Phone'), { required: true, maxLength: 20, placeholder: '0901 234 567' })}
         </Row>
       </Section>
 
-      <Section title="Business">
+      <Section title={tr('Business')}>
         <Row>
           <SelectField
-            label="Business type"
+            label={tr('Business type')}
             required
             value={form.businessType}
             options={BUSINESS_TYPE_OPTIONS}
             onChange={(v) => set('businessType')(v as PartnerIntakeForm['businessType'])}
             error={error('businessType')}
           />
-          {text('taxCode', 'Tax code', { required: true, maxLength: 20, placeholder: '0312345678', helper: '10 digits, 10-3 for a branch, or 12 for an individual.' })}
+          {text('taxCode', tr('Tax code'), { required: true, maxLength: 20, placeholder: '0312345678', helper: tr('10 digits, 10-3 for a branch, or 12 for an individual.') })}
         </Row>
-        {text('businessName', 'Business name', { required: true, maxLength: 300 })}
-        {text('businessAddress', 'Business address', { required: true, maxLength: 300 })}
+        {text('businessName', tr('Business name'), { required: true, maxLength: 300 })}
+        {text('businessAddress', tr('Business address'), { required: true, maxLength: 300 })}
         <Row>
-          {text('legalRepresentativeName', 'Legal representative', { required: true, maxLength: 200 })}
-          {text('legalRepresentativePosition', 'Representative position', { maxLength: 100 })}
+          {text('legalRepresentativeName', tr('Legal representative'), { required: true, maxLength: 200 })}
+          {text('legalRepresentativePosition', tr('Representative position'), { maxLength: 100 })}
         </Row>
         <Row>
-          {text('legalRepresentativeIdNumber', 'Representative ID number', { maxLength: 14, helper: 'Optional on a phone intake. 12 digits.' })}
-          {text('legalRepresentativeDateOfBirth', 'Representative date of birth', { type: 'date' })}
+          {text('legalRepresentativeIdNumber', tr('Representative ID number'), { maxLength: 14, helper: tr('Optional on a phone intake. 12 digits.') })}
+          {text('legalRepresentativeDateOfBirth', tr('Representative date of birth'), { type: 'date' })}
         </Row>
-        {text('legalRepresentativeAddress', 'Representative permanent residence', { maxLength: 300, helper: 'Optional on a phone intake.' })}
+        {text('legalRepresentativeAddress', tr('Representative permanent residence'), { maxLength: 300, helper: tr('Optional on a phone intake.') })}
         <Row>
-          {text('legalRepresentativeIdIssueDate', 'ID card issue date', { type: 'date' })}
-          {text('legalRepresentativeIdIssuePlace', 'ID card issued by', { maxLength: 200, placeholder: 'Bộ Công an' })}
+          {text('legalRepresentativeIdIssueDate', tr('ID card issue date'), { type: 'date' })}
+          {text('legalRepresentativeIdIssuePlace', tr('ID card issued by'), { maxLength: 200, placeholder: 'Bộ Công an' })}
         </Row>
       </Section>
 
-      <Section title="Expected scale">
+      <Section title={tr('Expected scale')}>
         <p className="adm-type-body-small m-0 text-(--admin-text-secondary)">
-          For screening only. The owner declares each lot and submits its KYB after activating the account; each lot gets its own contract.
+          {tr('For screening only. The owner declares each lot and submits its KYB after activating the account; each lot gets its own contract.')}
         </p>
         <Row>
-          {text('lotCount', 'Expected number of lots', { required: true, type: 'number', suffix: 'lots' })}
-          {text('primaryLotAddress', 'Area / main lot address', { required: true, maxLength: 300, placeholder: 'District 1, HCMC' })}
+          {text('lotCount', tr('Expected number of lots'), { required: true, type: 'number', suffix: tr('lots') })}
+          {text('primaryLotAddress', tr('Area / main lot address'), { required: true, maxLength: 300, placeholder: tr('District 1, HCMC') })}
         </Row>
         <Row>
-          {text('estimatedCarSlots', 'Car spots (total)', { type: 'number', suffix: 'spots' })}
-          {text('estimatedMotorbikeSlots', 'Motorbike spots (total)', { type: 'number', suffix: 'spots' })}
+          {text('estimatedCarSlots', tr('Car spots (total)'), { type: 'number', suffix: tr('spots') })}
+          {text('estimatedMotorbikeSlots', tr('Motorbike spots (total)'), { type: 'number', suffix: tr('spots') })}
         </Row>
       </Section>
 
-      <Section title="Consent and call note">
+      <Section title={tr('Consent and call note')}>
         <div className="flex flex-col gap-1">
-          <ToggleField label="The partner agreed on the call to ParkMaster processing this data (Personal Data Protection Law 91/2025/QH15, Decree 356/2025)" checked={form.consentAccepted} onChange={set('consentAccepted')} />
+          <ToggleField label={tr('The partner agreed on the call to ParkMaster processing this data (Personal Data Protection Law 91/2025/QH15, Decree 356/2025)')} checked={form.consentAccepted} onChange={set('consentAccepted')} />
           {error('consentAccepted') && (
             <span role="alert" className="adm-type-body-small text-(--admin-status-danger)">
               {error('consentAccepted')}
@@ -157,13 +158,13 @@ export const NewPartnerApplicationDialog: React.FC<NewPartnerApplicationDialogPr
           )}
         </div>
         <TextAreaField
-          label="Call note"
+          label={tr('Call note')}
           value={form.intakeNote}
           onChange={set('intakeNote')}
           maxLength={MAX_INTAKE_NOTE}
           rows={3}
-          placeholder="For example: hotline call on 13/11, asked for a site visit next week."
-          helper="Saved in the audit log with your name."
+          placeholder={tr('For example: hotline call on 13/11, asked for a site visit next week.')}
+          helper={tr('Saved in the audit log with your name.')}
           error={error('intakeNote')}
         />
       </Section>

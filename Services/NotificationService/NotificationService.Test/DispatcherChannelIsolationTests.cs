@@ -17,30 +17,27 @@ public class DispatcherChannelIsolationTests
 {
     private readonly INotificationRepository _repository = Substitute.For<INotificationRepository>();
     private readonly IEmailNotificationSender _emailSender = Substitute.For<IEmailNotificationSender>();
-    private readonly ISmsNotificationSender _smsSender = Substitute.For<ISmsNotificationSender>();
     private readonly IFcmNotificationSender _fcmSender = Substitute.For<IFcmNotificationSender>();
     private readonly IInAppNotificationSender _inAppSender = Substitute.For<IInAppNotificationSender>();
     private readonly FakeTimeProvider _clock = new();
 
     private NotificationDispatcher CreateDispatcher() => new(
         _repository, NullLogger<NotificationDispatcher>.Instance, _clock,
-        _emailSender, _smsSender, _fcmSender, _inAppSender);
+        _emailSender, _fcmSender, _inAppSender);
 
     [Fact]
     public async Task One_permanent_failure_does_not_block_other_channels()
     {
         _emailSender.SendAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>())
             .Returns(ChannelSendResult.PermanentFailure("SMTP cấu hình sai"));
-        _smsSender.SendAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>()).Returns(ChannelSendResult.Ok());
         _fcmSender.SendAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>()).Returns(ChannelSendResult.Ok());
         _inAppSender.SendAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>()).Returns(ChannelSendResult.Ok());
         var dispatcher = CreateDispatcher();
 
         var results = await dispatcher.SendMultiChannelAsync(5, "K", "T", "B",
-            [NotificationChannel.Email, NotificationChannel.Sms, NotificationChannel.Push, NotificationChannel.InApp]);
+            [NotificationChannel.Email, NotificationChannel.Push, NotificationChannel.InApp]);
 
         Assert.Equal(NotificationStatus.Failed, results[NotificationChannel.Email].Status);
-        Assert.Equal(NotificationStatus.Sent, results[NotificationChannel.Sms].Status);
         Assert.Equal(NotificationStatus.Sent, results[NotificationChannel.Push].Status);
         Assert.Equal(NotificationStatus.Sent, results[NotificationChannel.InApp].Status);
     }

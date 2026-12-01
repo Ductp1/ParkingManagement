@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { PersonName } from '../../../components/Names';
 import { useNavigate } from 'react-router-dom';
 import { adminPartnerOnboardingApi } from '@/api/adminPartnerOnboardingApi';
 import { PartnerApplicationStatus } from '@/types/adminEnums';
@@ -21,18 +23,18 @@ const STATUSES = Object.values(PartnerApplicationStatus);
 const isStatus = (v: string): v is PartnerApplicationStatus => (STATUSES as string[]).includes(v);
 
 const columns: DataTableColumn<PartnerApplicationSummaryDto>[] = [
-  { key: 'code', header: 'Code', width: 120, render: (r) => <CellMono>{r.code}</CellMono> },
-  { key: 'business', header: 'Business', render: (r) => <CellTwoLine primary={r.businessName} secondary={`MST ${r.taxCode}`} /> },
-  { key: 'contact', header: 'Contact', render: (r) => <CellTwoLine primary={r.fullName} secondary={r.phone} /> },
-  { key: 'lots', header: 'Lots', width: 60, render: (r) => <CellText>{r.lotCount}</CellText> },
+  { key: 'code', header: tr('Code'), width: 120, render: (r) => <CellMono>{r.code}</CellMono> },
+  { key: 'business', header: tr('Business'), render: (r) => <CellTwoLine primary={r.businessName} secondary={tr('MST {0}', r.taxCode)} /> },
+  { key: 'contact', header: tr('Contact'), render: (r) => <CellTwoLine primary={r.fullName} secondary={r.phone} /> },
+  { key: 'lots', header: tr('Lots'), width: 60, render: (r) => <CellText>{r.lotCount}</CellText> },
   {
     key: 'status',
-    header: 'Status',
+    header: tr('Status'),
     width: 150,
-    render: (r) => <CellTwoLine primary={<CellStatus value={r.status} />} secondary={r.createdOwnerProfileId ? `Owner #${r.createdOwnerProfileId}` : undefined} />,
+    render: (r) => <CellTwoLine primary={<CellStatus value={r.status} />} secondary={r.createdOwnerProfileId ? tr('Account issued') : undefined} />,
   },
-  { key: 'reviewer', header: 'Reviewer', width: 90, render: (r) => <CellText>{r.reviewerAdminId ? `Admin #${r.reviewerAdminId}` : '—'}</CellText> },
-  { key: 'updated', header: 'Updated', width: 123, render: (r) => <CellMuted>{formatDateTime(r.updatedAtUtc ?? r.createdAtUtc)}</CellMuted> },
+  { key: 'reviewer', header: tr('Reviewer'), width: 160, render: (r) => <CellText><PersonName id={r.reviewerAdminId} /></CellText> },
+  { key: 'updated', header: tr('Updated'), width: 123, render: (r) => <CellMuted>{formatDateTime(r.updatedAtUtc ?? r.createdAtUtc)}</CellMuted> },
   { key: 'actions', header: '', width: 74, render: (r) => <CellView to={`${BASE}/${r.id}`} /> },
 ];
 
@@ -56,21 +58,21 @@ export const PartnerListPage: React.FC = () => {
 
   return (
     <ListScreen
-      title="Partner Onboarding"
-      subtitle={total === null ? undefined : `${formatNumber(total)} applications`}
+      title={tr('Partner Onboarding')}
+      subtitle={total === null ? undefined : tr('{0} applications', formatNumber(total))}
       actions={
         <AdminButton variant="onNavy" icon="plus" onClick={() => setCreating(true)}>
-          New application
+          {tr('New application')}
         </AdminButton>
       }
       filters={
         <FilterColumn>
           <FilterPanel
-            title="Status"
+            title={tr('Status')}
             value={status ?? ''}
             onChange={(v) => params.set({ status: v || null })}
             options={[
-              { value: '', label: 'All', count: !status ? total : undefined },
+              { value: '', label: tr('All'), count: !status ? total : undefined },
               ...STATUSES.map((s) => ({ value: s, label: humanizeEnum(s), count: status === s ? total : undefined })),
             ]}
           />
@@ -78,7 +80,7 @@ export const PartnerListPage: React.FC = () => {
       }
       toolbar={
         <ToolbarRow>
-          <SearchBox placeholder="Search code, business name, tax code, email, phone…" width={360} value={search} onSearch={(q) => params.set({ q: q || null })} />
+          <SearchBox placeholder={tr('Search code, business name, tax code, email, phone…')} width={360} value={search} onSearch={(q) => params.set({ q: q || null })} />
         </ToolbarRow>
       }
     >
@@ -93,9 +95,9 @@ export const PartnerListPage: React.FC = () => {
             error={query.error}
             onRetry={query.refetch}
             copy={{
-              emptyTitle: 'No partner applications',
-              emptyMessage: 'Applications sent from the public “Become a partner” form, or entered here with New application, appear here.',
-              errorTitle: 'Could not load applications',
+              emptyTitle: tr('No partner applications'),
+              emptyMessage: tr('Applications sent from the public “Become a partner” form, or entered here with New application, appear here.'),
+              errorTitle: tr('Could not load applications'),
               service: 'AdminService',
             }}
           />
@@ -109,7 +111,7 @@ export const PartnerListPage: React.FC = () => {
         open={creating}
         onClose={() => setCreating(false)}
         onCreated={(app) => {
-          toast.show({ type: 'success', title: 'Application created', message: `${app.code} · ${app.businessName} is waiting for review.` });
+          toast.show({ type: 'success', title: tr('Application created'), message: tr('{0} · {1} is waiting for review.', app.code, app.businessName) });
           navigate(`${BASE}/${app.id}`);
         }}
       />

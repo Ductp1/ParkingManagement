@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import type { KybSitePhotoDto } from '@/types/adminKyb';
 import { openAuthorizedFile, useAuthorizedFileUrl } from '@/utils/authorizedFile';
 import { PinMap } from '@/components/PinMap';
@@ -17,7 +18,7 @@ const useOpenDocument = () => {
   const toast = useAdminToast();
   return (url: string) =>
     openAuthorizedFile(url).catch(() =>
-      toast.show({ type: 'error', title: 'Could not open the document', message: 'Reload the page and try again.' })
+      toast.show({ type: 'error', title: tr('Could not open the document'), message: tr('Reload the page and try again.') })
     );
 };
 
@@ -67,19 +68,19 @@ export const SitePhotoTile: React.FC<{ url: string; meta?: KybSitePhotoDto; lot?
   const hasGps = meta?.latitude != null && meta.longitude != null;
   return (
     <div className="flex w-[200px] flex-col gap-1">
-      <button type="button" onClick={() => open(url)} className="cursor-pointer text-left" title="Open the original file">
+      <button type="button" onClick={() => open(url)} className="cursor-pointer text-left" title={tr('Open the original file')}>
         {src ? (
           <img src={src} alt={fileNameFromUrl(url)} className="h-28 w-[200px] border border-(--admin-border-default) bg-(--admin-surface-selected) object-cover" />
         ) : (
           <span className="adm-type-body-small flex h-28 w-[200px] items-center justify-center border border-(--admin-border-default) bg-(--admin-surface-selected) p-2 text-center text-(--admin-text-secondary)">
-            {isHeic(url) ? 'HEIC photo – click to download' : failed ? 'Could not load' : 'Loading…'}
+            {isHeic(url) ? tr('HEIC photo – click to download') : failed ? tr('Could not load') : tr('Loading…')}
           </span>
         )}
       </button>
       <span className="adm-type-body-small truncate text-(--admin-text-secondary)">{fileNameFromUrl(url)}</span>
       {hasGps && (
         <PinMap
-          label={lot ? 'Map: photo location (blue) and lot (red)' : 'Map: photo location'}
+          label={lot ? tr('Map: photo location (blue) and lot (red)') : tr('Map: photo location')}
           className="h-28 w-[200px] border border-(--admin-border-default)"
           points={[
             { lat: meta.latitude!, lng: meta.longitude!, color: '#2c5cf2' },
@@ -89,11 +90,11 @@ export const SitePhotoTile: React.FC<{ url: string; meta?: KybSitePhotoDto; lot?
       )}
       {meta && (
         <dl className="adm-type-body-small m-0 grid grid-cols-[auto_1fr] gap-x-2 text-(--admin-text-secondary)">
-          <dt>Taken</dt>
+          <dt>{tr('Taken')}</dt>
           <dd className="m-0 text-(--admin-text-primary)">{meta.takenAtUtc ? formatDateTimeIct(meta.takenAtUtc) : '—'}</dd>
-          <dt>Device</dt>
+          <dt>{tr('Device')}</dt>
           <dd className="m-0 truncate text-(--admin-text-primary)">{meta.device ?? '—'}</dd>
-          <dt>Location</dt>
+          <dt>{tr('Location')}</dt>
           <dd className="m-0">
             {hasGps ? (
               <a
@@ -105,12 +106,12 @@ export const SitePhotoTile: React.FC<{ url: string; meta?: KybSitePhotoDto; lot?
                 {`${meta.latitude!.toFixed(5)}, ${meta.longitude!.toFixed(5)}`}
               </a>
             ) : (
-              <StatusIndicator tone="warning" label={meta.readable ? 'No GPS in photo' : 'File not readable'} />
+              <StatusIndicator tone="warning" label={meta.readable ? tr('No GPS in photo') : tr('File not readable')} />
             )}
           </dd>
           {meta.distanceMeters !== null && (
             <>
-              <dt>From lot</dt>
+              <dt>{tr('From lot')}</dt>
               <dd className="m-0">
                 <StatusIndicator
                   tone={meta.distanceMeters > PHOTO_GPS_WARNING_METERS ? 'warning' : 'success'}

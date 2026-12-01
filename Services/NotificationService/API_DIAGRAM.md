@@ -34,7 +34,6 @@ graph TB
 		subgraph INFRA["Infrastructure layer"]
 			DISP["NotificationDispatcher<br/>retry ≤ 3 lần, backoff 5s×1.5ⁿ"]
 			SE["EmailSender (SMTP)"]
-			SS["SmsSender (mock)"]
 			FS["FcmSender (mock)"]
 			IS["InAppNotificationSender"]
 			REPO["NotificationRepository<br/>NotificationQueries"]
@@ -52,7 +51,7 @@ graph TB
 	SendUC -->|"INotificationDispatcher"| DISP
 	IS -->|"IInAppNotificationBroadcaster"| BC --> HubN
 
-	DISP --> SE & SS & FS & IS
+	DISP --> SE & FS & IS
 	DISP --> REPO
 	InboxUC & GetNotiUC -->|"INotificationQueries"| REPO
 	REPO --> DB
@@ -62,7 +61,7 @@ graph TB
 	classDef infra fill:#dcfce7,stroke:#16a34a,color:#111
 	class Ctrl,DevCtrl,HubN,HubP,BC api
 	class InboxUC,GetNotiUC,ReadUC,SendUC,DevUC,PrefUC app
-	class DISP,SE,SS,FS,IS,REPO,DB infra
+	class DISP,SE,FS,IS,REPO,DB infra
 ```
 
 **Ghi chú:** Gateway route `/api/v1/notifications/**`; ⚠️ `/api/v1/devices` và `/hubs/*` gọi
@@ -163,7 +162,7 @@ sequenceDiagram
 // Request                                   // Response
 {                                            {
   "userId": 5,                                 "notificationId": 42,
-  "channel": "Email",      // InApp|Email|Sms|Push
+  "channel": "Email",      // InApp|Email|Push
   "templateKey": "BOOKING_CONFIRMED",          "status": "Sent",   // Sent | Pending | Failed
   "title": "Đặt chỗ thành công",               "message": "OK"     // lỗi cuối nếu Failed
   "body": "Booking BK-0002 đã được xác nhận.", }

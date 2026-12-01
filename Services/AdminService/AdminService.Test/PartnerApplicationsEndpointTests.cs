@@ -148,6 +148,24 @@ public class PartnerApplicationsEndpointTests
     }
 
     [Fact]
+    public async Task Forged_forwarded_header_from_an_untrusted_caller_does_not_reset_the_limit()
+    {
+        await using var host = await ApiHost.StartAsync(remoteIp: IPAddress.Parse("198.51.100.7"));
+
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i <= PartnerRegistrationRateLimit.PermitLimit; i++)
+        {
+            var body = Registration() with { Email = $"x{i}@example.vn", Phone = $"090000001{i}", TaxCode = $"031234568{i}" };
+            using var request = new HttpRequestMessage(HttpMethod.Post, PublicUrl) { Content = Form(body) };
+            request.Headers.Add("X-Forwarded-For", $"203.0.113.{i + 1}");
+            statuses.Add((await host.Client.SendAsync(request)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[^1]);
+        Assert.Equal(PartnerRegistrationRateLimit.PermitLimit, host.Store.Applications.Count);
+    }
+
+    [Fact]
     public async Task Admin_intake_requires_admin_token()
     {
         await using var host = await ApiHost.StartAsync();
@@ -239,7 +257,7 @@ public class PartnerApplicationsEndpointTests
         public HttpClient Client { get; private set; } = null!;
         public InMemoryIntake Store { get; } = new();
 
-        public static async Task<ApiHost> StartAsync(int perHour = 5)
+        public static async Task<ApiHost> StartAsync(int perHour = 5, IPAddress? remoteIp = null)
         {
             var host = new ApiHost();
             await File.WriteAllTextAsync(host.publicKeyPath, host.signingKey.ExportSubjectPublicKeyInfoPem());
@@ -283,6 +301,9 @@ public class PartnerApplicationsEndpointTests
                 builder.Services.AddSingleton(type, _ => UnusedProxy.For(type));
 
             host.app = builder.Build();
+            // TestServer không có IP kết nối: gán IP giả lập người gọi, đứng trước forwarded headers như Kestrel.
+            if (remoteIp is not null)
+                host.app.Use((context, next) => { context.Connection.RemoteIpAddress = remoteIp; return next(context); });
             host.app.UsePartnerApplicationRateLimit();
             host.app.UseServiceDefaults();
             await host.app.StartAsync();

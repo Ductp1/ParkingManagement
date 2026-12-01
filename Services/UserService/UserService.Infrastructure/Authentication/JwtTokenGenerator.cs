@@ -29,6 +29,7 @@ public class JwtTokenGenerator(IConfiguration configuration, IHostEnvironment en
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new Claim(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
+            new Claim(JwtRegisteredClaimNames.Name, user.FullName ?? string.Empty),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
         if (sessionHash is not null) claims.Add(new Claim("sid", sessionHash));

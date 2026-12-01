@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { adminSettlementsApi } from '@/api/adminSettlementsApi';
 import type { SettlementSummaryDto } from '@/types/adminSettlements';
 import { AdminButton } from '../../../components/AdminButton';
@@ -47,7 +48,7 @@ export const PayoutsPage: React.FC = () => {
   const columns: DataTableColumn<SettlementSummaryDto>[] = [
     {
       key: 'owner',
-      header: 'Owner / settlement',
+      header: tr('Owner / settlement'),
       render: (r) => {
         const account = byOwner.get(r.ownerProfileId);
         const link = ownerLink(account);
@@ -61,27 +62,27 @@ export const PayoutsPage: React.FC = () => {
     },
     {
       key: 'bank',
-      header: 'Bank account',
+      header: tr('Bank account'),
       width: 230,
       render: (r) => {
         const account = byOwner.get(r.ownerProfileId);
         return account ? (
           <CellTwoLine primary={<CellMono>{bankLabel(account)}</CellMono>} secondary={account.accountName} />
         ) : (
-          <CellMuted>{accountsStatus === 'loading' ? '…' : 'No payout account on file'}</CellMuted>
+          <CellMuted>{accountsStatus === 'loading' ? '…' : tr('No payout account on file')}</CellMuted>
         );
       },
     },
-    { key: 'net', header: 'Net payout', width: 130, align: 'right', render: (r) => <Money value={r.netPayout} /> },
-    { key: 'approved', header: 'Approved', width: 110, render: (r) => <CellMuted>{r.approvedAtUtc ? formatDate(r.approvedAtUtc) : EMPTY}</CellMuted> },
+    { key: 'net', header: tr('Net payout'), width: 130, align: 'right', render: (r) => <Money value={r.netPayout} /> },
+    { key: 'approved', header: tr('Approved'), width: 110, render: (r) => <CellMuted>{r.approvedAtUtc ? formatDate(r.approvedAtUtc) : EMPTY}</CellMuted> },
     {
       key: 'reference',
-      header: 'Payout reference',
+      header: tr('Payout reference'),
       width: 170,
       render: (r) =>
         r.payoutReference ? <CellTwoLine primary={<CellMono>{r.payoutReference}</CellMono>} secondary={formatDateTimeIct(r.paidAtUtc)} /> : <CellMuted>{EMPTY}</CellMuted>,
     },
-    { key: 'status', header: 'Status', width: 110, render: (r) => <StatusIndicator value={r.status} /> },
+    { key: 'status', header: tr('Status'), width: 110, render: (r) => <StatusIndicator value={r.status} /> },
     {
       key: 'action',
       header: '',
@@ -95,39 +96,38 @@ export const PayoutsPage: React.FC = () => {
               setPaying(r);
             }}
           >
-            Mark paid
+            {tr('Mark paid')}
           </AdminButton>
         ) : (
-          <CellMuted>Carried over</CellMuted>
+          <CellMuted>{tr('Carried over')}</CellMuted>
         ),
     },
   ];
 
   return (
     <ListScreen
-      title="Payouts"
-      subtitle="Approved settlements → bank transfer → Paid"
+      title={tr('Payouts')}
+      subtitle={tr('Approved settlements → bank transfer → Paid')}
       top={
         <Banner
           tone="info"
           action={
-            <CellLink to={`${SETTLEMENTS_PATH}?status=PendingReview`}>Settlements in review</CellLink>
+            <CellLink to={`${SETTLEMENTS_PATH}?status=PendingReview`}>{tr('Settlements in review')}</CellLink>
           }
         >
-          Awaiting transfer: <strong>{stats.data ? formatVnd(stats.data.awaitingPayoutNetPayout) : EMPTY}</strong>
-          {stats.data ? ` across ${formatNumber(stats.data.approved)} approved settlements` : ''}. Accounts show the last 4 digits only; the full number is on the
-          partner profile.
+          {tr('Awaiting transfer:')}{' '}<strong>{stats.data ? formatVnd(stats.data.awaitingPayoutNetPayout) : EMPTY}</strong>
+          {stats.data ? tr(' across {0} approved settlements', formatNumber(stats.data.approved)) : ''}{tr('. Accounts show the last 4 digits only; the full number is on the partner profile.')}
         </Banner>
       }
       filters={
         <FilterColumn>
           <FilterPanel
-            title="Payout"
+            title={tr('Payout')}
             value={tab === 'Approved' ? '' : 'Paid'}
             onChange={(v) => params.set({ status: v || null })}
             options={[
-              { value: '', label: 'Awaiting payout (Approved)', count: stats.data?.approved },
-              { value: 'Paid', label: 'Paid', count: stats.data?.paid },
+              { value: '', label: tr('Awaiting payout (Approved)'), count: stats.data?.approved },
+              { value: 'Paid', label: tr('Paid'), count: stats.data?.paid },
             ]}
           />
         </FilterColumn>
@@ -147,9 +147,9 @@ export const PayoutsPage: React.FC = () => {
             error={list.error}
             onRetry={list.refetch}
             copy={{
-              emptyTitle: tab === 'Approved' ? 'Nothing awaiting payout' : 'No payouts yet',
-              emptyMessage: tab === 'Approved' ? 'Approved settlements appear here until they are marked as paid.' : 'Paid settlements appear here.',
-              errorTitle: 'Could not load payouts',
+              emptyTitle: tab === 'Approved' ? tr('Nothing awaiting payout') : tr('No payouts yet'),
+              emptyMessage: tab === 'Approved' ? tr('Approved settlements appear here until they are marked as paid.') : tr('Paid settlements appear here.'),
+              errorTitle: tr('Could not load payouts'),
               service: 'PaymentService',
             }}
           />
@@ -169,7 +169,7 @@ export const PayoutsPage: React.FC = () => {
           onConflict={refresh}
           onDone={(updated) => {
             setPaying(null);
-            toast.show({ type: 'success', title: 'Marked as paid', message: `${updated.code} · ${updated.payoutReference ?? ''}` });
+            toast.show({ type: 'success', title: tr('Marked as paid'), message: `${updated.code} · ${updated.payoutReference ?? ''}` });
             refresh();
           }}
         />

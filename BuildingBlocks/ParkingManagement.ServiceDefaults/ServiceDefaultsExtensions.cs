@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ParkingManagement.ServiceDefaults.Middleware;
@@ -54,8 +55,11 @@ public static class ServiceDefaultsExtensions
 
         // Không bật EnableRetryOnFailure: nó chặn transaction tự mở (BeginTransaction),
         // trong khi Booking/Gate cần transaction để chống đặt trùng slot.
-        services.AddDbContext<TContext>(o => o
+        // Ghi tên + email người thao tác vào AuditRecorded ngay lúc lưu (service nào cũng đi qua đây).
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IInterceptor, AuditActorInterceptor>());
+        services.AddDbContext<TContext>((provider, o) => o
             .UseNpgsql(connectionString)
+            .AddInterceptors(provider.GetServices<IInterceptor>())
             // Bảng soft delete (Users, ParkingLots...) là đầu "bắt buộc" của quan hệ trong service – thiết kế có chủ đích.
             .ConfigureWarnings(w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)));
         return services;

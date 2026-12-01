@@ -14,6 +14,7 @@ builder.Services.AddJwtAuth(Path.GetFullPath(
     builder.Configuration["Jwt:PublicKeyPath"] ?? "Keys/public.key", builder.Environment.ContentRootPath));
 builder.Services.AddUserApplication();                                  // Application: Use Case
 builder.Services.AddUserInfrastructure(builder.Configuration);          // Infrastructure: DbContext riêng + Repository
+builder.Services.AddSingleton<ParkingManagement.ServiceDefaults.Security.InternalApiKeyAuthenticator>(); // /api/v1/internal/users
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;

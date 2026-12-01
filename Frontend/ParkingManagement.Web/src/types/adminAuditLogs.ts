@@ -12,6 +12,9 @@ export interface AuditLogSummaryDto {
   entityName: string;
   entityId: string | null;
   reason: string | null;
+  /** Lưu lúc ghi log; dòng cũ không có. */
+  actorName?: string | null;
+  actorEmail?: string | null;
 }
 
 /** Kind = Added | Removed | Modified; field = đường dẫn có dấu chấm ("$" khi JSON gốc không phải object). Giá trị đã che. */
