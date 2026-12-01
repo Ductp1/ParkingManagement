@@ -17,6 +17,9 @@ public interface IRateCardRepository
 {
     /// <summary>Rate card đang hiệu lực của bãi tại thời điểm <paramref name="atUtc"/> (kèm các RateRule).</summary>
     Task<RateCard?> GetActiveAsync(int parkingLotId, DateTime atUtc, CancellationToken cancellationToken);
+
+    /// <summary>Rate card đang hiệu lực của nhiều bãi (mỗi bãi tối đa 1, kèm RateRule); bãi chưa có giá thì không trả.</summary>
+    Task<IReadOnlyList<RateCard>> GetActiveByLotsAsync(IReadOnlyCollection<int> parkingLotIds, DateTime atUtc, CancellationToken cancellationToken);
 }
 
 /// <summary>Cổng truy xuất dữ liệu ngày lễ quốc gia và địa phương phục vụ tính hệ số phụ thu (US-071).</summary>
@@ -61,6 +64,42 @@ public sealed class QuotePriceUseCase(
         var q = PriceCalculator.Calculate(card, query.VehicleType, query.StartAtUtc, query.EndAtUtc, holidays);
         return new PriceQuoteDto(query.ParkingLotId, card.Id, query.VehicleType.ToString(), query.StartAtUtc, query.EndAtUtc,
             q.DurationMinutes, q.BaseAmount, q.Multiplier, q.FinalAmount, q.IsWithinGracePeriod, q.Lines);
+    }
+}
+
+/// <summary>Giá "từ X đ/giờ" của một bãi: bậc đầu rẻ nhất của bảng đang hiệu lực.</summary>
+public sealed record LotFromPriceDto(int ParkingLotId, int RateCardId, decimal PricePerHour);
+
+public interface IGetFromPricesUseCase
+{
+    Task<IReadOnlyList<LotFromPriceDto>> ExecuteAsync(IReadOnlyCollection<int> parkingLotIds, CancellationToken cancellationToken = default);
+}
+
+public sealed class GetFromPricesUseCase(IRateCardRepository rateCards, TimeProvider timeProvider) : IGetFromPricesUseCase
+{
+    public const int MaxLots = 100;
+
+    public async Task<IReadOnlyList<LotFromPriceDto>> ExecuteAsync(IReadOnlyCollection<int> parkingLotIds,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = parkingLotIds.Distinct().ToList();
+        if (ids.Count == 0 || ids.Count > MaxLots || ids.Any(id => id <= 0))
+            throw new ValidationException($"parkingLotIds phải gồm 1–{MaxLots} số nguyên dương.");
+
+        var cards = await rateCards.GetActiveByLotsAsync(ids, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+        var result = new List<LotFromPriceDto>();
+        foreach (var card in cards)
+        {
+            var firstTiers = card.Rules.Where(r => r.FromMinute == 0 && r.BlockMinutes > 0).ToList();
+            // "Từ X" cho tài xế ô tô: bỏ giá xe máy, trừ khi bãi chỉ có giá xe máy.
+            var cars = firstTiers.Where(r => r.VehicleType != VehicleType.Motorbike).ToList();
+            var candidates = cars.Count > 0 ? cars : firstTiers;
+            if (candidates.Count == 0) continue;
+            var hourly = candidates.Min(r => Math.Round(r.PricePerBlock * 60m / r.BlockMinutes, 0));
+            result.Add(new LotFromPriceDto(card.ParkingLotId, card.Id, hourly));
+        }
+
+        return result;
     }
 }
 

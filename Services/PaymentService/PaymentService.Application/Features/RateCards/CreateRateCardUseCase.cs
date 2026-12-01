@@ -3,6 +3,7 @@ using ParkingManagement.SharedKernel.Enums;
 using ParkingManagement.SharedKernel.Exceptions;
 using PaymentService.Application.Interfaces;
 using PaymentService.Domain.Entities;
+using PaymentService.Domain.Services;
 
 namespace PaymentService.Application.Features.RateCards;
 
@@ -178,6 +179,12 @@ public sealed class CreateRateCardUseCase : ICreateRateCardUseCase
                 throw new ValidationException($"Khoảng thời gian không hợp lệ: ToMinute ({rule.ToMinute.Value}) phải lớn hơn FromMinute ({rule.FromMinute}).");
         }
 
+        if (RateRuleCoverage.FindGap(command.Rules.Select(r => new RateRule
+            {
+                VehicleType = r.VehicleType, FromMinute = r.FromMinute, ToMinute = r.ToMinute
+            })) is { } gap)
+            throw new ValidationException(gap, "RATE_RULE_GAP");
+
         // 4. Khởi tạo thực thể RateCard mới
         var newCard = new RateCard
         {
@@ -212,7 +219,9 @@ public sealed class CreateRateCardUseCase : ICreateRateCardUseCase
             .ToList();
         var currentActive = history.FirstOrDefault(c => c.EffectiveToUtc == null || c.EffectiveToUtc > now);
         var maxIncreasePercentage = RateCardPriceIncrease.Calculate(history, newCard);
-        var requiresApproval = maxIncreasePercentage > 30m;
+        // Bảng đang chạy còn bậc hở tính 0đ cho đoạn đó nên bảng lấp hở luôn "tăng > 30%"; cho thay thế ngay (vẫn ghi mức tăng).
+        var replacesGappyCard = currentActive is not null && RateRuleCoverage.FindGap(currentActive.Rules) is not null;
+        var requiresApproval = maxIncreasePercentage > 30m && !replacesGappyCard;
         newCard.IsActive = !requiresApproval;
 
         var oldValueJson = currentActive != null ? JsonSerializer.Serialize(MapToDto(currentActive)) : null;

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
+using BookingService.Application.Features.Bookings;
 using BookingService.Infrastructure.Persistence;
 using ParkingManagement.SharedKernel.Enums;
 
@@ -79,6 +80,9 @@ public sealed class HoldExpiryWorker(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        var slotSync = scope.ServiceProvider.GetService<IParkingSlotSyncClient>();
+        foreach (var b in overdue.Concat(overdueApprovals))
+            await slotSync.ReleaseAsync(b, cancellationToken);
         var total = overdue.Count + overdueApprovals.Count;
         logger.LogInformation("Đã tự động xử lý {Count} đơn đặt chỗ quá hạn (PendingPayment: {PendingCount}, PendingOwnerApproval: {ApprovalCount}).",
             total, overdue.Count, overdueApprovals.Count);

@@ -15,6 +15,7 @@ public static class DependencyInjection
     public static IServiceCollection AddGateApplication(this IServiceCollection services)
     {
         services.AddScoped<IListLotSessionsUseCase, ListLotSessionsUseCase>();
+        services.AddScoped<IListAdminSessionsUseCase, ListAdminSessionsUseCase>();
         services.AddScoped<ILookupVehicleAtGateUseCase, LookupVehicleAtGateUseCase>();
         // T-702: Gate Console
         services.AddScoped<ICheckInUseCase, CheckInUseCase>();

@@ -312,6 +312,7 @@ public sealed class CreateBookingUseCase(
     BookingAbuseGuard abuseGuard,
     ILotIntegrationClient lotIntegration,
     TimeProvider timeProvider,
+    IPriceQuoteClient priceQuotes,
     ILotOperationalStatusProvider? lotStatusProvider = null,
     ILogger<CreateBookingUseCase>? logger = null,
     IParkingSlotSyncClient? slotSync = null) : ICreateBookingUseCase
@@ -368,15 +369,9 @@ public sealed class CreateBookingUseCase(
         var code = $"BK-{now:yyyyMMdd}-{Random.Shared.Next(100000, 999999)}";
         var qrToken = qrService.GenerateToken(code, command.PlateNumber, command.ParkingLotId, command.EndAtUtc.AddHours(2));
 
-        // SEC-002 / UAT-SEC-04: Tính toán giá tiền phía máy chủ dựa trên thời lượng đặt chỗ, không chấp nhận giá giả mạo từ client
-        var durationHours = (decimal)Math.Max(1, Math.Ceiling((command.EndAtUtc - command.StartAtUtc).TotalHours));
-        const decimal minHourlyRate = 20_000m;
-        var calculatedAmount = durationHours * minHourlyRate;
-        var totalAmount = command.TotalAmount;
-        if (totalAmount < calculatedAmount || totalAmount <= 1000m)
-        {
-            totalAmount = calculatedAmount;
-        }
+        // SEC-002 / UAT-SEC-04: giá lấy từ bảng giá của bãi (PaymentService); command.TotalAmount bị bỏ qua.
+        var price = await priceQuotes.QuoteAsync(command.ParkingLotId, command.VehicleType, command.StartAtUtc, command.EndAtUtc,
+            command.PromotionCode, cancellationToken);
 
         var booking = new Booking
         {
@@ -395,7 +390,8 @@ public sealed class CreateBookingUseCase(
             StartAtUtc = command.StartAtUtc,
             EndAtUtc = command.EndAtUtc,
             RequiresOwnerApproval = command.RequiresOwnerApproval,
-            TotalAmount = totalAmount,
+            TotalAmount = price.FinalAmount,
+            DiscountAmount = price.DiscountAmount,
             PaidAmount = 0,
             PromotionCode = command.PromotionCode,
             QrToken = qrToken
@@ -408,13 +404,13 @@ public sealed class CreateBookingUseCase(
         booking.PriceSnapshot = new PriceSnapshot
         {
             BookingId = booking.Id,
-            RateCardId = 1,
-            BaseAmount = totalAmount,
-            SurchargeAmount = 0,
-            DiscountAmount = 0,
-            FinalAmount = totalAmount,
+            RateCardId = price.RateCardId,
+            BaseAmount = Math.Min(price.BaseAmount, price.QuotedAmount),
+            SurchargeAmount = Math.Max(0, price.QuotedAmount - price.BaseAmount),
+            DiscountAmount = price.DiscountAmount,
+            FinalAmount = price.FinalAmount,
             BillingGracePeriodMinutes = 15,
-            RateCardJson = "{}"
+            RateCardJson = price.LinesJson
         };
 
         // BUG-BOOK-001 / UAT-DRV-08 & UAT-DRV-16: Khóa đồng thời và lưu trong transaction để tránh race condition đặt trùng slot / trùng xe
@@ -515,12 +511,7 @@ public sealed class CancelBookingUseCase(
             booking.ParkingLotName, booking.StartAtUtc, refund, command.Reason ?? decision.Reason));
 
         await repository.SaveChangesAsync(cancellationToken);
-
-        if (slotSync is not null && booking.SlotId is > 0)
-        {
-            await slotSync.SyncSlotStateAsync(
-                booking.ParkingLotId, booking.SlotId.Value, "Available", "Freed", booking.Id, cancellationToken);
-        }
+        await slotSync.ReleaseAsync(booking, cancellationToken);
 
         return new CancellationResultDto(booking.Code, booking.Status.ToString(), decision.RefundPercent, refund, decision.Reason);
     }
@@ -649,7 +640,8 @@ public sealed class ExtendBookingUseCase(
     IBookingRepository repository,
     IBookingQueries queries,
     IBookingEventPublisher events,
-    IQrTokenService qrService) : IExtendBookingUseCase
+    IQrTokenService qrService,
+    IPriceQuoteClient priceQuotes) : IExtendBookingUseCase
 {
     public async Task<BookingDetailDto> ExecuteAsync(string code, ExtendBookingCommand command, CancellationToken cancellationToken = default)
     {
@@ -671,11 +663,12 @@ public sealed class ExtendBookingUseCase(
                 throw new ConflictException($"Không thể gia hạn do vị trí đỗ {booking.SlotCode ?? booking.SlotId.Value.ToString()} đã có khách khác đặt trước trong khoảng thời gian tiếp theo.");
         }
 
-        // Sửa bug mục 6: Tính phụ phí gia hạn đỗ xe
-        var oldDurationHours = (decimal)Math.Max(1, Math.Ceiling((booking.EndAtUtc - booking.StartAtUtc).TotalHours));
-        var addedHours = (decimal)Math.Ceiling((command.NewEndAtUtc - booking.EndAtUtc).TotalHours);
-        var baseHourlyRate = Math.Round(booking.TotalAmount / oldDurationHours, 0);
-        var additionalFee = baseHourlyRate * addedHours;
+        // Phụ phí gia hạn = giá cả lượt tới giờ mới − giá cả lượt tới giờ cũ (giữ đúng bậc lũy tiến, không tính lại bậc đầu).
+        var priceToOldEnd = await priceQuotes.QuoteAsync(booking.ParkingLotId, booking.VehicleType, booking.StartAtUtc,
+            booking.EndAtUtc, null, cancellationToken);
+        var priceToNewEnd = await priceQuotes.QuoteAsync(booking.ParkingLotId, booking.VehicleType, booking.StartAtUtc,
+            command.NewEndAtUtc, null, cancellationToken);
+        var additionalFee = Math.Max(0, priceToNewEnd.QuotedAmount - priceToOldEnd.QuotedAmount);
 
         booking.Modifications.Add(new BookingModification
         {
@@ -717,7 +710,8 @@ public sealed class ReviewBookingUseCase(
     IBookingRepository repository,
     IBookingQueries queries,
     IBookingEventPublisher events,
-    TimeProvider timeProvider) : IReviewBookingUseCase
+    TimeProvider timeProvider,
+    IParkingSlotSyncClient? slotSync = null) : IReviewBookingUseCase
 {
     public async Task<BookingDetailDto> ApproveAsync(string code, ReviewBookingCommand command, CancellationToken cancellationToken = default)
     {
@@ -758,6 +752,7 @@ public sealed class ReviewBookingUseCase(
             booking.ParkingLotName, booking.StartAtUtc, booking.PaidAmount, reason));
 
         await repository.SaveChangesAsync(cancellationToken);
+        await slotSync.ReleaseAsync(booking, cancellationToken);
         return await queries.GetByCodeAsync(code, cancellationToken)
             ?? throw new NotFoundException("Booking", code);
     }
@@ -773,7 +768,8 @@ public sealed class LotCancelBookingUseCase(
     IBookingRepository repository,
     IBookingQueries queries,
     IBookingEventPublisher events,
-    TimeProvider timeProvider) : ILotCancelBookingUseCase
+    TimeProvider timeProvider,
+    IParkingSlotSyncClient? slotSync = null) : ILotCancelBookingUseCase
 {
     public async Task<BookingDetailDto> ExecuteAsync(string code, LotCancelBookingCommand command, CancellationToken cancellationToken = default)
     {
@@ -791,6 +787,7 @@ public sealed class LotCancelBookingUseCase(
             booking.ParkingLotName, booking.StartAtUtc, booking.PaidAmount, $"Chủ bãi hủy sự cố: {command.Reason}"));
 
         await repository.SaveChangesAsync(cancellationToken);
+        await slotSync.ReleaseAsync(booking, cancellationToken);
         return await queries.GetByCodeAsync(code, cancellationToken)
             ?? throw new NotFoundException("Booking", code);
     }
@@ -902,7 +899,8 @@ public interface IProcessPaymentResultUseCase
 public sealed class ProcessPaymentResultUseCase(
     IBookingRepository repository,
     IBookingQueries queries,
-    TimeProvider timeProvider) : IProcessPaymentResultUseCase
+    TimeProvider timeProvider,
+    IParkingSlotSyncClient? slotSync = null) : IProcessPaymentResultUseCase
 {
     public async Task<BookingDetailDto> ProcessPaymentSucceededAsync(PaymentSucceeded @event, CancellationToken cancellationToken = default)
     {
@@ -935,6 +933,7 @@ public sealed class ProcessPaymentResultUseCase(
             await repository.AddOutboxMessageAsync(nameof(BookingCancelled), System.Text.Json.JsonSerializer.Serialize(cancelEvent), cancellationToken);
 
             await repository.SaveChangesAsync(cancellationToken);
+            await slotSync.ReleaseAsync(booking, cancellationToken);
             return await queries.GetByCodeAsync(booking.Code, cancellationToken)
                 ?? throw new NotFoundException("Booking", booking.Code);
         }
@@ -975,6 +974,7 @@ public sealed class ProcessPaymentResultUseCase(
         booking.FailPayment(@event.Reason, now);
 
         await repository.SaveChangesAsync(cancellationToken);
+        await slotSync.ReleaseAsync(booking, cancellationToken);
         return await queries.GetByCodeAsync(booking.Code, cancellationToken)
             ?? throw new NotFoundException("Booking", booking.Code);
     }

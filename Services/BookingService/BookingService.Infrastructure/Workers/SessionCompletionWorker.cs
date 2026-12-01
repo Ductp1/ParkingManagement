@@ -1,3 +1,4 @@
+using BookingService.Application.Features.Bookings;
 using BookingService.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -127,6 +128,10 @@ public sealed class SessionCompletionWorker(
 
         if (processed > 0)
             await db.SaveChangesAsync(cancellationToken);
+
+        var slotSync = scope.ServiceProvider.GetService<IParkingSlotSyncClient>();
+        foreach (var booking in autoComplete.Concat(toNoShow))
+            await slotSync.ReleaseAsync(booking, cancellationToken);
 
         return processed;
     }

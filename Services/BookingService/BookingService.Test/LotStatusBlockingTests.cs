@@ -44,7 +44,7 @@ public class LotStatusBlockingTests
         var provider = new FakeLotStatus(new LotOperationalStatusSnapshot(1, "Bãi A", "Suspended", EmergencyStopped: true, "Sự cố cháy"));
         var useCase = new CreateBookingUseCase(new FakeBookingRepo(), new QrTokenService(), new FakeEventPublisher(),
             new BookingAbuseGuard(new AllowAbuseQueries(), new FixedClock(FixedNow)), new NoPmsLotIntegration(),
-            new FixedClock(FixedNow), provider);
+            new FixedClock(FixedNow), new FakePriceQuotes(), provider);
 
         var ex = await Assert.ThrowsAsync<ConflictException>(() => useCase.ExecuteAsync(SampleCommand()));
 
@@ -59,7 +59,7 @@ public class LotStatusBlockingTests
         var repo = new FakeBookingRepo();
         var useCase = new CreateBookingUseCase(repo, new QrTokenService(), new FakeEventPublisher(),
             new BookingAbuseGuard(new AllowAbuseQueries(), new FixedClock(FixedNow)), new NoPmsLotIntegration(),
-            new FixedClock(FixedNow), provider);
+            new FixedClock(FixedNow), new FakePriceQuotes(), provider);
 
         var result = await useCase.ExecuteAsync(SampleCommand());
 
@@ -73,7 +73,7 @@ public class LotStatusBlockingTests
         var provider = new FakeLotStatus(new LotOperationalStatusSnapshot(1, "Bãi A", "Active", EmergencyStopped: false, null));
         var useCase = new CreateBookingUseCase(new FakeBookingRepo(), new QrTokenService(), new FakeEventPublisher(),
             new BookingAbuseGuard(new AllowAbuseQueries(), new FixedClock(FixedNow)), new NoPmsLotIntegration(),
-            new FixedClock(FixedNow), provider);
+            new FixedClock(FixedNow), new FakePriceQuotes(), provider);
 
         var result = await useCase.ExecuteAsync(SampleCommand());
 
