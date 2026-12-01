@@ -97,6 +97,10 @@ internal sealed class InMemoryAdminCommissionQueries(IEnumerable<Payment> paymen
     private readonly List<Payment> _payments = payments.ToList();
     private readonly List<CommissionEntry> _entries = entries?.ToList() ?? [];
 
+    public IAdminCommissionQueries ForLots(IReadOnlyCollection<int> parkingLotIds)
+        => new InMemoryAdminCommissionQueries(_payments.Where(p => parkingLotIds.Contains(p.ParkingLotId)),
+            _entries.Where(e => parkingLotIds.Contains(e.ParkingLotId)));
+
     public Task<IReadOnlyList<AdminRevenueLotRow>> SumRevenueByLotAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken)
         => Done(AdminCommissionQueryShapes.SumRevenueByLot(_payments.AsQueryable(), fromUtc, toUtc));
 

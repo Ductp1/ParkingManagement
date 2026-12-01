@@ -51,25 +51,35 @@ public static class AdminCommissionQueryShapes
 }
 
 /// <summary>US-079: tổng hợp hoa hồng toàn sàn – chỉ đọc, AsNoTracking, GROUP BY ở database.</summary>
-public sealed class AdminCommissionQueries(PaymentDbContext db) : IAdminCommissionQueries
+public sealed class AdminCommissionQueries(PaymentDbContext db, IReadOnlyCollection<int>? parkingLotIds = null) : IAdminCommissionQueries
 {
+    public IAdminCommissionQueries ForLots(IReadOnlyCollection<int> lotIds) => new AdminCommissionQueries(db, lotIds);
+
+    private IQueryable<Payment> Payments => parkingLotIds is null
+        ? db.Payments.AsNoTracking()
+        : db.Payments.AsNoTracking().Where(p => parkingLotIds.Contains(p.ParkingLotId));
+
+    private IQueryable<CommissionEntry> Entries => parkingLotIds is null
+        ? db.CommissionEntries.AsNoTracking()
+        : db.CommissionEntries.AsNoTracking().Where(e => parkingLotIds.Contains(e.ParkingLotId));
+
     public async Task<IReadOnlyList<AdminRevenueLotRow>> SumRevenueByLotAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken)
-        => await AdminCommissionQueryShapes.SumRevenueByLot(db.Payments.AsNoTracking(), fromUtc, toUtc).ToListAsync(cancellationToken);
+        => await AdminCommissionQueryShapes.SumRevenueByLot(Payments, fromUtc, toUtc).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<AdminCommissionLotSourceRow>> SumCommissionByLotSourceAsync(DateTime fromUtc, DateTime toUtc,
         CancellationToken cancellationToken)
-        => await AdminCommissionQueryShapes.SumCommissionByLotSource(db.CommissionEntries.AsNoTracking(), fromUtc, toUtc)
+        => await AdminCommissionQueryShapes.SumCommissionByLotSource(Entries, fromUtc, toUtc)
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<AdminPendingLotDayRow>> CountPendingByLotDayAsync(DateTime fromUtc, DateTime toUtc,
         IReadOnlyCollection<PaymentPurpose> excludedPurposes, CancellationToken cancellationToken)
-        => await AdminCommissionQueryShapes.CountPendingByLotDay(db.Payments.AsNoTracking(), db.CommissionEntries.AsNoTracking(), fromUtc, toUtc,
+        => await AdminCommissionQueryShapes.CountPendingByLotDay(Payments, Entries, fromUtc, toUtc,
             excludedPurposes).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<AdminRevenueDayRow>> SumRevenueByDayAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken)
-        => await AdminCommissionQueryShapes.SumRevenueByDay(db.Payments.AsNoTracking(), fromUtc, toUtc).ToListAsync(cancellationToken);
+        => await AdminCommissionQueryShapes.SumRevenueByDay(Payments, fromUtc, toUtc).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<AdminCommissionDayRow>> SumCommissionByDayAsync(DateTime fromUtc, DateTime toUtc,
         CancellationToken cancellationToken)
-        => await AdminCommissionQueryShapes.SumCommissionByDay(db.CommissionEntries.AsNoTracking(), fromUtc, toUtc).ToListAsync(cancellationToken);
+        => await AdminCommissionQueryShapes.SumCommissionByDay(Entries, fromUtc, toUtc).ToListAsync(cancellationToken);
 }

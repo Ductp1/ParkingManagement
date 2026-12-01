@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using AdminService.Application.Features;
 using AdminService.Application.Features.AuditLogs;
 using AdminService.Application.Features.Commission;
@@ -37,6 +39,7 @@ public static class DependencyInjection
 
     public static IServiceCollection AddAdminInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IInterceptor, AuditLogActorInterceptor>()); // US-100: tên người thao tác
         services.AddServiceDbContext<AdminDbContext>(configuration);
         services.AddScoped<ISettingsQueries, SettingsQueries>();
         services.AddScoped<IDashboardQueries, DashboardQueries>();                           // US-081: số liệu dashboard

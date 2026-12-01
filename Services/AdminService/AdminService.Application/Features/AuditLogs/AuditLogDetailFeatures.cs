@@ -7,7 +7,8 @@ namespace AdminService.Application.Features.AuditLogs;
 // ===== DTO =====
 /// <summary>Một dòng AuditLogs đầy đủ, đúng như lưu trong pm_admin (JSON chưa che) – chỉ dùng giữa port đọc và use case.</summary>
 public sealed record AuditLogRecord(int Id, DateTime CreatedAtUtc, string SourceService, int? UserId, int? OwnerProfileId, string Action,
-    string EntityName, string? EntityId, string? OldValuesJson, string? NewValuesJson, string? Reason, string? IpAddress);
+    string EntityName, string? EntityId, string? OldValuesJson, string? NewValuesJson, string? Reason, string? IpAddress,
+    string? ActorName = null, string? ActorEmail = null);
 
 /// <summary>Một trường thay đổi. Field = đường dẫn (VD "status", "bank.accountNumber"; "$" khi JSON gốc không phải object).
 /// Kind = Added | Removed | Modified. Giá trị đã che.</summary>
@@ -16,7 +17,7 @@ public sealed record AuditFieldChangeDto(string Field, string Kind, JsonElement?
 /// <summary>US-100: chi tiết một audit log – giá trị cũ/mới (đã che dữ liệu nhạy cảm) + danh sách trường thay đổi.</summary>
 public sealed record AuditLogDetailDto(int Id, DateTime CreatedAtUtc, string SourceService, int? UserId, int? OwnerProfileId,
     string Action, string EntityName, string? EntityId, string? Reason, string? IpAddress, JsonElement? OldValues,
-    JsonElement? NewValues, IReadOnlyList<AuditFieldChangeDto> Changes);
+    JsonElement? NewValues, IReadOnlyList<AuditFieldChangeDto> Changes, string? ActorName = null, string? ActorEmail = null);
 
 /// <summary>
 /// US-100: so giá trị cũ/mới theo từng trường lá (object lồng nhau → đường dẫn có dấu chấm; mảng so nguyên khối).
@@ -90,6 +91,6 @@ public sealed class GetAuditLogUseCase(IAuditLogQueries queries) : IGetAuditLogU
         return new AuditLogDetailDto(log.Id, log.CreatedAtUtc, log.SourceService, log.UserId, log.OwnerProfileId, log.Action,
             log.EntityName, log.EntityId, log.Reason, log.IpAddress,
             AuditChangeDiff.ToElement(AuditValueMasker.Mask(oldValues)), AuditChangeDiff.ToElement(AuditValueMasker.Mask(newValues)),
-            AuditChangeDiff.Compare(oldValues, newValues));
+            AuditChangeDiff.Compare(oldValues, newValues), log.ActorName, log.ActorEmail);
     }
 }

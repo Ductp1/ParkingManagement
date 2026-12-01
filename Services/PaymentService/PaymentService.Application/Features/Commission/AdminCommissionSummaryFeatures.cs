@@ -50,6 +50,9 @@ public sealed record AdminCommissionDayRow(int Year, int Month, int Day, decimal
 
 public interface IAdminCommissionQueries
 {
+    /// <summary>Cùng các truy vấn nhưng chỉ tính trên những bãi đã chọn.</summary>
+    IAdminCommissionQueries ForLots(IReadOnlyCollection<int> parkingLotIds);
+
     /// <summary>Doanh thu theo (bãi, chủ bãi) của giao dịch đã thu tiền trong khoảng.</summary>
     Task<IReadOnlyList<AdminRevenueLotRow>> SumRevenueByLotAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
 
@@ -70,7 +73,9 @@ public interface IAdminCommissionQueries
 
 public interface IGetAdminCommissionSummaryUseCase
 {
-    Task<AdminCommissionSummaryDto> ExecuteAsync(DateTime? fromUtc, DateTime? toUtc, CancellationToken cancellationToken = default);
+    /// <param name="parkingLotIds">null = toàn sàn; có giá trị = chỉ các bãi này (1–<see cref="GetAdminCommissionSummaryUseCase.MaxLots"/>).</param>
+    Task<AdminCommissionSummaryDto> ExecuteAsync(DateTime? fromUtc, DateTime? toUtc, CancellationToken cancellationToken = default,
+        IReadOnlyCollection<int>? parkingLotIds = null);
 }
 
 /// <summary>
@@ -81,17 +86,22 @@ public sealed class GetAdminCommissionSummaryUseCase(IAdminCommissionQueries que
     : IGetAdminCommissionSummaryUseCase
 {
     public const int MaxRangeDays = 366;
+    public const int MaxLots = 200;
     private readonly CommissionPolicy policy = policy ?? CommissionPolicy.Default;
 
-    public async Task<AdminCommissionSummaryDto> ExecuteAsync(DateTime? fromUtc, DateTime? toUtc, CancellationToken cancellationToken = default)
+    public async Task<AdminCommissionSummaryDto> ExecuteAsync(DateTime? fromUtc, DateTime? toUtc, CancellationToken cancellationToken = default,
+        IReadOnlyCollection<int>? parkingLotIds = null)
     {
         var (from, to) = Validate(fromUtc, toUtc);
+        if (parkingLotIds is not null && (parkingLotIds.Count == 0 || parkingLotIds.Count > MaxLots || parkingLotIds.Any(id => id <= 0)))
+            throw new ValidationException($"parkingLotIds phải gồm 1–{MaxLots} số nguyên dương.");
+        var source = parkingLotIds is null ? queries : queries.ForLots([.. parkingLotIds.Distinct()]);
 
-        var revenue = await queries.SumRevenueByLotAsync(from, to, cancellationToken);
-        var commission = await queries.SumCommissionByLotSourceAsync(from, to, cancellationToken);
-        var pending = await queries.CountPendingByLotDayAsync(from, to, policy.ExcludedPurposes, cancellationToken);
-        var revenueByDay = await queries.SumRevenueByDayAsync(from, to, cancellationToken);
-        var commissionByDay = await queries.SumCommissionByDayAsync(from, to, cancellationToken);
+        var revenue = await source.SumRevenueByLotAsync(from, to, cancellationToken);
+        var commission = await source.SumCommissionByLotSourceAsync(from, to, cancellationToken);
+        var pending = await source.CountPendingByLotDayAsync(from, to, policy.ExcludedPurposes, cancellationToken);
+        var revenueByDay = await source.SumRevenueByDayAsync(from, to, cancellationToken);
+        var commissionByDay = await source.SumCommissionByDayAsync(from, to, cancellationToken);
 
         var lots = revenue.Select(r => (r.ParkingLotId, r.OwnerProfileId))
             .Union(commission.Select(c => (c.ParkingLotId, c.OwnerProfileId)))

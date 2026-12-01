@@ -11,7 +11,7 @@ public class AuditLogExportTests
     private static readonly DateTimeOffset Now = new(2026, 10, 23, 8, 5, 0, TimeSpan.Zero);
     private static readonly DateTime NowUtc = Now.UtcDateTime;
 
-    private const string Header = "Id,CreatedAtUtc,CreatedAtIct,SourceService,UserId,OwnerProfileId,Action,EntityName,EntityId,Reason,IpAddress";
+    private const string Header = "Id,CreatedAtUtc,CreatedAtIct,SourceService,UserId,ActorName,ActorEmail,OwnerProfileId,Action,EntityName,EntityId,Reason,IpAddress";
 
     private static readonly AuditLog OwnerLocked = AuditLogs.Create(1, new DateTime(2026, 10, 9, 2, 15, 0, DateTimeKind.Utc), "AdminService",
         1, 2, "Owner.Locked", "OwnerProfile", "12", "Gian lận doanh thu", "{\"isLocked\":false}", "{\"isLocked\":true}", "113.161.4.20");
@@ -30,8 +30,8 @@ public class AuditLogExportTests
 
         var lines = Lines(file);
         Assert.Equal(Header, lines[0]);
-        Assert.StartsWith("2,2026-10-19T17:30:00Z,20/10/2026 00:30:00,BookingService,7,,Booking.Cancelled,Booking,BK-2026-00142,", lines[1]);
-        Assert.Equal("1,2026-10-09T02:15:00Z,09/10/2026 09:15:00,AdminService,1,2,Owner.Locked,OwnerProfile,12,Gian lận doanh thu,113.161.4.20",
+        Assert.StartsWith("2,2026-10-19T17:30:00Z,20/10/2026 00:30:00,BookingService,7,,,,Booking.Cancelled,Booking,BK-2026-00142,", lines[1]);
+        Assert.Equal("1,2026-10-09T02:15:00Z,09/10/2026 09:15:00,AdminService,1,,,2,Owner.Locked,OwnerProfile,12,Gian lận doanh thu,113.161.4.20",
             lines[2]);   // xuống dòng trong ô Reason là LF, nằm trong ngoặc kép; dòng CSV kết thúc bằng CRLF
         Assert.Equal("", lines[^1]);
     }
