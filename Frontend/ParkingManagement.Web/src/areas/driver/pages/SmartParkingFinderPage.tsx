@@ -4,7 +4,13 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { sendBookingConfirmedNotification } from '@/store/slices/notificationSlice';
+import { fetchVehicles } from '@/store/slices/vehicleSlice';
+import { useParkingHub, type SlotStateChangedEvent } from '@/realtime/useParkingHub';
 import { parkingApi } from '@/api/parkingApi';
+import { bookingApi } from '@/api/bookingApi';
+import { paymentApi } from '@/api/paymentApi';
+import type { BookingDetailDto } from '@/types/booking';
+import type { AppliedPromotionDto, VietQrPaymentDto } from '@/types/payment';
 import type {
   ParkingLotSearchItemDto,
   FloorLayoutDto,
@@ -12,6 +18,11 @@ import type {
   ParkingLotHierarchyDto,
   SlotHierarchyDto,
 } from '@/types/parking';
+
+const toLocalInput = (d: Date): string => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 // ==========================================
 // 1. UTILITY: FORMAT TÊN BÃI GỌN GÀNG CHO MARKER
@@ -177,7 +188,8 @@ export const SmartParkingFinderPage: React.FC = () => {
 
   // 5. Khung xem bên phải: Tab 'map' hoặc 'layout2d'
   const [activeViewTab, setActiveViewTab] = useState<'map' | 'layout2d'>('map');
-  const [isBottomCardCollapsed, setIsBottomCardCollapsed] = useState<boolean>(false);
+  const [isBottomCardCollapsed, setIsBottomCardCollapsed] = useState<boolean>(true);
+  const [mapZoom, setMapZoom] = useState<number>(15);
 
   // Tối ưu Mobile: Chuyển đổi giữa Danh sách bãi và Bản đồ tương tác
   const [mobileTab, setMobileTab] = useState<'list' | 'map'>('list');
@@ -189,24 +201,36 @@ export const SmartParkingFinderPage: React.FC = () => {
   const [selectedFloorId, setSelectedFloorId] = useState<number | null>(null);
   const [floorLayout, setFloorLayout] = useState<FloorLayoutDto | null>(null);
   const [selectedSlotCode, setSelectedSlotCode] = useState<string | null>(null);
+  const [slotConflictNotice, setSlotConflictNotice] = useState<string | null>(null);
   const [isLoadingLayout, setIsLoadingLayout] = useState<boolean>(false);
 
-  // 7. Modal Checkout (Dịch vụ tiện ích & Phương thức thanh toán)
+  // 7. Modal Checkout (Dịch vụ tiện ích & Phương thức thanh toán thật)
   const [showCheckoutModal, setShowCheckoutModal] = useState<boolean>(false);
   const [hasEvService, setHasEvService] = useState<boolean>(false);
   const [hasWashService, setHasWashService] = useState<boolean>(false);
-  const [paymentMethod, setPaymentMethod] = useState<'momo' | 'card' | 'etc' | 'gate'>('momo');
+  const [paymentMethod, setPaymentMethod] = useState<'gate' | 'vnpay' | 'vietqr'>('gate');
   const [bookingNote, setBookingNote] = useState<string>('');
   const [isBookingSubmitting, setIsBookingSubmitting] = useState<boolean>(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const [startAtLocal, setStartAtLocal] = useState<string>(() =>
+    toLocalInput(new Date(Date.now() + 60 * 60 * 1000))
+  );
+  const [endAtLocal, setEndAtLocal] = useState<string>(() =>
+    toLocalInput(new Date(Date.now() + 3 * 60 * 60 * 1000))
+  );
+  const [quoteFinalAmount, setQuoteFinalAmount] = useState<number | null>(null);
 
-  // UI-13: Mã khuyến mãi (Voucher Code)
+  // UI-13: Mã khuyến mãi (PromotionService thật)
   const [voucherInput, setVoucherInput] = useState<string>('');
-  const [appliedVoucher, setAppliedVoucher] = useState<{ code: string; discount: number; label: string } | null>(null);
+  const [appliedVoucher, setAppliedVoucher] = useState<AppliedPromotionDto | null>(null);
+  const [promoBusy, setPromoBusy] = useState<boolean>(false);
   const [voucherMessage, setVoucherMessage] = useState<{ text: string; isError: boolean } | null>(null);
 
-  // 8. Modal xác nhận thành công
+  // 8. Modal xác nhận thành công (BookingDetailDto + VietQR thật)
   const [showBookingModal, setShowBookingModal] = useState<boolean>(false);
-  const [bookingSuccessCode, setBookingSuccessCode] = useState<string | null>(null);
+  const [bookingResult, setBookingResult] = useState<BookingDetailDto | null>(null);
+  const [vietQrData, setVietQrData] = useState<VietQrPaymentDto | null>(null);
+  const [paymentInitError, setPaymentInitError] = useState<string | null>(null);
 
   // 8. Refs cho Map & Caches
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -347,23 +371,28 @@ export const SmartParkingFinderPage: React.FC = () => {
     if (!mapInstanceRef.current) {
       const map = L.map(mapContainerRef.current, {
         zoomControl: true,
-        attributionControl: false,
+        attributionControl: true,
+        minZoom: 5,
       }).setView([coords.lat, coords.lng], 15);
 
-      // Nguồn Tile Google Maps đường phố sạch, không watermark, 100% tuân thủ chủ quyền VN
-      L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      // Bổ sung hl=vi&gl=VN để hiển thị tiếng Việt chuẩn (Quần đảo Hoàng Sa, Quần đảo Trường Sa) và ghi nhận bản quyền map
+      L.tileLayer('https://{s}.google.com/vt/lyrs=m&hl=vi&gl=VN&x={x}&y={y}&z={z}', {
         maxZoom: 20,
         subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+        attribution: '&copy; Google Maps',
       }).addTo(map);
 
       mapInstanceRef.current = map;
       markersLayerRef.current = L.layerGroup().addTo(map);
+      map.on('click', () => setIsBottomCardCollapsed(true));
+      map.on('zoomend', () => setMapZoom(map.getZoom()));
     }
   }, [coords.lat, coords.lng]);
 
-  // Vẽ Marker và Lộ trình đường đi (Cập nhật mượt mà, không bao giờ làm mất bản đồ)
+  // Vẽ Marker (tự động gom cụm theo khoảng cách pixel khi zoom xa, bung tách khi zoom gần) & Lộ trình
   useEffect(() => {
-    if (!mapInstanceRef.current || !markersLayerRef.current) return;
+    const map = mapInstanceRef.current;
+    if (!map || !markersLayerRef.current) return;
 
     markersLayerRef.current.clearLayers();
 
@@ -392,49 +421,124 @@ export const SmartParkingFinderPage: React.FC = () => {
     });
     L.marker([coords.lat, coords.lng], { icon: userIcon, zIndexOffset: 800 }).addTo(markersLayerRef.current);
 
-    // 2. Marker cho các bãi đỗ xe (Thiết kế Card Pin hiện đại kiểu Google Maps)
+    // 2. Gom cụm động theo khoảng cách pixel trên màn hình (< 44px) để ghim không bao giờ đè nhau
+    const CLUSTER_RADIUS_PX = 44;
+    type LotCluster = {
+      lots: typeof rankedLots;
+      centerPx: L.Point;
+    };
+    const clusters: LotCluster[] = [];
+
     rankedLots.forEach((lot) => {
-      const isSelected = lot.id === currentSelectedLot?.id;
-      const isFull = lot.availableSlots === 0;
-      const displayName = formatLotMarkerName(lot.name);
-
-      const pBg = isSelected ? '#2563eb' : isFull ? '#ef4444' : '#0284c7';
-      const borderStyle = isSelected ? 'border: 2px solid #2563eb;' : 'border: 1px solid #cbd5e1;';
-      const shadowStyle = isSelected
-        ? 'box-shadow: 0 0 0 3px rgba(37,99,235,0.25), 0 8px 20px -3px rgba(15,23,42,0.28); transform: scale(1.06);'
-        : 'box-shadow: 0 4px 14px -2px rgba(15,23,42,0.16);';
-
-      const availabilityBadge = isFull
-        ? `<span style="background:#fee2e2;color:#b91c1c;font-size:10px;font-weight:700;padding:2px 7px;border-radius:12px;white-space:nowrap;">Hết chỗ</span>`
-        : `<span style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:10px;font-weight:700;padding:1.5px 7px;border-radius:12px;display:inline-flex;align-items:center;gap:3.5px;white-space:nowrap;"><span style="width:5px;height:5px;border-radius:50%;background:#10b981;display:inline-block;"></span>${lot.availableSlots} chỗ trống</span>`;
-
-      const lotMarkerHtml = `
-        <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);cursor:pointer;font-family:'Be Vietnam Pro',Inter,sans-serif;transition:all 0.15s ease;">
-          <div style="padding:4px 8px 4px 5px;border-radius:22px;background:#ffffff;display:flex;align-items:center;gap:6px;white-space:nowrap;${borderStyle}${shadowStyle}">
-            <span style="font-weight:800;font-size:11px;background:${pBg};color:#ffffff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">P</span>
-            <span style="font-size:11.5px;font-weight:700;color:#0f172a;letter-spacing:-0.1px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${displayName}</span>
-            ${availabilityBadge}
-          </div>
-          <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:6px solid ${isSelected ? '#2563eb' : '#ffffff'};margin-top:-1px;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.12));"></div>
-        </div>
-      `;
-      const lotIcon = L.divIcon({
-        className: 'custom-lot-icon',
-        html: lotMarkerHtml,
-        iconSize: [0, 0],
-      });
-
-      const marker = L.marker([lot.latitude, lot.longitude], {
-        icon: lotIcon,
-        zIndexOffset: isSelected ? 1000 : isFull ? 100 : 500,
-      });
-      marker.on('click', () => setSelectedLotId(lot.id));
-      marker.addTo(markersLayerRef.current!);
+      const pt = map.latLngToLayerPoint([lot.latitude, lot.longitude]);
+      const existing = clusters.find((c) => c.centerPx.distanceTo(pt) < CLUSTER_RADIUS_PX);
+      if (existing) {
+        existing.lots.push(lot);
+      } else {
+        clusters.push({ lots: [lot], centerPx: pt });
+      }
     });
 
-    // 3. Xử lý khung nhìn Camera & Lộ trình dẫn đường đa tầng cao cấp
+    clusters.forEach((cluster) => {
+      if (cluster.lots.length === 1) {
+        const lot = cluster.lots[0];
+        const isSelected = lot.id === currentSelectedLot?.id;
+        const isFull = lot.availableSlots === 0;
+        const displayName = formatLotMarkerName(lot.name);
+
+        const pinFill = isSelected ? '#dc2626' : isFull ? '#94a3b8' : '#0284c7';
+        const badgeColor = isFull ? '#dc2626' : '#059669';
+        const pinScale = isSelected ? 'transform:scale(1.18);' : '';
+
+        const lotMarkerHtml = `
+          <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);cursor:pointer;font-family:'Be Vietnam Pro',Inter,sans-serif;transition:transform 0.15s ease;">
+            <div style="position:relative;width:32px;height:40px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 3px 5px rgba(15,23,42,0.32));${pinScale}">
+              <svg width="32" height="40" viewBox="0 0 32 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M16 1C7.716 1 1 7.716 1 16C1 26.5 16 39 16 39C16 39 31 26.5 31 16C31 7.716 24.284 1 16 1Z" fill="${pinFill}" stroke="#ffffff" stroke-width="2"/>
+                <circle cx="16" cy="15.5" r="8.5" fill="#ffffff"/>
+                <text x="16" y="19.5" text-anchor="middle" fill="${pinFill}" font-size="11.5" font-weight="800" font-family="'Be Vietnam Pro',Inter,sans-serif">P</text>
+              </svg>
+            </div>
+          </div>
+        `;
+        const lotIcon = L.divIcon({
+          className: 'custom-lot-icon',
+          html: lotMarkerHtml,
+          iconSize: [0, 0],
+        });
+
+        const marker = L.marker([lot.latitude, lot.longitude], {
+          icon: lotIcon,
+          zIndexOffset: isSelected ? 1000 : isFull ? 100 : 500,
+        });
+        marker.bindTooltip(
+          `<div style="font-family:'Be Vietnam Pro',Inter,sans-serif;font-size:11.5px;font-weight:700;color:#0f172a;">${displayName} <span style="color:${badgeColor};font-weight:700;">• ${isFull ? 'Hết chỗ' : `${lot.availableSlots} chỗ trống`}</span></div>`,
+          { direction: 'top', offset: [0, -40], opacity: 0.96 },
+        );
+        marker.on('click', () => setSelectedLotId(lot.id));
+        marker.addTo(markersLayerRef.current!);
+      } else {
+        // Cụm nhiều bãi ở gần nhau -> hiện 1 vòng tròn cluster rõ ràng, bấm vào sẽ zoom sát tách từng ghim
+        const avgLat = cluster.lots.reduce((s, l) => s + l.latitude, 0) / cluster.lots.length;
+        const avgLng = cluster.lots.reduce((s, l) => s + l.longitude, 0) / cluster.lots.length;
+        const totalAvail = cluster.lots.reduce((s, l) => s + l.availableSlots, 0);
+        const hasSelected = cluster.lots.some((l) => l.id === currentSelectedLot?.id);
+        const mainColor = hasSelected ? '#dc2626' : '#0284c7';
+        const ringColor = hasSelected ? 'rgba(220,38,38,0.22)' : 'rgba(2,132,199,0.22)';
+
+        const clusterHtml = `
+          <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;font-family:'Be Vietnam Pro',Inter,sans-serif;">
+            <div style="position:relative;width:44px;height:44px;border-radius:50%;background:${ringColor};display:flex;align-items:center;justify-content:center;">
+              <div style="width:34px;height:34px;border-radius:50%;background:${mainColor};border:2.5px solid #ffffff;color:#ffffff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(15,23,42,0.3);">
+                ${cluster.lots.length}
+              </div>
+              <span style="position:absolute;bottom:-5px;padding:1px 6px;border-radius:999px;background:#059669;color:#ffffff;font-size:9px;font-weight:800;border:1.5px solid #ffffff;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,0.25);">
+                ${totalAvail} trống
+              </span>
+            </div>
+          </div>
+        `;
+        const clusterIcon = L.divIcon({
+          className: 'custom-cluster-icon',
+          html: clusterHtml,
+          iconSize: [0, 0],
+        });
+
+        const tooltipRows = cluster.lots
+          .map(
+            (l) =>
+              `<div style="display:flex;justify-content:space-between;gap:10px;padding:1px 0;">
+                <span style="font-weight:${l.id === currentSelectedLot?.id ? 800 : 600};color:${l.id === currentSelectedLot?.id ? '#dc2626' : '#0f172a'};">${formatLotMarkerName(l.name)}</span>
+                <span style="color:#059669;font-weight:700;">${l.availableSlots} trống</span>
+              </div>`,
+          )
+          .join('');
+
+        const marker = L.marker([avgLat, avgLng], {
+          icon: clusterIcon,
+          zIndexOffset: hasSelected ? 1050 : 650,
+        });
+        marker.bindTooltip(
+          `<div style="font-family:'Be Vietnam Pro',Inter,sans-serif;font-size:11px;min-width:170px;">
+            <div style="font-size:10px;color:#64748b;font-weight:700;margin-bottom:3px;">${cluster.lots.length} bãi gần nhau (bấm để phóng to)</div>
+            ${tooltipRows}
+          </div>`,
+          { direction: 'top', offset: [0, -24], opacity: 0.98 },
+        );
+        marker.on('click', () => {
+          const clusterBounds = L.latLngBounds(cluster.lots.map((l) => [l.latitude, l.longitude] as [number, number]));
+          map.fitBounds(clusterBounds, {
+            paddingTopLeft: [80, 80],
+            paddingBottomRight: [80, 140],
+            maxZoom: 17,
+          });
+        });
+        marker.addTo(markersLayerRef.current!);
+      }
+    });
+
+    // 3. Vẽ lộ trình dẫn đường từ vị trí người dùng tới bãi đang chọn
     if (currentSelectedLot) {
-      // Lớp 1: Glow aura định hướng mềm mại
       L.polyline([[coords.lat, coords.lng], [currentSelectedLot.latitude, currentSelectedLot.longitude]], {
         color: '#3b82f6',
         weight: 8,
@@ -443,7 +547,6 @@ export const SmartParkingFinderPage: React.FC = () => {
         lineJoin: 'round',
       }).addTo(markersLayerRef.current);
 
-      // Lớp 2: Lộ trình định tuyến sắc nét, nét bo tròn hiện đại
       L.polyline([[coords.lat, coords.lng], [currentSelectedLot.latitude, currentSelectedLot.longitude]], {
         color: '#2563eb',
         weight: 3.5,
@@ -452,17 +555,28 @@ export const SmartParkingFinderPage: React.FC = () => {
         lineCap: 'round',
         lineJoin: 'round',
       }).addTo(markersLayerRef.current);
+    }
+  }, [coords, rankedLots, currentSelectedLot, mapZoom]);
 
+  // Camera fitBounds riêng (không chạy lại khi người dùng tự zoom hoặc bấm mở rộng cụm cluster)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (currentSelectedLot) {
       const bounds = L.latLngBounds([
         [coords.lat, coords.lng],
         [currentSelectedLot.latitude, currentSelectedLot.longitude],
       ]);
-      mapInstanceRef.current.fitBounds(bounds, { padding: [70, 70], maxZoom: 16 });
+      map.fitBounds(bounds, {
+        paddingTopLeft: [60, 80],
+        paddingBottomRight: [60, isBottomCardCollapsed ? 120 : 270],
+        maxZoom: 16,
+      });
     } else {
-      // Khi không có bãi đỗ nào (0 bãi): Vẫn giữ nguyên tâm bản đồ tại vị trí của người dùng
-      mapInstanceRef.current.setView([coords.lat, coords.lng], 14, { animate: true });
+      map.setView([coords.lat, coords.lng], 14, { animate: true });
     }
-  }, [coords, rankedLots, currentSelectedLot]);
+  }, [coords, currentSelectedLot?.id, isBottomCardCollapsed]);
 
   // Cập nhật kích thước bản đồ khi chuyển tab hoặc đổi kích thước cửa sổ
   useEffect(() => {
@@ -599,6 +713,66 @@ export const SmartParkingFinderPage: React.FC = () => {
     window.open(url, '_blank');
   };
 
+  const handleSlotStateChanged = useCallback(
+    (event: SlotStateChangedEvent) => {
+      let affectedCode: string | null = null;
+      setAvailableFloors((prev) =>
+        prev.map((fl) => ({
+          ...fl,
+          slots: fl.slots?.map((s) => {
+            if (s.id === event.slotId) {
+              affectedCode = s.code;
+              return { ...s, state: event.newState };
+            }
+            return s;
+          }),
+        }))
+      );
+
+      const currentFloor = availableFloors.find((f) => f.id === selectedFloorId);
+      if (!affectedCode && currentFloor?.slots) {
+        const found = currentFloor.slots.find((s) => s.id === event.slotId);
+        if (found) affectedCode = found.code;
+      }
+      if (!affectedCode) return;
+
+      setFloorLayout((prev) => {
+        if (!prev) return prev;
+        const nextCells = prev.cells.map((c) =>
+          c.type === 'slot' && c.code === affectedCode ? { ...c, state: event.newState } : c
+        );
+        if (selectedFloorId && layoutCacheRef.current[selectedFloorId]) {
+          layoutCacheRef.current[selectedFloorId] = { ...prev, cells: nextCells };
+        }
+
+        if (event.newState !== 'Available' && selectedSlotCode === affectedCode) {
+          const takenCell = nextCells.find((c) => c.type === 'slot' && c.code === affectedCode);
+          const availCells = nextCells.filter((c) => c.type === 'slot' && c.state === 'Available' && c.code);
+          if (availCells.length > 0 && takenCell) {
+            availCells.sort((a, b) => {
+              const distA = (a.x - takenCell.x) ** 2 + (a.y - takenCell.y) ** 2;
+              const distB = (b.x - takenCell.x) ** 2 + (b.y - takenCell.y) ** 2;
+              return distA - distB;
+            });
+            const nearest = availCells[0];
+            setSelectedSlotCode(nearest.code ?? null);
+            setHasEvService(nearest.slotType === 'EVCharging');
+            setSlotConflictNotice(
+              `Ô ${affectedCode} vừa được khách khác đặt — hệ thống đã tự động chuyển bạn sang ô trống gần nhất: ${nearest.code}.`
+            );
+          } else {
+            setSelectedSlotCode(null);
+            setSlotConflictNotice(`Ô ${affectedCode} vừa được khách khác đặt và tầng này hiện không còn ô trống.`);
+          }
+        }
+        return { ...prev, cells: nextCells };
+      });
+    },
+    [availableFloors, selectedFloorId, selectedSlotCode]
+  );
+
+  useParkingHub(selectedLotId ?? 0, undefined, undefined, handleSlotStateChanged);
+
   const handleSlotClick = (cell: LayoutCellDto) => {
     if (cell.type !== 'slot') return;
     if (cell.state === 'Occupied') {
@@ -615,103 +789,232 @@ export const SmartParkingFinderPage: React.FC = () => {
     }
   };
 
-  // UI-13: Xử lý áp dụng mã khuyến mãi
-  const handleApplyVoucher = () => {
+  const activeCar = vehicles.find((v) => v.isDefault) || vehicles[0];
+  const vehicleTypeStr = String(activeCar?.vehicleType || 'Sedan');
+
+  useEffect(() => {
+    if (vehicles.length === 0) {
+      void dispatch(fetchVehicles(userId));
+    }
+  }, [dispatch, userId, vehicles.length]);
+
+  const durationHours = Math.max(
+    1,
+    Math.ceil((new Date(endAtLocal).getTime() - new Date(startAtLocal).getTime()) / 3600000)
+  );
+
+  useEffect(() => {
+    if (!showCheckoutModal || !currentSelectedLot || !startAtLocal || !endAtLocal) return;
+    if (new Date(endAtLocal).getTime() <= new Date(startAtLocal).getTime()) return;
+    let cancelled = false;
+    bookingApi
+      .getQuote(
+        currentSelectedLot.id,
+        vehicleTypeStr,
+        new Date(startAtLocal).toISOString(),
+        new Date(endAtLocal).toISOString()
+      )
+      .then((q) => {
+        if (!cancelled) setQuoteFinalAmount(q.finalAmount);
+      })
+      .catch(() => {
+        if (!cancelled) setQuoteFinalAmount(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showCheckoutModal, currentSelectedLot, startAtLocal, endAtLocal, vehicleTypeStr]);
+
+  const baseParkingFee = quoteFinalAmount ?? (currentSelectedLot?.pricePerHour || 30000) * durationHours;
+  const evFee = hasEvService ? 50000 : 0;
+  const washFee = hasWashService ? 80000 : 0;
+  const subTotalAmount = Math.max(0, baseParkingFee + evFee + washFee);
+  const voucherDiscount = appliedVoucher ? appliedVoucher.discountAmount : 0;
+  const totalAmount = Math.max(0, subTotalAmount - voucherDiscount);
+
+  // UI-13: Áp dụng mã khuyến mãi thật qua PaymentService (POST /api/v1/promotions/apply)
+  const handleApplyVoucher = async () => {
+    if (!currentSelectedLot) return;
     const code = voucherInput.trim().toUpperCase();
     if (!code) {
       setVoucherMessage({ text: 'Vui lòng nhập mã khuyến mãi', isError: true });
       return;
     }
-    if (code === 'PARKNEW' || code === 'VIP2026' || code === 'EV2026' || code === 'PARK10') {
-      const discount = 20000;
-      setAppliedVoucher({ code, discount, label: 'Ưu đãi đặt trước' });
-      setVoucherMessage({ text: `Áp dụng thành công mã ${code} (-20.000 đ)`, isError: false });
-    } else {
-      setVoucherMessage({ text: 'Mã không tồn tại hoặc đã hết lượt áp dụng', isError: true });
+    setPromoBusy(true);
+    setVoucherMessage(null);
+    try {
+      const applied = await paymentApi.applyPromotion({
+        code,
+        parkingLotId: currentSelectedLot.id,
+        originalAmount: subTotalAmount,
+      });
+      setAppliedVoucher(applied);
+      setVoucherMessage({
+        text: `Áp dụng thành công mã ${applied.code} (-${applied.discountAmount.toLocaleString('vi-VN')} đ)`,
+        isError: false,
+      });
+    } catch (err) {
+      const axiosErr = err as { response?: { data?: { detail?: string; title?: string } } };
+      setAppliedVoucher(null);
+      setVoucherMessage({
+        text:
+          axiosErr?.response?.data?.detail ||
+          axiosErr?.response?.data?.title ||
+          (err instanceof Error && err.message) ||
+          'Mã không tồn tại hoặc đã hết lượt áp dụng',
+        isError: true,
+      });
+    } finally {
+      setPromoBusy(false);
     }
   };
-
-  const baseParkingFee = currentSelectedLot?.pricePerHour || 30000;
-  const evFee = hasEvService ? 50000 : 0;
-  const washFee = hasWashService ? 80000 : 0;
-  const voucherDiscount = appliedVoucher ? appliedVoucher.discount : 0;
-  const totalAmount = Math.max(0, baseParkingFee + evFee + washFee - voucherDiscount);
 
   const handleOpenCheckout = () => {
     if (!selectedSlotCode) {
       alert('Vui lòng chọn 1 vị trí ô đỗ trên sơ đồ.');
       return;
     }
+    setBookingError(null);
+    setPaymentInitError(null);
+    setVietQrData(null);
     setShowCheckoutModal(true);
   };
 
   const handleConfirmCheckout = async () => {
     if (!currentSelectedLot || !selectedSlotCode) return;
+    setBookingError(null);
+    setPaymentInitError(null);
+    setVietQrData(null);
+
+    if (!activeCar) {
+      setBookingError('Vui lòng thêm xe của bạn trong mục "Xe của tôi" trước khi đặt chỗ.');
+      return;
+    }
+    if (new Date(endAtLocal).getTime() <= new Date(startAtLocal).getTime()) {
+      setBookingError('Giờ ra dự kiến phải sau giờ vào dự kiến.');
+      return;
+    }
+
     setIsBookingSubmitting(true);
-
-    const bookingCode = `#PKM-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const activeCar = vehicles.find((v) => v.isDefault) || vehicles[0];
     const activeFloor = availableFloors.find((f) => f.id === selectedFloorId);
+    const selectedSlotObj = activeFloor?.slots?.find((s) => s.code === selectedSlotCode);
 
-    // 1. Kích hoạt SignalR real-time qua NotificationService (port 5106 / Gateway 5000)
     try {
-      await dispatch(
-        sendBookingConfirmedNotification({
-          userId,
-          parkingLotName: currentSelectedLot.name,
-          slotCode: selectedSlotCode,
-          floor: activeFloor?.name || 'Tầng hầm',
-          bookingCode,
-        })
-      ).unwrap();
+      let ownerProfileId = 0;
+      try {
+        const lotDetail = await parkingApi.getById(currentSelectedLot.id);
+        ownerProfileId = lotDetail.ownerProfileId ?? 0;
+      } catch {
+        ownerProfileId = 0;
+      }
+
+      const result = await bookingApi.createBooking({
+        userId,
+        vehicleId: activeCar.id,
+        plateNumber: activeCar.plateNumber,
+        vehicleType: vehicleTypeStr,
+        parkingLotId: currentSelectedLot.id,
+        ownerProfileId,
+        parkingLotName: currentSelectedLot.name,
+        slotId: selectedSlotObj?.id ?? null,
+        slotCode: selectedSlotCode,
+        allocationMode: 'Dynamic',
+        startAtUtc: new Date(startAtLocal).toISOString(),
+        endAtUtc: new Date(endAtLocal).toISOString(),
+        totalAmount,
+        promotionCode: appliedVoucher?.code ?? null,
+        requiresOwnerApproval: false,
+        payAtGate: paymentMethod === 'gate',
+      });
+      setBookingResult(result);
+      if (selectedSlotObj) {
+        setFloorLayout((prev) =>
+          prev
+            ? {
+                ...prev,
+                cells: prev.cells.map((c) =>
+                  c.type === 'slot' && c.code === selectedSlotObj.code ? { ...c, state: 'Reserved' } : c
+                ),
+              }
+            : prev
+        );
+      }
+
+      // 1. Kích hoạt SignalR real-time qua NotificationService (port 5106 / Gateway 5000)
+      try {
+        await dispatch(
+          sendBookingConfirmedNotification({
+            userId,
+            parkingLotName: result.parkingLotName || currentSelectedLot.name,
+            slotCode: result.slotCode || selectedSlotCode,
+            floor: activeFloor?.name || 'Tầng hầm',
+            bookingCode: result.code,
+          })
+        ).unwrap();
+      } catch (err) {
+        console.warn('SignalR notification dispatch warning:', err);
+      }
+
+      // 2. Khởi tạo thanh toán sandbox thật nếu chọn VNPAY hoặc VietQR
+      if (paymentMethod === 'vnpay') {
+        try {
+          const vnpay = await paymentApi.createVnpayPayment({
+            bookingId: result.id,
+            bookingCode: result.code,
+            parkingLotId: currentSelectedLot.id,
+            ownerProfileId,
+            userId,
+            amount: totalAmount,
+          });
+          window.location.href = vnpay.paymentUrl;
+          return;
+        } catch (payErr) {
+          const axiosErr = payErr as { response?: { data?: { detail?: string; title?: string } } };
+          setPaymentInitError(
+            axiosErr?.response?.data?.detail ||
+              axiosErr?.response?.data?.title ||
+              (payErr instanceof Error && payErr.message) ||
+              'Đã tạo booking nhưng chưa khởi tạo được cổng VNPAY — bạn có thể thanh toán lại từ Lịch sử đặt chỗ.'
+          );
+        }
+      } else if (paymentMethod === 'vietqr') {
+        try {
+          const qr = await paymentApi.createVietQrPayment({
+            bookingId: result.id,
+            bookingCode: result.code,
+            parkingLotId: currentSelectedLot.id,
+            ownerProfileId,
+            userId,
+            amount: totalAmount,
+            bankBin: '970436',
+            bankAccountNumber: '1012345678',
+            bankAccountName: 'PARKMASTER VIETNAM',
+          });
+          setVietQrData(qr);
+        } catch (payErr) {
+          const axiosErr = payErr as { response?: { data?: { detail?: string; title?: string } } };
+          setPaymentInitError(
+            axiosErr?.response?.data?.detail ||
+              axiosErr?.response?.data?.title ||
+              (payErr instanceof Error && payErr.message) ||
+              'Đã tạo booking nhưng chưa tạo được mã VietQR.'
+          );
+        }
+      }
+
+      setShowCheckoutModal(false);
+      setShowBookingModal(true);
     } catch (err) {
-      console.warn('SignalR notification dispatch warning:', err);
+      const axiosErr = err as { response?: { data?: { detail?: string; title?: string } } };
+      setBookingError(
+        axiosErr?.response?.data?.detail ||
+          axiosErr?.response?.data?.title ||
+          (err instanceof Error && err.message) ||
+          'Không tạo được booking — vui lòng thử lại sau.'
+      );
+    } finally {
+      setIsBookingSubmitting(false);
     }
-
-    // 2. Thu thập dịch vụ cộng thêm
-    const servicesList: string[] = [];
-    if (hasEvService) servicesList.push('Sạc nhanh EV 120kW');
-    if (hasWashService) servicesList.push('Rửa xe bọt tuyết');
-    servicesList.push('Bảo hiểm ParkMaster Care');
-    if (appliedVoucher) {
-      servicesList.push(`Voucher: ${appliedVoucher.code} (-${appliedVoucher.discount.toLocaleString('vi-VN')} đ)`);
-    }
-
-    const paymentLabelMap: Record<string, string> = {
-      momo: 'Ví MoMo / VNPay QR',
-      card: 'Thẻ Visa / MasterCard',
-      etc: 'Ví VETC / ePass ETC',
-      gate: 'Thanh toán tại cổng ANPR',
-    };
-
-    // 3. Lưu vào lịch sử đặt
-    const newBooking = {
-      id: String(Date.now()),
-      code: bookingCode,
-      plate: activeCar?.plateDisplay || activeCar?.plateNumber || '51K-889.32',
-      carModel: `${activeCar?.brand || ''} ${activeCar?.model || 'Ô tô'}`.trim() || 'Xe cá nhân',
-      location: currentSelectedLot.name,
-      spot: `Vị trí ${selectedSlotCode} • ${activeFloor?.name || 'Tầng hầm'}`,
-      timeRange: `Giữ chỗ 15 phút (Đến lúc ${new Date(Date.now() + 15 * 60000).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })})`,
-      dateLabel: 'Hôm nay',
-      services: servicesList,
-      totalPrice: totalAmount,
-      paymentMethod: paymentLabelMap[paymentMethod] || 'Thanh toán tại cổng ANPR',
-      status: 'upcoming' as const,
-      statusText: 'Đang giữ chỗ (15 phút)',
-    };
-
-    try {
-      const existing = JSON.parse(localStorage.getItem('parkmaster_driver_bookings') || '[]');
-      localStorage.setItem('parkmaster_driver_bookings', JSON.stringify([newBooking, ...existing]));
-    } catch (e) {
-      console.error('Failed to save booking to localStorage', e);
-    }
-
-    setIsBookingSubmitting(false);
-    setShowCheckoutModal(false);
-    setBookingSuccessCode(bookingCode);
-    setShowBookingModal(true);
   };
 
   return (
@@ -969,7 +1272,6 @@ export const SmartParkingFinderPage: React.FC = () => {
                     key={lot.id}
                     onClick={() => {
                       setSelectedLotId(lot.id);
-                      setIsBottomCardCollapsed(false);
                       setMobileTab('map');
                     }}
                     className={`p-3 rounded-xl border transition-all cursor-pointer relative bg-white ${
@@ -1252,10 +1554,20 @@ export const SmartParkingFinderPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenGoogleMapsDirections(currentSelectedLot.latitude, currentSelectedLot.longitude)}
-                        className="p-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all shadow-xs cursor-pointer active:scale-95"
+                        className="px-2.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition-all shadow-xs cursor-pointer active:scale-95 flex items-center gap-1"
                         title="Chỉ đường trên Google Maps"
                       >
-                        <span className="material-symbols-outlined text-[17px]">navigation</span>
+                        <span className="material-symbols-outlined text-[15px]">navigation</span>
+                        <span className="hidden sm:inline">Chỉ đường</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveViewTab('layout2d')}
+                        className="px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-all shadow-xs cursor-pointer active:scale-95 flex items-center gap-1"
+                        title="Xem sơ đồ 2D bãi"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">grid_view</span>
+                        <span className="hidden sm:inline">Sơ đồ 2D</span>
                       </button>
                       <button
                         type="button"
@@ -1387,13 +1699,29 @@ export const SmartParkingFinderPage: React.FC = () => {
                       <span className="w-3 h-3 rounded bg-blue-600"></span> Đang chọn
                     </span>
                     <span className="flex items-center gap-1">
-                      <span className="w-3 h-3 rounded bg-slate-400"></span> Đã đỗ (Occupied)
+                      <span className="w-3 h-3 rounded bg-rose-500"></span> Đã đặt / Có xe
                     </span>
                     <span className="flex items-center gap-1">
                       <span className="w-3.5 h-3.5 rounded bg-amber-500 flex items-center justify-center text-white"><span className="material-symbols-outlined text-[10px]">bolt</span></span> Sạc EV
                     </span>
                   </div>
                 </div>
+
+                {slotConflictNotice && (
+                  <div className="mb-2 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[16px] text-amber-600">swap_horiz</span>
+                      <span>{slotConflictNotice}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSlotConflictNotice(null)}
+                      className="text-amber-600 hover:text-amber-900 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">close</span>
+                    </button>
+                  </div>
+                )}
 
                 {/* Khung Ma trận lưới (Matrix Board) */}
                 <div className="flex-1 bg-white rounded-2xl border border-slate-200 p-4 overflow-auto shadow-inner relative flex">
@@ -1465,7 +1793,7 @@ export const SmartParkingFinderPage: React.FC = () => {
                                   ? 'bg-blue-600 text-white border-blue-700 shadow-md scale-105 ring-2 ring-blue-300'
                                   : isAvailable
                                   ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300'
-                                  : 'bg-slate-200 text-slate-400 border-slate-300 cursor-not-allowed opacity-60'
+                                  : 'bg-rose-100 text-rose-700 border-rose-300 cursor-not-allowed'
                               }`}
                             >
                               <span>{cell.code}</span>
@@ -1639,6 +1967,28 @@ export const SmartParkingFinderPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Thời gian gửi & lấy xe dự kiến */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11px] font-bold text-slate-600">Giờ vào dự kiến</label>
+                  <input
+                    type="datetime-local"
+                    value={startAtLocal}
+                    onChange={(e) => setStartAtLocal(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-800 focus:outline-hidden focus:border-blue-600"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11px] font-bold text-slate-600">Giờ ra dự kiến ({durationHours} giờ)</label>
+                  <input
+                    type="datetime-local"
+                    value={endAtLocal}
+                    onChange={(e) => setEndAtLocal(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-800 focus:outline-hidden focus:border-blue-600"
+                  />
+                </div>
+              </div>
+
               {/* Phương thức thanh toán */}
               <div className="flex flex-col gap-2">
                 <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
@@ -1646,93 +1996,80 @@ export const SmartParkingFinderPage: React.FC = () => {
                   <span>Phương thức thanh toán</span>
                 </span>
 
-                <div className="grid grid-cols-2 gap-2">
-                  {/* MoMo / VNPay */}
-                  <label
-                    onClick={() => setPaymentMethod('momo')}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                      paymentMethod === 'momo'
-                        ? 'border-blue-600 bg-blue-50/70 text-blue-900 ring-1 ring-blue-600'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="pm_method"
-                      checked={paymentMethod === 'momo'}
-                      onChange={() => setPaymentMethod('momo')}
-                      className="w-3.5 h-3.5 text-blue-600"
-                    />
-                    <div className="min-w-0">
-                      <span className="font-bold block truncate">MoMo / VNPAY QR</span>
-                      <span className="text-[10px] text-slate-400 block">Thanh toán tức thì</span>
-                    </div>
-                  </label>
-
-                  {/* Card */}
-                  <label
-                    onClick={() => setPaymentMethod('card')}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                      paymentMethod === 'card'
-                        ? 'border-blue-600 bg-blue-50/70 text-blue-900 ring-1 ring-blue-600'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="pm_method"
-                      checked={paymentMethod === 'card'}
-                      onChange={() => setPaymentMethod('card')}
-                      className="w-3.5 h-3.5 text-blue-600"
-                    />
-                    <div className="min-w-0">
-                      <span className="font-bold block truncate">Thẻ Visa / Master</span>
-                      <span className="text-[10px] text-slate-400 block">Thẻ tín dụng/ghi nợ</span>
-                    </div>
-                  </label>
-
-                  {/* VETC */}
-                  <label
-                    onClick={() => setPaymentMethod('etc')}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                      paymentMethod === 'etc'
-                        ? 'border-blue-600 bg-blue-50/70 text-blue-900 ring-1 ring-blue-600'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="pm_method"
-                      checked={paymentMethod === 'etc'}
-                      onChange={() => setPaymentMethod('etc')}
-                      className="w-3.5 h-3.5 text-blue-600"
-                    />
-                    <div className="min-w-0">
-                      <span className="font-bold block truncate">Ví VETC / ePass</span>
-                      <span className="text-[10px] text-slate-400 block">Trừ phí tự động ETC</span>
-                    </div>
-                  </label>
-
-                  {/* Gate */}
+                <div className="space-y-2">
+                  {/* Pay at Gate */}
                   <label
                     onClick={() => setPaymentMethod('gate')}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${
+                    className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
                       paymentMethod === 'gate'
                         ? 'border-blue-600 bg-blue-50/70 text-blue-900 ring-1 ring-blue-600'
                         : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                     }`}
                   >
-                    <input
-                      type="radio"
-                      name="pm_method"
-                      checked={paymentMethod === 'gate'}
-                      onChange={() => setPaymentMethod('gate')}
-                      className="w-3.5 h-3.5 text-blue-600"
-                    />
-                    <div className="min-w-0">
-                      <span className="font-bold block truncate">Tại cổng ANPR</span>
-                      <span className="text-[10px] text-slate-400 block">Thanh toán khi ra bãi</span>
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="radio"
+                        name="pm_method"
+                        checked={paymentMethod === 'gate'}
+                        onChange={() => setPaymentMethod('gate')}
+                        className="w-3.5 h-3.5 text-blue-600"
+                      />
+                      <div>
+                        <span className="font-bold block">Trả tại cổng khi ra bãi (Pay at Gate)</span>
+                        <span className="text-[10px] text-slate-400 block">Giữ chỗ ngay, thanh toán tại cổng ANPR</span>
+                      </div>
                     </div>
+                    <span className="material-symbols-outlined text-emerald-600 text-[18px]">local_atm</span>
+                  </label>
+
+                  {/* VNPAY-QR */}
+                  <label
+                    onClick={() => setPaymentMethod('vnpay')}
+                    className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
+                      paymentMethod === 'vnpay'
+                        ? 'border-blue-600 bg-blue-50/70 text-blue-900 ring-1 ring-blue-600'
+                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="radio"
+                        name="pm_method"
+                        checked={paymentMethod === 'vnpay'}
+                        onChange={() => setPaymentMethod('vnpay')}
+                        className="w-3.5 h-3.5 text-blue-600"
+                      />
+                      <div>
+                        <span className="font-bold block">Cổng thanh toán VNPAY-QR</span>
+                        <span className="text-[10px] text-slate-400 block">Chuyển hướng sang VNPAY Sandbox</span>
+                      </div>
+                    </div>
+                    <span className="material-symbols-outlined text-blue-600 text-[18px]">payments</span>
+                  </label>
+
+                  {/* VietQR */}
+                  <label
+                    onClick={() => setPaymentMethod('vietqr')}
+                    className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
+                      paymentMethod === 'vietqr'
+                        ? 'border-blue-600 bg-blue-50/70 text-blue-900 ring-1 ring-blue-600'
+                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="radio"
+                        name="pm_method"
+                        checked={paymentMethod === 'vietqr'}
+                        onChange={() => setPaymentMethod('vietqr')}
+                        className="w-3.5 h-3.5 text-blue-600"
+                      />
+                      <div>
+                        <span className="font-bold block">Chuyển khoản nhanh VietQR</span>
+                        <span className="text-[10px] text-slate-400 block">Hiển thị mã QR chuyển khoản tức thì</span>
+                      </div>
+                    </div>
+                    <span className="material-symbols-outlined text-slate-600 text-[18px]">qr_code_2</span>
                   </label>
                 </div>
               </div>
@@ -1756,10 +2093,11 @@ export const SmartParkingFinderPage: React.FC = () => {
                   />
                   <button
                     type="button"
+                    disabled={promoBusy}
                     onClick={handleApplyVoucher}
-                    className="px-3.5 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+                    className="px-3.5 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
                   >
-                    Áp dụng
+                    {promoBusy ? 'Đang kiểm tra...' : 'Áp dụng'}
                   </button>
                 </div>
                 {voucherMessage && (
@@ -1769,7 +2107,7 @@ export const SmartParkingFinderPage: React.FC = () => {
                 )}
                 {appliedVoucher && (
                   <div className="flex items-center justify-between text-[11px] text-emerald-700 bg-emerald-50 px-2 py-1 rounded-md font-semibold mt-1">
-                    <span>Mã {appliedVoucher.code} đã áp dụng: -{appliedVoucher.discount.toLocaleString('vi-VN')} đ</span>
+                    <span>Mã {appliedVoucher.code} đã áp dụng: -{appliedVoucher.discountAmount.toLocaleString('vi-VN')} đ</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -1802,7 +2140,7 @@ export const SmartParkingFinderPage: React.FC = () => {
             <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/90 flex flex-col gap-3">
               <div className="space-y-1 text-xs">
                 <div className="flex justify-between text-slate-500">
-                  <span>Phí giữ chỗ tiêu chuẩn (1 giờ đầu):</span>
+                  <span>Phí đỗ xe ({durationHours} giờ):</span>
                   <span className="font-semibold text-slate-800">{baseParkingFee.toLocaleString('vi-VN')} đ</span>
                 </div>
                 {(evFee > 0 || washFee > 0) && (
@@ -1817,11 +2155,17 @@ export const SmartParkingFinderPage: React.FC = () => {
                     <span>-{voucherDiscount.toLocaleString('vi-VN')} đ</span>
                   </div>
                 )}
-                <div className="flex justify-between items-baseline pt-1 border-t border-slate-200">
-                  <span className="font-extrabold text-slate-900 text-sm">Tổng cộng:</span>
-                  <span className="text-xl font-black text-blue-700">{totalAmount.toLocaleString('vi-VN')} đ</span>
+                <div className="flex justify-between items-baseline pt-1.5 border-t border-rose-100">
+                  <span className="font-extrabold text-slate-900 text-sm">Tổng thanh toán:</span>
+                  <span className="text-xl font-black text-rose-600">{totalAmount.toLocaleString('vi-VN')} đ</span>
                 </div>
               </div>
+
+              {bookingError && (
+                <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {bookingError}
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
@@ -1836,7 +2180,7 @@ export const SmartParkingFinderPage: React.FC = () => {
                   type="button"
                   disabled={isBookingSubmitting}
                   onClick={handleConfirmCheckout}
-                  className="py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold text-xs transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-rose-400 text-white font-bold text-xs transition-all shadow-sm shadow-rose-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {isBookingSubmitting ? (
                     <>
@@ -1876,30 +2220,55 @@ export const SmartParkingFinderPage: React.FC = () => {
             <div className="my-4 p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs">
               <div className="flex justify-between">
                 <span className="text-slate-500">Mã đặt chỗ:</span>
-                <span className="font-mono font-bold text-blue-700">{bookingSuccessCode}</span>
+                <span className="font-mono font-bold text-blue-700">{bookingResult?.code || '—'}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Bãi đỗ:</span>
-                <span className="font-semibold text-slate-800">{currentSelectedLot.name}</span>
+                <span className="font-semibold text-slate-800">{bookingResult?.parkingLotName || currentSelectedLot.name}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Ô đỗ được chọn:</span>
-                <span className="font-bold text-emerald-700">{selectedSlotCode}</span>
+                <span className="font-bold text-emerald-700">{bookingResult?.slotCode || selectedSlotCode}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Thời gian giữ chỗ:</span>
-                <span className="font-bold text-amber-600">15:00 phút</span>
+                <span className="text-slate-500">Giữ chỗ đến:</span>
+                <span className="font-bold text-amber-600">
+                  {bookingResult?.holdExpiresAtUtc
+                    ? new Date(bookingResult.holdExpiresAtUtc).toLocaleTimeString('vi-VN')
+                    : '15:00 phút'}
+                </span>
               </div>
             </div>
+
+            {vietQrData && (
+              <div className="w-full p-3.5 rounded-xl bg-blue-50 border border-blue-200 mb-4 flex flex-col items-center gap-2 text-xs">
+                <span className="font-bold text-blue-900">Quét mã VietQR để hoàn tất thanh toán</span>
+                <img src={vietQrData.qrImageUrl} alt="VietQR" className="w-40 h-40 rounded-lg border border-white shadow-xs bg-white" />
+                <div className="w-full text-left space-y-0.5 text-[11px] text-slate-700">
+                  <div>Ngân hàng: <strong>{vietQrData.bankAccountName}</strong> ({vietQrData.bankAccountNumber})</div>
+                  <div>Nội dung CK: <strong className="font-mono text-blue-700">{vietQrData.transferContent}</strong></div>
+                  <div>Số tiền: <strong className="text-blue-700">{vietQrData.amount.toLocaleString('vi-VN')} đ</strong></div>
+                </div>
+              </div>
+            )}
+
+            {paymentInitError && (
+              <div className="w-full px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold mb-4 text-left">
+                {paymentInitError}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => handleOpenGoogleMapsDirections(currentSelectedLot.latitude, currentSelectedLot.longitude)}
+                onClick={() => {
+                  setShowBookingModal(false);
+                  navigate(`/driver/payment-result?code=${encodeURIComponent(bookingResult?.code || '')}`);
+                }}
                 className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[16px]">navigation</span>
-                <span>Dẫn đường ngay</span>
+                <span className="material-symbols-outlined text-[16px]">receipt_long</span>
+                <span>Biên nhận &amp; Hóa đơn</span>
               </button>
 
               <button
