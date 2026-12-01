@@ -143,10 +143,14 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(10);
             })
             .AddHttpMessageHandler<BearerTokenForwardingHandler>();
+        // Khóa = InternalEvents:ApiKeys:AdminService bên NotificationService: job và sự kiện nội bộ không có JWT Admin để chuyển tiếp.
+        var notificationKey = configuration["Services:NotificationService:ApiKey"];
         services.AddHttpClient<INotificationClient, NotificationClient>(client =>
             {
                 client.BaseAddress = new Uri(gatewayUri.AbsoluteUri.TrimEnd('/') + "/");
                 client.Timeout = TimeSpan.FromSeconds(10);
+                if (!string.IsNullOrWhiteSpace(notificationKey))
+                    client.DefaultRequestHeaders.Authorization = new("Bearer", notificationKey);
             })
             .AddHttpMessageHandler<BearerTokenForwardingHandler>();
         // Admin nhận thông báo in-app (hồ sơ đối tác mới / bổ sung, cảnh báo rủi ro).

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using ParkingManagement.SharedKernel.Enums;
@@ -12,6 +13,7 @@ namespace NotificationService.API.Hubs;
 ///  - Nhiều server instance (scale-out) vẫn đúng nhờ SignalR backplane.
 /// Mọi SendAsync đều được await (không fire-and-forget).
 /// </summary>
+[Authorize]
 public sealed class NotificationHub : Hub
 {
     private readonly ILogger<NotificationHub> _logger;
@@ -58,20 +60,6 @@ public sealed class NotificationHub : Hub
         await base.OnDisconnectedAsync(exception);
     }
 
-    /// <summary>Gửi notification đến mọi device của 1 user (đã await từng send).</summary>
-    public async Task SendNotificationToUserAsync(int userId, NotificationMessage message)
-    {
-        await Clients.Group(UserGroup(userId)).SendAsync("ReceiveNotification", message);
-        _logger.LogInformation("📨 NOTIFY USER: userId={UserId}, channel={Channel}", userId, message.Channel);
-    }
-
-    /// <summary>Broadcast notification đến tất cả clients đang kết nối.</summary>
-    public async Task BroadcastNotificationAsync(NotificationMessage message)
-    {
-        await Clients.All.SendAsync("ReceiveNotification", message);
-        _logger.LogInformation("📢 BROADCAST NOTIFICATION: channel={Channel}", message.Channel);
-    }
-
     /// <summary>Client heartbeat (ping/pong) để keep-alive connection.</summary>
     public async Task HeartbeatAsync()
     {
@@ -87,16 +75,8 @@ public sealed class NotificationHub : Hub
                      ?? Context.User?.FindFirst("nameid")?.Value
                      ?? Context.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
-        if (int.TryParse(userClaim, out var userId))
-            return userId;
-
-        if (Context.GetHttpContext()?.Request.Query.TryGetValue("userId", out var userIdQuery) ?? false)
-        {
-            if (int.TryParse(userIdQuery.ToString(), out var userIdFromQuery))
-                return userIdFromQuery;
-        }
-
-        return 0;
+        // Chỉ tin claim của token đã xác thực: userId từ query cho phép nghe thông báo của người khác.
+        return int.TryParse(userClaim, out var userId) ? userId : 0;
     }
 }
 

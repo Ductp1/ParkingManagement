@@ -29,11 +29,11 @@ public sealed class UserServiceDirectory(HttpClient httpClient) : IUserDirectory
 
     private async Task<UserProfile?> GetUserAsync(int userId, CancellationToken cancellationToken)
     {
-        using var response = await httpClient.GetAsync($"/api/v1/users/{userId}", cancellationToken);
+        using var response = await httpClient.GetAsync($"/api/v1/internal/users/{userId}/contact", cancellationToken);
         if (!response.IsSuccessStatusCode)
             return null;
 
-        // Shape JSON của UserService.UserDto (camelCase) – chỉ map trường liên hệ cần dùng.
+        // Shape JSON của UserService.UserContactDto (camelCase).
         return await response.Content.ReadFromJsonAsync<UserProfile>(cancellationToken: cancellationToken);
     }
 

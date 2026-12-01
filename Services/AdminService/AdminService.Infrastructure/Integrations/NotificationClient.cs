@@ -7,7 +7,7 @@ using ParkingManagement.SharedKernel.Exceptions;
 namespace AdminService.Infrastructure.Integrations;
 
 /// <summary>
-/// US-097: gửi thông báo in-app cho chủ bãi qua Gateway – POST api/v1/notifications/send (NotificationService, chưa yêu cầu JWT nên
+/// US-097: gửi thông báo in-app cho chủ bãi qua Gateway – POST api/v1/notifications/send (NotificationService, xác thực bằng khóa nội bộ nên
 /// SanctionExpiryJob cũng gọi được). Status Sent / Pending (NotificationService tự gửi lại) = đã giao; Failed = lỗi.
 /// </summary>
 public sealed class NotificationClient(HttpClient http, ILogger<NotificationClient> logger) : INotificationClient

@@ -1,3 +1,8 @@
+using Microsoft.AspNetCore.Authorization;
+using ParkingManagement.ServiceDefaults.Security;
+using ParkingManagement.SharedKernel.Contracts;
+using ParkingManagement.SharedKernel.Enums;
+using ParkingManagement.SharedKernel.Exceptions;
 using Microsoft.AspNetCore.Mvc;
 using NotificationService.Application.Features;
 using NotificationService.Application.Features.Dispatcher;
@@ -15,6 +20,7 @@ namespace NotificationService.API.Controllers;
 /// | Failed (lỗi vĩnh viễn) để client/monitoring phân biệt rõ ràng.
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/v1/notifications")]
 public sealed class NotificationsController(
     IGetInboxUseCase getInbox,
@@ -22,7 +28,9 @@ public sealed class NotificationsController(
     IMarkNotificationAsReadUseCase markAsRead,
     IGetNotificationPreferencesUseCase getPreferences,
     IUpdateNotificationPreferencesUseCase updatePreferences,
-    Application.Features.Tracking.IGetDeliveryStatusUseCase deliveryStatus
+    Application.Features.Tracking.IGetDeliveryStatusUseCase deliveryStatus,
+    ICurrentUser currentUser,
+    InternalApiKeyAuthenticator keys
 ) : ControllerBase
 {
     /// <summary>GET /api/v1/notifications?userId=5&unreadOnly&page&pageSize – hộp thư (validate ở use case → 400).</summary>
@@ -33,7 +41,11 @@ public sealed class NotificationsController(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default
-    ) => Ok(await getInbox.ExecuteAsync(userId, unreadOnly, page, pageSize, cancellationToken));
+    )
+    {
+        currentUser.RequireSelfOrAdmin(userId);
+        return Ok(await getInbox.ExecuteAsync(userId, unreadOnly, page, pageSize, cancellationToken));
+    }
 
     /// <summary>PUT /api/v1/notifications/{id}/read – đánh dấu đã đọc. 404 nếu thông báo không thuộc user.</summary>
     [HttpPut("{notificationId}/read")]
@@ -43,6 +55,7 @@ public sealed class NotificationsController(
         CancellationToken cancellationToken = default
     )
     {
+        currentUser.RequireSelfOrAdmin(userId);
         await markAsRead.ExecuteAsync(notificationId, userId, cancellationToken);
         return NoContent();
     }
@@ -58,17 +71,33 @@ public sealed class NotificationsController(
     /// | Failed (lỗi vĩnh viễn, kèm message). Sai input → 400 ProblemDetails (middleware).
     /// </summary>
     [HttpPost("send")]
+    [AllowAnonymous] // tự kiểm bên dưới vì endpoint nhận cả khóa nội bộ (AdminService) lẫn JWT người dùng
     public async Task<ActionResult<SendNotificationResponse>> Send(
         [FromBody] SendNotificationRequest request,
         CancellationToken cancellationToken = default
-    ) => Ok(await dispatcher.SendAsync(request, cancellationToken));
+    )
+    {
+        if (!keys.IsFrom(Request.Headers.Authorization, "AdminService"))
+        {
+            if (User.Identity?.IsAuthenticated != true) return Unauthorized();
+            // Người dùng thường chỉ tự tạo thông báo trong app cho mình (màn đặt chỗ).
+            var selfInApp = request.UserId == currentUser.UserId && request.Channel == NotificationChannel.InApp;
+            if (!currentUser.Roles.Contains("Admin") && !selfInApp)
+                throw new ForbiddenException("Chỉ Admin được gửi thông báo cho người khác hoặc qua email/SMS/push.");
+        }
+        return Ok(await dispatcher.SendAsync(request, cancellationToken));
+    }
 
     /// <summary>GET /api/v1/notifications/preferences?userId=5 – cài đặt thông báo (persist thật).</summary>
     [HttpGet("preferences")]
     public async Task<ActionResult<GetPreferencesResponse>> GetPreferences(
         [FromQuery] int userId,
         CancellationToken cancellationToken = default
-    ) => Ok(await getPreferences.ExecuteAsync(userId, cancellationToken));
+    )
+    {
+        currentUser.RequireSelfOrAdmin(userId);
+        return Ok(await getPreferences.ExecuteAsync(userId, cancellationToken));
+    }
 
     /// <summary>PUT /api/v1/notifications/preferences?userId=5 – chỉ các flag gửi rõ ràng mới được cập nhật.</summary>
     [HttpPut("preferences")]
@@ -78,6 +107,7 @@ public sealed class NotificationsController(
         CancellationToken cancellationToken = default
     )
     {
+        currentUser.RequireSelfOrAdmin(userId);
         await updatePreferences.ExecuteAsync(userId, request, cancellationToken);
         return NoContent();
     }
@@ -88,6 +118,7 @@ public sealed class NotificationsController(
     /// Quét notification có DedupeKey bắt đầu "evt:{eventId}:" (fan-out đa kênh + xác nhận booking).
     /// </summary>
     [HttpGet("delivery-status")]
+    [Authorize(Roles = "Admin,LotOwner,Staff")]
     public async Task<ActionResult<Application.Features.Tracking.DeliveryStatusDto>> DeliveryStatus(
         [FromQuery] Guid eventId,
         CancellationToken cancellationToken = default
@@ -100,10 +131,12 @@ public sealed class NotificationsController(
 /// (token đã tồn tại → cập nhật + bật lại). Thu hồi token không tồn tại → 404 (middleware).
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/v1/devices")]
 public sealed class DeviceTokenController(
     IRegisterDeviceTokenUseCase registerDeviceToken,
-    IUnregisterDeviceTokenUseCase unregisterDeviceToken
+    IUnregisterDeviceTokenUseCase unregisterDeviceToken,
+    ICurrentUser currentUser
 ) : ControllerBase
 {
     /// <summary>POST /api/v1/devices – đăng ký / re-đăng ký device token (idempotent).</summary>
@@ -113,6 +146,7 @@ public sealed class DeviceTokenController(
         CancellationToken cancellationToken = default
     )
     {
+        currentUser.RequireSelfOrAdmin(request.UserId);
         await registerDeviceToken.ExecuteAsync(request, cancellationToken);
         return Created($"/api/v1/devices/{request.DeviceId}", null);
     }
@@ -125,7 +159,18 @@ public sealed class DeviceTokenController(
         CancellationToken cancellationToken = default
     )
     {
+        currentUser.RequireSelfOrAdmin(userId);
         await unregisterDeviceToken.ExecuteAsync(userId, deviceId, cancellationToken);
         return NoContent();
+    }
+}
+
+file static class NotificationOwnership
+{
+    /// <summary>Hộp thư, cài đặt và thiết bị là của riêng từng người: userId trên request phải là chính người gọi.</summary>
+    public static void RequireSelfOrAdmin(this ICurrentUser user, int userId)
+    {
+        if (user.UserId != userId && !user.Roles.Contains("Admin"))
+            throw new ForbiddenException("Chỉ xem và thay đổi được thông báo của chính mình.");
     }
 }

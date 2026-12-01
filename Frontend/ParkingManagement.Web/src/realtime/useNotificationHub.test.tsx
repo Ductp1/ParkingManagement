@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   withUrl: vi.fn(),
   buildCount: 0,
   dispatch: vi.fn(),
+  auth: { user: { id: 5 } as { id: number } | null, token: 'jwt-5' as string | null },
   fetchNotificationInbox: vi.fn(),
   notificationReceived: vi.fn(),
   pushToast: vi.fn(),
@@ -32,7 +33,7 @@ vi.mock('@microsoft/signalr', () => ({
 
 vi.mock('@/store', () => ({
   useAppDispatch: () => h.dispatch,
-  useAppSelector: () => 5, // auth.user?.id || 5
+  useAppSelector: (select: (state: unknown) => unknown) => select({ auth: h.auth }),
 }));
 
 vi.mock('@/store/slices/notificationSlice', () => ({
@@ -48,6 +49,7 @@ beforeEach(() => {
   [h.start, h.stop, h.on, h.onreconnected, h.onclose, h.withUrl, h.dispatch,
     h.fetchNotificationInbox, h.notificationReceived, h.pushToast].forEach((fn) => fn.mockReset());
   h.buildCount = 0;
+  h.auth = { user: { id: 5 }, token: 'jwt-5' };
   h.fetchNotificationInbox.mockImplementation((userId: number) => ({ type: 'inbox', payload: userId }));
   h.notificationReceived.mockImplementation((msg: unknown) => ({ type: 'received', payload: msg }));
   h.pushToast.mockImplementation((t: unknown) => ({ type: 'toast', payload: t }));
@@ -60,8 +62,16 @@ describe('useNotificationHub (T-601)', () => {
 
     expect(h.buildCount).toBe(1);
     expect(h.withUrl).toHaveBeenCalledTimes(1);
-    expect(String(h.withUrl.mock.calls[0][0])).toBe('http://localhost:5106/hubs/notify?userId=5');
+    expect(String(h.withUrl.mock.calls[0][0])).toBe('http://localhost:5106/hubs/notify');
+    expect((h.withUrl.mock.calls[0][1] as { accessTokenFactory: () => string }).accessTokenFactory()).toBe('jwt-5');
     expect(h.on).toHaveBeenCalledWith('ReceiveNotification', expect.any(Function));
+  });
+
+  it('khách chưa đăng nhập: không kết nối hub', async () => {
+    h.auth = { user: null, token: null };
+    renderHook(() => useNotificationHub());
+    await act(async () => {});
+    expect(h.buildCount).toBe(0);
   });
 
   it('re-render với cùng userId: KHÔNG build/start connection thứ 2', async () => {

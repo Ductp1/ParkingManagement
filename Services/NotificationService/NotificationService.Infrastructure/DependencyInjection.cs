@@ -42,7 +42,14 @@ public static class DependencyInjection
 
         // User directory – tra cứu email/phone của user qua UserService API
         var userServiceBaseUrl = configuration["UserService:BaseUrl"] ?? "http://localhost:5101";
-        services.AddHttpClient<IUserDirectory, UserServiceDirectory>(c => c.BaseAddress = new Uri(userServiceBaseUrl));
+        // Khóa = InternalEvents:ApiKeys:NotificationService bên UserService; thiếu thì không tra được email/SMS.
+        var userServiceKey = configuration["Services:UserService:ApiKey"];
+        services.AddHttpClient<IUserDirectory, UserServiceDirectory>(c =>
+        {
+            c.BaseAddress = new Uri(userServiceBaseUrl);
+            if (!string.IsNullOrWhiteSpace(userServiceKey))
+                c.DefaultRequestHeaders.Authorization = new("Bearer", userServiceKey);
+        });
 
         // Seeding
         services.AddScoped<IDataSeeder<NotificationDbContext>, NotificationDataSeeder>();
