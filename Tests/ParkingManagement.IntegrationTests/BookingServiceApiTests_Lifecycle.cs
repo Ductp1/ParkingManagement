@@ -358,6 +358,10 @@ public class BookingServiceApiTests_Lifecycle(BookingLifecycleFixture fixture)
         Assert.Equal("BK-0002", seededCode);
         Assert.Equal("51F12345", seededPlate);
         Assert.Equal(DemoIds.LotVincom, seededLotId);
+        using var anonClient = fixture.BookingFactory.CreateClient();
+        var anonBooking = await anonClient.GetFromJsonAsync<BookingDetailJson>("/api/v1/bookings/BK-0002");
+        Assert.NotNull(anonBooking);
+        Assert.Null(anonBooking!.QrToken);
         Assert.Equal(DemoIds.RateCardVincom, booking.PriceSnapshot!.RateCardId);
         Assert.Equal(7000m, booking.PriceSnapshot.DiscountAmount);
         Assert.Equal(63000m, booking.PriceSnapshot.FinalAmount);

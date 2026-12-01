@@ -127,11 +127,13 @@ public sealed class SessionCompletionWorker(
             logger.LogInformation("US-040: Tự động chốt No-show {Count} booking thiếu toàn bộ dữ liệu check-in/out.", toNoShow.Count);
 
         if (processed > 0)
+        {
             await db.SaveChangesAsync(cancellationToken);
 
-        var slotSync = scope.ServiceProvider.GetService<IParkingSlotSyncClient>();
-        foreach (var booking in autoComplete.Concat(toNoShow))
-            await slotSync.ReleaseAsync(booking, cancellationToken);
+            var slotSync = scope.ServiceProvider.GetService<IParkingSlotSyncClient>();
+            foreach (var booking in autoComplete.Concat(toNoShow))
+                await slotSync.ReleaseAsync(booking, cancellationToken);
+        }
 
         return processed;
     }

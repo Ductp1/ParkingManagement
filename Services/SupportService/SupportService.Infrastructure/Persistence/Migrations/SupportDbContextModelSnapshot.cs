@@ -180,6 +180,10 @@ namespace SupportService.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AssignedTeam", "Priority", "Status");
 
+                    b.HasIndex(new[] { "BookingId" }, "UX_Complaints_OpenPerBooking")
+                        .IsUnique()
+                        .HasFilter("\"BookingId\" IS NOT NULL AND \"Status\" NOT IN ('Resolved', 'Rejected')");
+
                     b.ToTable("Complaints", null, t =>
                         {
                             t.HasCheckConstraint("CK_Complaints_PayoutHold_OnlyWhileOpen", "NOT \"PayoutHeld\" OR \"Status\" NOT IN ('Resolved', 'Rejected')");
