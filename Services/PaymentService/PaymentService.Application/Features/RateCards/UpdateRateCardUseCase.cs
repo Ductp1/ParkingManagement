@@ -27,7 +27,12 @@ public sealed record UpdateRateCardCommand(
 /// </summary>
 public interface IUpdateRateCardUseCase
 {
-    Task<RateCardDetailDto> ExecuteAsync(UpdateRateCardCommand command, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// actorOwnerProfileId (tùy chọn): OwnerProfileId claim của chủ bãi đang gọi — truyền để ép
+    /// "chỉ chủ sở hữu bãi mới được sửa bảng giá của bãi đó" (Admin/Staff truyền null).
+    /// </summary>
+    Task<RateCardDetailDto> ExecuteAsync(UpdateRateCardCommand command, CancellationToken cancellationToken = default,
+        int? actorOwnerProfileId = null);
 }
 
 /// <summary>
@@ -38,7 +43,8 @@ public interface IUpdateRateCardUseCase
 public sealed class UpdateRateCardUseCase(IRateCardManagementRepository repo, IRateCardAuditLogRepository auditRepo)
     : IUpdateRateCardUseCase
 {
-    public async Task<RateCardDetailDto> ExecuteAsync(UpdateRateCardCommand command, CancellationToken cancellationToken = default)
+    public async Task<RateCardDetailDto> ExecuteAsync(UpdateRateCardCommand command, CancellationToken cancellationToken = default,
+        int? actorOwnerProfileId = null)
     {
         if (command.Id <= 0)
             throw new ValidationException("Id phải là số nguyên dương.");
@@ -47,6 +53,11 @@ public sealed class UpdateRateCardUseCase(IRateCardManagementRepository repo, IR
         // Bảng giá của chủ bãi khác trả 404 để không lộ Id nào đang tồn tại.
         if (card is null || card.OwnerProfileId != command.OwnerProfileId)
             throw new NotFoundException("Bảng giá", command.Id);
+
+        // BẢO MẬT (fix TV5/TV6): LotOwner chỉ được sửa bảng giá của bãi MÌNH — so OwnerProfileId
+        // claim trong JWT với card.OwnerProfileId; lệch chủ → 403 (Admin/Staff bỏ qua khi null).
+        if (actorOwnerProfileId is int ownerProfileId && ownerProfileId > 0 && card.OwnerProfileId != ownerProfileId)
+            throw new ForbiddenException("Chỉ chủ sở hữu bãi mới được cập nhật bảng giá của bãi này.");
 
         if (string.IsNullOrWhiteSpace(command.Name))
             throw new ValidationException("Tên bảng giá không được để trống.");

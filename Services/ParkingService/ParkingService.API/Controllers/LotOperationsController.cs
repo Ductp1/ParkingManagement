@@ -70,7 +70,7 @@ public sealed class LotOperationsController(
     public async Task<ActionResult<EmergencyStopResult>> EmergencyStop(
         int lotId, [FromBody] EmergencyStopRequest request, CancellationToken cancellationToken)
         => Ok(await emergencyStop.ExecuteAsync(lotId, ResolveActorUserId(), ResolveActorRole(),
-            request.Reason, request.Confirm, cancellationToken));
+            request.Reason, request.Confirm, currentUser.OwnerProfileId, cancellationToken));
 
     /// <summary>POST /api/v1/parking-lots/{lotId}/emergency-resume – gỡ đóng bãi khẩn cấp (US-069).</summary>
     [HttpPost("emergency-resume")]
@@ -84,7 +84,7 @@ public sealed class LotOperationsController(
     public async Task<ActionResult<LiftEmergencyStopResult>> EmergencyResume(
         int lotId, [FromBody] EmergencyResumeRequest request, CancellationToken cancellationToken)
         => Ok(await liftEmergencyStop.ExecuteAsync(lotId, ResolveActorUserId(), ResolveActorRole(),
-            request.Reason, cancellationToken));
+            request.Reason, currentUser.OwnerProfileId, cancellationToken));
 
     /// <summary>GET /api/v1/parking-lots/{lotId}/emergency-logs?take=20 – lịch sử audit Emergency Stop.</summary>
     [HttpGet("emergency-logs")]

@@ -12,10 +12,11 @@ const h = vi.hoisted(() => ({
   withUrl: vi.fn(),
   buildCount: 0,
   dispatch: vi.fn(),
-  auth: { user: { id: 5 } as { id: number } | null, token: 'jwt-5' as string | null },
   fetchNotificationInbox: vi.fn(),
   notificationReceived: vi.fn(),
   pushToast: vi.fn(),
+  // State của store (đủ slice auth) — test ghi đè để mô phỏng chưa đăng nhập / đã tải xong user.
+  authState: { auth: { user: null as { id: number } | null, token: null as string | null } },
 }));
 
 vi.mock('@microsoft/signalr', () => ({
@@ -33,7 +34,7 @@ vi.mock('@microsoft/signalr', () => ({
 
 vi.mock('@/store', () => ({
   useAppDispatch: () => h.dispatch,
-  useAppSelector: (select: (state: unknown) => unknown) => select({ auth: h.auth }),
+  useAppSelector: (selector: (state: typeof h.authState) => unknown) => selector(h.authState),
 }));
 
 vi.mock('@/store/slices/notificationSlice', () => ({
@@ -49,29 +50,35 @@ beforeEach(() => {
   [h.start, h.stop, h.on, h.onreconnected, h.onclose, h.withUrl, h.dispatch,
     h.fetchNotificationInbox, h.notificationReceived, h.pushToast].forEach((fn) => fn.mockReset());
   h.buildCount = 0;
-  h.auth = { user: { id: 5 }, token: 'jwt-5' };
+  h.authState = { auth: { user: { id: 5 }, token: 'jwt-test-token' } };
   h.fetchNotificationInbox.mockImplementation((userId: number) => ({ type: 'inbox', payload: userId }));
   h.notificationReceived.mockImplementation((msg: unknown) => ({ type: 'received', payload: msg }));
   h.pushToast.mockImplementation((t: unknown) => ({ type: 'toast', payload: t }));
 });
 
 describe('useNotificationHub (T-601)', () => {
-  it('mount: start 1 connection, withUrl đúng hub + userId, đăng ký handler ReceiveNotification', async () => {
+  it('mount: start 1 connection, withUrl đúng hub + accessTokenFactory mang JWT, đăng ký handler ReceiveNotification', async () => {
     renderHook(() => useNotificationHub());
     await waitFor(() => expect(h.start).toHaveBeenCalledTimes(1));
 
     expect(h.buildCount).toBe(1);
     expect(h.withUrl).toHaveBeenCalledTimes(1);
-    expect(String(h.withUrl.mock.calls[0][0])).toBe('http://localhost:5106/hubs/notify');
-    expect((h.withUrl.mock.calls[0][1] as { accessTokenFactory: () => string }).accessTokenFactory()).toBe('jwt-5');
+    expect(h.withUrl.mock.calls[0][0]).toBe('http://localhost:5106/hubs/notify');
+    // Fix TV6: JWT truyền qua accessTokenFactory (SDK tự nối ?access_token=...) — hết ?userId= trên URL.
+    const options = h.withUrl.mock.calls[0][1] as { accessTokenFactory: () => string };
+    expect(typeof options.accessTokenFactory).toBe('function');
+    expect(options.accessTokenFactory()).toBe('jwt-test-token');
     expect(h.on).toHaveBeenCalledWith('ReceiveNotification', expect.any(Function));
   });
 
-  it('khách chưa đăng nhập: không kết nối hub', async () => {
-    h.auth = { user: null, token: null };
+  it('chưa đăng nhập / chưa tải xong tài khoản: KHÔNG nối hub (hết fallback userId = 5)', async () => {
+    // Fix TV6: user null (đang tải/đăng xuất) → không build connection nào cả.
+    h.authState = { auth: { user: null, token: null } };
     renderHook(() => useNotificationHub());
     await act(async () => {});
+
     expect(h.buildCount).toBe(0);
+    expect(h.start).not.toHaveBeenCalled();
   });
 
   it('re-render với cùng userId: KHÔNG build/start connection thứ 2', async () => {

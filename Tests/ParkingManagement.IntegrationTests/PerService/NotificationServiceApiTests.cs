@@ -38,16 +38,32 @@ public sealed class NotificationApiFixture : ServiceHostFixture<NotificationsCon
 
     public HttpClient As(int userId, string role) => WithBearer(Keys.MintToken(userId, $"u{userId}@it.test", null, role));
 
+    private string? _originalEventBusEnv;
+
     public override async Task InitializeAsync()
     {
-        await base.InitializeAsync();
-        Client.DefaultRequestHeaders.Authorization = new("Bearer", Keys.MintToken(1, "admin@it.test", null, "Admin"));
+        // Tắt event bus ở MỨC PROCESS (Program.cs đọc builder.Configuration ngay khi đăng ký service):
+        // máy dev/CI không có RabbitMQ → health check masstransit-bus unhealthy làm fixture fail.
+        // Các test này không phụ thuộc broker (inbox/dispatcher/hub chạy đầy đủ không cần RabbitMQ).
+        _originalEventBusEnv = Environment.GetEnvironmentVariable("EventBus__Enabled");
+        Environment.SetEnvironmentVariable("EventBus__Enabled", "false");
+        try
+        {
+            await base.InitializeAsync();
+            Client.DefaultRequestHeaders.Authorization = new("Bearer", Keys.MintToken(1, "admin@it.test", null, "Admin"));
+        }
+        catch
+        {
+            Environment.SetEnvironmentVariable("EventBus__Enabled", _originalEventBusEnv);
+            throw;
+        }
     }
 
     async Task IAsyncLifetime.DisposeAsync()
     {
         await DisposeAsync();
         Keys.Dispose();
+        Environment.SetEnvironmentVariable("EventBus__Enabled", _originalEventBusEnv);
     }
 }
 

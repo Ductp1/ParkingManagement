@@ -13,6 +13,12 @@ public interface INotificationRepository
     Task<Notification?> GetByIdAsync(int notificationId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Tìm notification đã tồn tại theo DedupeKey (webhook/event replay) — dùng bởi dispatcher
+    /// để gửi trùng key trở nên IDEMPOTENT thay vì vi phạm unique index IX_Notifications_DedupeKey.
+    /// </summary>
+    Task<Notification?> GetByDedupeKeyAsync(string dedupeKey, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Lấy danh sách thông báo của user (phân trang).
     /// </summary>
     Task<(int Total, List<Notification> Items)> GetByUserIdAsync(

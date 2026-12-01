@@ -137,11 +137,11 @@ public class BookingConfirmationNotificationsTests
     {
         public List<(int UserId, NotificationChannel Channel, string TemplateKey, string Title, string Body, string? DataJson, string? DedupeKey)> Sent { get; } = [];
 
-        public Task SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
+        public Task<NotificationStatus> SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
             string? dataJson, string? dedupeKey, CancellationToken cancellationToken = default)
         {
             Sent.Add((userId, channel, templateKey, title, body, dataJson, dedupeKey));
-            return Task.CompletedTask;
+            return Task.FromResult(NotificationStatus.Sent);
         }
     }
 }

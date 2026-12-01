@@ -1,4 +1,4 @@
-using ParkingManagement.SharedKernel.Contracts;
+﻿using ParkingManagement.SharedKernel.Contracts;
 using ParkingManagement.SharedKernel.Enums;
 using ParkingManagement.SharedKernel.Exceptions;
 using ParkingService.Domain.Entities;
@@ -6,7 +6,7 @@ using ParkingService.Domain.Entities;
 namespace ParkingService.Application.Features.LotOperations;
 
 // =====================================================================================
-// US-068: RecordHeartbeatUseCase – thiết bị/bãi gọi POST /parking-lots/{id}/heartbeat
+// US-068: RecordHeartbeatUseCase â€“ thiáº¿t bá»‹/bÃ£i gá»i POST /parking-lots/{id}/heartbeat
 // =====================================================================================
 
 public interface IRecordHeartbeatUseCase
@@ -15,8 +15,8 @@ public interface IRecordHeartbeatUseCase
 }
 
 /// <summary>
-/// Ghi nhận heartbeat: cập nhật timestamp, tự phục hồi nếu bãi đang stale
-/// (phát LotDataRecovered qua publisher khi có — tham số optional để giữ ctor tối giản).
+/// Ghi nháº­n heartbeat: cáº­p nháº­t timestamp, tá»± phá»¥c há»“i náº¿u bÃ£i Ä‘ang stale
+/// (phÃ¡t LotDataRecovered qua publisher khi cÃ³ â€” tham sá»‘ optional Ä‘á»ƒ giá»¯ ctor tá»‘i giáº£n).
 /// </summary>
 public sealed class RecordHeartbeatUseCase(
     ILotOperationsRepository repository,
@@ -26,7 +26,7 @@ public sealed class RecordHeartbeatUseCase(
     public async Task<HeartbeatResult> ExecuteAsync(int lotId, CancellationToken cancellationToken = default)
     {
         var lot = await repository.GetLotAsync(lotId, cancellationToken)
-            ?? throw new NotFoundException("Bãi đỗ xe", lotId);
+            ?? throw new NotFoundException("BÃ£i Ä‘á»— xe", lotId);
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var recovered = lot.RecordHeartbeat(now);
@@ -39,7 +39,7 @@ public sealed class RecordHeartbeatUseCase(
 }
 
 // =====================================================================================
-// US-067: GetOperationsOverviewUseCase – GET /parking-lots/{id}/dashboard
+// US-067: GetOperationsOverviewUseCase â€“ GET /parking-lots/{id}/dashboard
 // =====================================================================================
 
 public interface IGetOperationsOverviewUseCase
@@ -48,8 +48,8 @@ public interface IGetOperationsOverviewUseCase
 }
 
 /// <summary>
-/// Tổng quan vận hành: slot counts + booking counts + emergency state + freshness (stale).
-/// BookingService chết → booking counts về 0, phần còn lại vẫn hiển thị (degrade an toàn).
+/// Tá»•ng quan váº­n hÃ nh: slot counts + booking counts + emergency state + freshness (stale).
+/// BookingService cháº¿t â†’ booking counts vá» 0, pháº§n cÃ²n láº¡i váº«n hiá»ƒn thá»‹ (degrade an toÃ n).
 /// </summary>
 public sealed class GetOperationsOverviewUseCase(
     ILotOperationsRepository repository,
@@ -59,7 +59,7 @@ public sealed class GetOperationsOverviewUseCase(
     public async Task<OperationsOverviewDto> ExecuteAsync(int lotId, CancellationToken cancellationToken = default)
     {
         var lot = await repository.GetLotAsync(lotId, cancellationToken)
-            ?? throw new NotFoundException("Bãi đỗ xe", lotId);
+            ?? throw new NotFoundException("BÃ£i Ä‘á»— xe", lotId);
 
         var slotBreakdown = await repository.CountSlotsByStateAsync(lotId, cancellationToken);
 
@@ -71,7 +71,7 @@ public sealed class GetOperationsOverviewUseCase(
         }
         catch
         {
-            // BookingService không phản hồi: dashboard vẫn chạy, ô booking hiện 0.
+            // BookingService khÃ´ng pháº£n há»“i: dashboard váº«n cháº¡y, Ã´ booking hiá»‡n 0.
             activeBookings = 0;
             upcomingBookings = 0;
         }
@@ -96,20 +96,22 @@ public sealed class GetOperationsOverviewUseCase(
 }
 
 // =====================================================================================
-// US-069: EmergencyStopUseCase – POST /parking-lots/{id}/emergency-stop
+// US-069: EmergencyStopUseCase â€“ POST /parking-lots/{id}/emergency-stop
 // =====================================================================================
 
 public interface IEmergencyStopUseCase
 {
     Task<EmergencyStopResult> ExecuteAsync(int lotId, int actorUserId, string actorRole, string reason,
-        bool confirm, CancellationToken cancellationToken = default);
+        bool confirm, int? actorOwnerProfileId = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
-/// Đóng bãi khẩn cấp: bắt buộc confirm=true + lý do ≥ 5 ký tự; idempotent với bãi đã dừng.
-/// Ghi audit EmergencyStopLog (Action=Stop) + phát LotEmergencyStopped kèm danh sách booking
-/// bị ảnh hưởng → NotificationService (US-086) fan-out đa kênh cho từng khách.
-/// Lot + log + outbox flush trong MỘT SaveChanges (atomic).
+/// ÄÃ³ng bÃ£i kháº©n cáº¥p: báº¯t buá»™c confirm=true + lÃ½ do â‰¥ 5 kÃ½ tá»±; idempotent vá»›i bÃ£i Ä‘Ã£ dá»«ng.
+/// Ghi audit EmergencyStopLog (Action=Stop) + phÃ¡t LotEmergencyStopped kÃ¨m danh sÃ¡ch booking
+/// bá»‹ áº£nh hÆ°á»Ÿng â†’ NotificationService (US-086) fan-out Ä‘a kÃªnh cho tá»«ng khÃ¡ch.
+/// Lot + log + outbox flush trong Má»˜T SaveChanges (atomic).
+/// Báº¢O Máº¬T (fix TV5/TV6): LotOwner CHá»ˆ Ä‘Æ°á»£c Ä‘Ã³ng bÃ£i cá»§a MÃŒNH (so OwnerProfileId claim vá»›i
+/// lot.OwnerProfileId) â€” trÆ°á»›c Ä‘Ã¢y kiá»ƒm tra chá»§ sá»Ÿ há»¯u bá»‹ bá» qua khi khÃ´ng cÃ³ token.
 /// </summary>
 public sealed class EmergencyStopUseCase(
     ILotOperationsRepository repository,
@@ -118,15 +120,16 @@ public sealed class EmergencyStopUseCase(
     TimeProvider timeProvider) : IEmergencyStopUseCase
 {
     public async Task<EmergencyStopResult> ExecuteAsync(int lotId, int actorUserId, string actorRole, string reason,
-        bool confirm, CancellationToken cancellationToken = default)
+        bool confirm, int? actorOwnerProfileId = null, CancellationToken cancellationToken = default)
     {
         if (!confirm)
-            throw new ValidationException("Đóng bãi khẩn cấp phải được xác nhận rõ ràng (confirm=true).");
+            throw new ValidationException("ÄÃ³ng bÃ£i kháº©n cáº¥p pháº£i Ä‘Æ°á»£c xÃ¡c nháº­n rÃµ rÃ ng (confirm=true).");
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5)
-            throw new ValidationException("Lý do đóng bãi khẩn cấp phải có ít nhất 5 ký tự để phục vụ điều tra.");
+            throw new ValidationException("LÃ½ do Ä‘Ã³ng bÃ£i kháº©n cáº¥p pháº£i cÃ³ Ã­t nháº¥t 5 kÃ½ tá»± Ä‘á»ƒ phá»¥c vá»¥ Ä‘iá»u tra.");
 
         var lot = await repository.GetLotAsync(lotId, cancellationToken)
-            ?? throw new NotFoundException("Bãi đỗ xe", lotId);
+            ?? throw new NotFoundException("BÃ£i Ä‘á»— xe", lotId);
+        LotOwnershipGuard.EnforceLotOwnership(lot, actorRole, actorOwnerProfileId);
 
         if (lot.Status == ParkingLotStatus.Suspended)
             return new EmergencyStopResult(lot.Status.ToString(), 0, "already-stopped");
@@ -138,7 +141,7 @@ public sealed class EmergencyStopUseCase(
         }
         catch
         {
-            // BookingService chết: vẫn đóng bãi (an toàn trên hết) — fan-out thiếu danh sách, log ở monitoring.
+            // BookingService cháº¿t: váº«n Ä‘Ã³ng bÃ£i (an toÃ n trÃªn háº¿t) â€” fan-out thiáº¿u danh sÃ¡ch, log á»Ÿ monitoring.
             affected = [];
         }
 
@@ -166,18 +169,19 @@ public sealed class EmergencyStopUseCase(
 }
 
 // =====================================================================================
-// US-069: LiftEmergencyStopUseCase – POST /parking-lots/{id}/emergency-resume
+// US-069: LiftEmergencyStopUseCase â€“ POST /parking-lots/{id}/emergency-resume
 // =====================================================================================
 
 public interface ILiftEmergencyStopUseCase
 {
     Task<LiftEmergencyStopResult> ExecuteAsync(int lotId, int actorUserId, string actorRole, string reason,
-        CancellationToken cancellationToken = default);
+        int? actorOwnerProfileId = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
-/// Gỡ đóng bãi khẩn cấp: bắt buộc lý do; no-op khi bãi không Suspended.
-/// Ghi audit (Action=Lift) + phát LotEmergencyLifted → NotificationService báo chủ bãi/khách.
+/// Gá»¡ Ä‘Ã³ng bÃ£i kháº©n cáº¥p: báº¯t buá»™c lÃ½ do; no-op khi bÃ£i khÃ´ng Suspended.
+/// Ghi audit (Action=Lift) + phÃ¡t LotEmergencyLifted â†’ NotificationService bÃ¡o chá»§ bÃ£i/khÃ¡ch.
+/// Báº¢O Máº¬T (fix TV5/TV6): LotOwner CHá»ˆ Ä‘Æ°á»£c gá»¡ Ä‘Ã³ng bÃ£i cá»§a MÃŒNH (so OwnerProfileId claim).
 /// </summary>
 public sealed class LiftEmergencyStopUseCase(
     ILotOperationsRepository repository,
@@ -185,13 +189,14 @@ public sealed class LiftEmergencyStopUseCase(
     TimeProvider timeProvider) : ILiftEmergencyStopUseCase
 {
     public async Task<LiftEmergencyStopResult> ExecuteAsync(int lotId, int actorUserId, string actorRole, string reason,
-        CancellationToken cancellationToken = default)
+        int? actorOwnerProfileId = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(reason))
-            throw new ValidationException("Bắt buộc ghi rõ lý do gỡ đóng bãi khẩn cấp.");
+            throw new ValidationException("Báº¯t buá»™c ghi rÃµ lÃ½ do gá»¡ Ä‘Ã³ng bÃ£i kháº©n cáº¥p.");
 
         var lot = await repository.GetLotAsync(lotId, cancellationToken)
-            ?? throw new NotFoundException("Bãi đỗ xe", lotId);
+            ?? throw new NotFoundException("BÃ£i Ä‘á»— xe", lotId);
+        LotOwnershipGuard.EnforceLotOwnership(lot, actorRole, actorOwnerProfileId);
 
         if (lot.Status != ParkingLotStatus.Suspended)
             return new LiftEmergencyStopResult(lot.Status.ToString(), "not-suspended");
@@ -219,7 +224,7 @@ public sealed class LiftEmergencyStopUseCase(
 }
 
 // =====================================================================================
-// US-069: GetEmergencyLogsUseCase – GET /parking-lots/{id}/emergency-logs (audit history)
+// US-069: GetEmergencyLogsUseCase â€“ GET /parking-lots/{id}/emergency-logs (audit history)
 // =====================================================================================
 
 public interface IGetEmergencyLogsUseCase
@@ -238,8 +243,8 @@ public sealed class GetEmergencyLogsUseCase(ILotOperationsRepository repository)
 }
 
 // =====================================================================================
-// US-069: GetOperationalStatusUseCase – trạng thái rút gọn cho service nội bộ
-// (GET /parking-lots/{id}/operations-status – anonymous service-to-service qua Gateway)
+// US-069: GetOperationalStatusUseCase â€“ tráº¡ng thÃ¡i rÃºt gá»n cho service ná»™i bá»™
+// (GET /parking-lots/{id}/operations-status â€“ anonymous service-to-service qua Gateway)
 // =====================================================================================
 
 public sealed class GetOperationalStatusUseCase(ILotOperationsRepository repository) : IGetOperationalStatusUseCase
@@ -250,10 +255,27 @@ public sealed class GetOperationalStatusUseCase(ILotOperationsRepository reposit
         if (lot is null)
             return null;
 
-        // EmergencyStopped = bãi đang Suspended do Emergency Stop (Suspend() của SLA/admin không set mốc thời gian).
+        // EmergencyStopped = bÃ£i Ä‘ang Suspended do Emergency Stop (Suspend() cá»§a SLA/admin khÃ´ng set má»‘c thá»i gian).
         var emergencyStopped = lot.EmergencyStoppedAtUtc is not null && lot.Status == ParkingLotStatus.Suspended;
         return new LotOperationalStatusDto(
             lot.Id, lot.Name, lot.Status.ToString(), emergencyStopped,
             lot.EmergencyStopReason, lot.IsDataStale, lot.LastHeartbeatAtUtc);
+    }
+}
+
+/// <summary>
+/// Báº¢O Máº¬T (fix TV5/TV6): LotOwner chá»‰ Ä‘Æ°á»£c thao tÃ¡c kháº©n cáº¥p trÃªn bÃ£i cá»§a MÃŒNH â€” so OwnerProfileId
+/// claim trong JWT vá»›i lot.OwnerProfileId; thiáº¿u claim hoáº·c lá»‡ch chá»§ â†’ ForbiddenException.
+/// Admin/Staff bá» qua (ná»™i bá»™ váº­n hÃ nh).
+/// </summary>
+internal static class LotOwnershipGuard
+{
+    public static void EnforceLotOwnership(ParkingLot lot, string actorRole, int? actorOwnerProfileId)
+    {
+        if (actorRole != "LotOwner") return;
+        if (actorOwnerProfileId is not int ownerProfileId || ownerProfileId <= 0)
+            throw new ForbiddenException("Token LotOwner pháº£i chá»©a OwnerProfileId há»£p lá»‡.");
+        if (lot.OwnerProfileId != ownerProfileId)
+            throw new ForbiddenException("Chá»‰ chá»§ sá»Ÿ há»¯u bÃ£i má»›i Ä‘Æ°á»£c thá»±c hiá»‡n thao tÃ¡c nÃ y.");
     }
 }

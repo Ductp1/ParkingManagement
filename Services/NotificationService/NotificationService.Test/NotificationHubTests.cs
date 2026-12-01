@@ -4,14 +4,18 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging.Abstractions;
 using NotificationService.API.Hubs;
 using NSubstitute;
-using ParkingManagement.SharedKernel.Enums;
 
 namespace NotificationService.Test;
 
 /// <summary>
 /// T-601 – Unit test NotificationHub (route /hubs/notify) THẬT: join/leave group "user-{userId}"
-/// theo claim "sub", routing event chỉ tới group đúng. Context/Clients/Groups được NSubstitute thay thế
-/// (không cần server SignalR thật). Hub yêu cầu đăng nhập; userId từ query bị bỏ qua.
+/// theo claim "sub" của JWT. Context/Clients/Groups được NSubstitute thay thế (không cần server
+/// SignalR thật).
+/// BẢO MẬT (fix TV6): hub [Authorize]; identity lấy CHỈ từ claim JWT — KHÔNG còn fallback
+/// ?userId= trên query string (trước đây client tự khai userId để nghe lén hộp thư người khác);
+/// connection thiếu claim sub bị từ chối (HubException) ngay trong OnConnectedAsync; không còn
+/// method client-gọi-được SendNotificationToUserAsync/BroadcastNotificationAsync (server push
+/// qua IHubContext trong SignalRInAppNotificationBroadcaster).
 /// </summary>
 public class NotificationHubTests
 {
@@ -20,14 +24,14 @@ public class NotificationHubTests
     // Client(string) trên IHubCallerClients trả ISingleClientProxy (kế thừa IClientProxy) → dùng đúng kiểu.
     private readonly ISingleClientProxy _proxy = Substitute.For<ISingleClientProxy>();
 
-    private NotificationHub CreateHub(int? userIdClaim = null, int? userIdQuery = null, string connectionId = "conn-1")
+    private NotificationHub CreateHub(int? userIdClaim = null, string? queryUserId = null, string connectionId = "conn-1")
     {
         var identity = userIdClaim is null
-            ? new ClaimsIdentity()
-            : new ClaimsIdentity([new Claim("sub", userIdClaim.Value.ToString())]);
+            ? new ClaimsIdentity() // không đăng nhập
+            : new ClaimsIdentity([new Claim("sub", userIdClaim.Value.ToString())], "TestAuth");
         var http = new DefaultHttpContext();
-        if (userIdQuery is not null)
-            http.Request.QueryString = new QueryString($"?userId={userIdQuery}");
+        if (queryUserId is not null)
+            http.Request.QueryString = new QueryString($"?userId={queryUserId}");
 
         var context = Substitute.For<HubCallerContext>();
         context.ConnectionId.Returns(connectionId);
@@ -58,26 +62,22 @@ public class NotificationHubTests
         await _groups.Received(1).AddToGroupAsync("conn-1", $"user-{userId}", Arg.Any<CancellationToken>());
     }
 
-    [Fact] // Nghe thông báo của người khác bằng ?userId= không còn được.
-    public async Task OnConnectedAsync_ignores_userId_from_query()
+    [Fact]
+    public async Task OnConnectedAsync_without_identity_is_rejected()
     {
-        var hub = CreateHub(userIdQuery: 7);
-        await hub.OnConnectedAsync();
+        // [Authorize] của hub chặn connection ẩn danh ở tầng auth; nếu vẫn lọt tới hub (token lạ
+        // không mang sub) → hub chủ động từ chối, KHÔNG join group nào.
+        var hub = CreateHub();
+        await Assert.ThrowsAsync<HubException>(hub.OnConnectedAsync);
         await _groups.DidNotReceiveWithAnyArgs().AddToGroupAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public void Hub_requires_authentication_and_exposes_no_client_callable_push()
+    public async Task OnConnectedAsync_with_userId_in_query_string_is_rejected_no_group_joined()
     {
-        Assert.NotNull(Attribute.GetCustomAttribute(typeof(NotificationHub), typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute)));
-        Assert.DoesNotContain(typeof(NotificationHub).GetMethods(), m => m.Name.StartsWith("Send") || m.Name.StartsWith("Broadcast"));
-    }
-
-    [Fact]
-    public async Task OnConnectedAsync_without_identity_joins_no_group()
-    {
-        var hub = CreateHub();
-        await hub.OnConnectedAsync();
+        // Fix TV6: query ?userId= KHÔNG còn được tin — chỉ claim sub của JWT mới quyết định group.
+        var hub = CreateHub(queryUserId: "7");
+        await Assert.ThrowsAsync<HubException>(hub.OnConnectedAsync);
         await _groups.DidNotReceiveWithAnyArgs().AddToGroupAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
@@ -87,5 +87,26 @@ public class NotificationHubTests
         var hub = CreateHub(userIdClaim: 5);
         await hub.OnDisconnectedAsync(null);
         await _groups.Received(1).RemoveFromGroupAsync("conn-1", "user-5", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Heartbeat_acks_only_the_caller()
+    {
+        var hub = CreateHub(userIdClaim: 5);
+
+        await hub.HeartbeatAsync();
+
+        _clients.Received(1).Client("conn-1");
+        await _proxy.Received(1).SendCoreAsync("HeartbeatAck",
+            Arg.Is<object[]>(args => args.Length == 1 && args[0] is DateTime), Arg.Any<CancellationToken>());
+    }
+
+    [Fact] // Fix TV6: hub bắt buộc đăng nhập và KHÔNG còn method client-gọi-được để push thông báo.
+    public void Hub_requires_authentication_and_exposes_no_client_callable_push()
+    {
+        Assert.NotNull(Attribute.GetCustomAttribute(
+            typeof(NotificationHub), typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute)));
+        Assert.DoesNotContain(typeof(NotificationHub).GetMethods(),
+            m => m.Name.StartsWith("Send") || m.Name.StartsWith("Broadcast"));
     }
 }

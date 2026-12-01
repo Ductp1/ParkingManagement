@@ -11,7 +11,11 @@ namespace NotificationService.API.Hubs;
 ///  - Multiple connection cùng user → cùng 1 group, không cần track thủ công.
 ///  - Disconnect → SignalR tự rời group, không còn stale mapping.
 ///  - Nhiều server instance (scale-out) vẫn đúng nhờ SignalR backplane.
-/// Mọi SendAsync đều được await (không fire-and-forget).
+/// BẢO MẬT (fix TV6): [Authorize] chặn connection ẩn danh; identity user lấy CHỈ từ claim JWT
+/// (sub) — KHÔNG còn fallback ?userId= trên URL vì client tự khai userId để đọc hộp thư người khác.
+/// WebSocket truyền token bằng ?access_token=... (chuẩn SignalR, AuthExtensions.OnMessageReceived).
+/// Server CHỈ ĐẨY event qua IHubContext (SignalRInAppNotificationBroadcaster); hub không còn
+/// method client-gọi-được để gửi/broadcast thông báo (tránh client mạo danh server push).
 /// </summary>
 [Authorize]
 public sealed class NotificationHub : Hub
@@ -37,7 +41,8 @@ public sealed class NotificationHub : Hub
         }
         else
         {
-            _logger.LogWarning("⚠️ CONNECT WITHOUT USERID: connectionId={ConnectionId}", Context.ConnectionId);
+            // [Authorize] đảm bảo token hợp lệ; thiếu claim sub (hệ thống lạ phát token) → cắt connection.
+            throw new HubException("Connection thiếu claim sub hợp lệ trong JWT.");
         }
 
         await base.OnConnectedAsync();
@@ -60,7 +65,7 @@ public sealed class NotificationHub : Hub
         await base.OnDisconnectedAsync(exception);
     }
 
-    /// <summary>Client heartbeat (ping/pong) để keep-alive connection.</summary>
+    /// <summary>Client heartbeat (ping/pong) để keep-alive connection – không lộ dữ liệu, chỉ phản hồi caller.</summary>
     public async Task HeartbeatAsync()
     {
         var userId = GetUserIdFromContext();
@@ -68,14 +73,13 @@ public sealed class NotificationHub : Hub
         await Clients.Client(Context.ConnectionId).SendAsync("HeartbeatAck", DateTime.UtcNow);
     }
 
-    /// <summary>Trích xuất userId từ Claims (JWT) hoặc query string.</summary>
+    /// <summary>Trích xuất userId CHỈ từ Claims JWT (sub/nameid). Không đọc query string (fix TV6).</summary>
     private int GetUserIdFromContext()
     {
         var userClaim = Context.User?.FindFirst("sub")?.Value
                      ?? Context.User?.FindFirst("nameid")?.Value
                      ?? Context.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
-        // Chỉ tin claim của token đã xác thực: userId từ query cho phép nghe thông báo của người khác.
         return int.TryParse(userClaim, out var userId) ? userId : 0;
     }
 }

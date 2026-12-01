@@ -17,6 +17,13 @@ public sealed class NotificationRepository(NotificationDbContext dbContext) : IN
             .FirstOrDefaultAsync(n => n.Id == notificationId, cancellationToken);
     }
 
+    public async Task<Notification?> GetByDedupeKeyAsync(string dedupeKey, CancellationToken cancellationToken = default)
+    {
+        return await dbContext.Notifications
+            .AsNoTracking()
+            .FirstOrDefaultAsync(n => n.DedupeKey == dedupeKey, cancellationToken);
+    }
+
     public async Task<(int Total, List<Notification> Items)> GetByUserIdAsync(
         int userId,
         bool unreadOnly = false,
