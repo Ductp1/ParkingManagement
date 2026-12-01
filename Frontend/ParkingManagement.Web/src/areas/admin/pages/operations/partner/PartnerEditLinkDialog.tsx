@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { adminPartnerOnboardingApi } from '@/api/adminPartnerOnboardingApi';
 import type { PartnerApplicationDetailDto, PartnerEditLinkDto } from '@/types/adminPartnerOnboarding';
 import { AdminDialog, DialogSummary } from '../../../components/AdminDialog';
@@ -41,7 +42,7 @@ export const PartnerEditLinkDialog: React.FC<PartnerEditLinkDialogProps> = ({ ap
       await navigator.clipboard.writeText(url);
       setCopied(true);
     } catch {
-      setApiError('Could not copy automatically. Select the link and copy it.');
+      setApiError(tr('Could not copy automatically. Select the link and copy it.'));
     }
   };
 
@@ -49,27 +50,27 @@ export const PartnerEditLinkDialog: React.FC<PartnerEditLinkDialogProps> = ({ ap
     <AdminDialog
       open
       size={640}
-      title="Link for the applicant to update"
+      title={tr('Link for the applicant to update')}
       description={
         link
-          ? `Send this link to ${app.email}. It works once and expires on ${formatDateTimeIct(link.expiresAtUtc)}.`
-          : 'Creates a one-time link (valid 7 days) where the applicant fixes the application. Any earlier link stops working.'
+          ? tr('Send this link to {0}. It works once and expires on {1}.', app.email, formatDateTimeIct(link.expiresAtUtc))
+          : tr('Creates a one-time link (valid 7 days) where the applicant fixes the application. Any earlier link stops working.')
       }
-      confirmLabel={link ? 'Done' : 'Create link'}
+      confirmLabel={link ? tr('Done') : tr('Create link')}
       onConfirm={link ? onClose : create}
       onClose={onClose}
       submitting={submitting}
       error={apiError}
     >
-      <DialogSummary title={`${app.code} · ${app.businessName}`} subtitle={`Requested: ${app.infoRequestNote ?? '—'}`} />
+      <DialogSummary title={`${app.code} · ${app.businessName}`} subtitle={tr('Requested: {0}', app.infoRequestNote ?? '—')} />
       {link && (
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1">
-            <TextField label="Update link" value={url} readOnly helper="Shown only now – the server keeps a hash, not the link." />
+            <TextField label={tr('Update link')} value={url} readOnly helper={tr('Shown only now – the server keeps a hash, not the link.')} />
           </div>
           <div className="pb-6">
             <AdminButton variant="secondary" icon={copied ? 'check' : undefined} onClick={copy}>
-              {copied ? 'Copied' : 'Copy'}
+              {copied ? tr('Copied') : tr('Copy')}
             </AdminButton>
           </div>
         </div>

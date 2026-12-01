@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { adminSettlementsApi } from '@/api/adminSettlementsApi';
 import type { SettlementGenerationResultDto, SettlementListQuery, SettlementStatsDto, SettlementSummaryDto } from '@/types/adminSettlements';
 import { SettlementStatus } from '@/types/adminEnums';
@@ -39,18 +40,18 @@ const SettlementKpis: React.FC<{ stats: SettlementStatsDto | null; loading: bool
     />
   );
   return (
-    <section aria-label="Settlement indicators" className="adm-stagger-children grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
-      {tile('Draft', stats?.draft, formatNumber)}
-      {tile('Pending review', stats?.pendingReview, formatNumber)}
-      {tile('Approved', stats?.approved, formatNumber)}
-      {tile('Paid', stats?.paid, formatNumber)}
+    <section aria-label={tr('Settlement indicators')} className="adm-stagger-children grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
+      {tile(tr('Draft'), stats?.draft, formatNumber)}
+      {tile(tr('Pending review'), stats?.pendingReview, formatNumber)}
+      {tile(tr('Approved'), stats?.approved, formatNumber)}
+      {tile(tr('Paid'), stats?.paid, formatNumber)}
       <div data-testid="kpi-blocked" data-tone={(stats?.blocked ?? 0) > 0 ? 'warning' : 'default'} className="flex min-w-0">
-        {tile('Blocked', stats?.blocked, formatNumber, (stats?.blocked ?? 0) > 0 && (
-          <span className="adm-type-kpi-delta text-(--admin-status-warning-text)">Need regenerate / fixes</span>
+        {tile(tr('Blocked'), stats?.blocked, formatNumber, (stats?.blocked ?? 0) > 0 && (
+          <span className="adm-type-kpi-delta text-(--admin-status-warning-text)">{tr('Need regenerate / fixes')}</span>
         ))}
       </div>
-      {tile('Net payout in review', stats?.pendingReviewNetPayout, formatVnd)}
-      {tile('Awaiting transfer', stats?.awaitingPayoutNetPayout, formatVnd)}
+      {tile(tr('Net payout in review'), stats?.pendingReviewNetPayout, formatVnd)}
+      {tile(tr('Awaiting transfer'), stats?.awaitingPayoutNetPayout, formatVnd)}
     </section>
   );
 };
@@ -60,9 +61,7 @@ const generationMessage = (r: SettlementGenerationResultDto) => {
   const count = (o: string) => r.owners.filter((x) => x.outcome === o).length;
   const skipped = r.owners.filter((x) => x.outcome === 'Skipped');
   const reasons = [...new Set(skipped.map((x) => SKIP_REASON_LABEL[x.reason ?? ''] ?? x.reason))].join(', ');
-  return `${formatPeriod(r.periodStart, r.periodEnd)}: ${count('Created')} created, ${count('Regenerated')} regenerated, ${skipped.length} skipped${
-    reasons ? ` (${reasons})` : ''
-  }.`;
+  return tr('{0}: {1} created, {2} regenerated, {3} skipped{4}.', formatPeriod(r.periodStart, r.periodEnd), count('Created'), count('Regenerated'), skipped.length, reasons ? ` (${reasons})` : '');
 };
 
 /**
@@ -102,31 +101,31 @@ export const SettlementsPage: React.FC = () => {
     setExporting(true);
     try {
       saveFile(await adminSettlementsApi.exportList(filter), 'settlements.csv');
-      toast.show({ type: 'success', title: 'Export ready', message: 'The CSV uses the filters shown on screen (max 10,000 rows).' });
+      toast.show({ type: 'success', title: tr('Export ready'), message: tr('The CSV uses the filters shown on screen (max 10,000 rows).') });
     } catch (err: unknown) {
-      toast.show({ type: 'error', title: 'Export failed', message: actionError(err).message });
+      toast.show({ type: 'error', title: tr('Export failed'), message: actionError(err).message });
     } finally {
       setExporting(false);
     }
   };
 
   const columns: DataTableColumn<SettlementSummaryDto>[] = [
-    { key: 'owner', header: 'Owner', render: (r) => <CellTwoLine primary={ownerLabel(r.ownerProfileId, byOwner.get(r.ownerProfileId))} secondary={r.code} /> },
-    { key: 'period', header: 'Period', width: 190, render: (r) => <CellTwoLine primary={formatPeriod(r.periodStart, r.periodEnd)} secondary={r.cycle?.toLowerCase()} /> },
-    { key: 'gross', header: 'Gross', width: 115, align: 'right', render: (r) => <Money value={r.grossAmount} /> },
-    { key: 'commission', header: 'Commission', width: 110, align: 'right', render: (r) => <Money value={r.commissionAmount} /> },
-    { key: 'refunds', header: 'Refunds', width: 105, align: 'right', render: (r) => <Money value={r.refundAmount} /> },
-    { key: 'held', header: 'Held', width: 100, align: 'right', render: (r) => <Money value={r.heldAmount} /> },
-    { key: 'adjust', header: 'Adjust.', width: 100, align: 'right', render: (r) => <Money value={r.adjustmentAmount + r.carryOverAmount} /> },
-    { key: 'net', header: 'Net payout', width: 120, align: 'right', render: (r) => <Money value={r.netPayout} /> },
+    { key: 'owner', header: tr('Owner'), render: (r) => <CellTwoLine primary={ownerLabel(r.ownerProfileId, byOwner.get(r.ownerProfileId))} secondary={r.code} /> },
+    { key: 'period', header: tr('Period'), width: 190, render: (r) => <CellTwoLine primary={formatPeriod(r.periodStart, r.periodEnd)} secondary={r.cycle === 'WEEKLY' ? tr('Weekly') : r.cycle === 'MONTHLY' ? tr('Monthly') : r.cycle} /> },
+    { key: 'gross', header: tr('Gross'), width: 115, align: 'right', render: (r) => <Money value={r.grossAmount} /> },
+    { key: 'commission', header: tr('Commission'), width: 110, align: 'right', render: (r) => <Money value={r.commissionAmount} /> },
+    { key: 'refunds', header: tr('Refunds'), width: 105, align: 'right', render: (r) => <Money value={r.refundAmount} /> },
+    { key: 'held', header: tr('Held'), width: 100, align: 'right', render: (r) => <Money value={r.heldAmount} /> },
+    { key: 'adjust', header: tr('Adjust.'), width: 100, align: 'right', render: (r) => <Money value={r.adjustmentAmount + r.carryOverAmount} /> },
+    { key: 'net', header: tr('Net payout'), width: 120, align: 'right', render: (r) => <Money value={r.netPayout} /> },
     {
       key: 'status',
-      header: 'Status',
+      header: tr('Status'),
       width: 140,
       render: (r) => (
         <span className="flex flex-col gap-0.5">
           <StatusIndicator value={r.status} />
-          {r.isBlocked && <StatusIndicator tone="warning" label="Blocked" />}
+          {r.isBlocked && <StatusIndicator tone="warning" label={tr('Blocked')} />}
         </span>
       ),
     },
@@ -136,27 +135,26 @@ export const SettlementsPage: React.FC = () => {
 
   return (
     <ListScreen
-      title="Settlements"
-      subtitle={list.data ? `${formatNumber(list.data.totalCount)} settlements · one per owner per cycle` : 'One settlement per owner per cycle'}
+      title={tr('Settlements')}
+      subtitle={list.data ? tr('{0} settlements · one per owner per cycle', formatNumber(list.data.totalCount)) : tr('One settlement per owner per cycle')}
       actions={
         <>
           <AdminButton variant="onNavy" icon="download" onClick={exportCsv} disabled={exporting || list.status !== 'ready'}>
-            {exporting ? 'Exporting…' : 'Export CSV'}
+            {exporting ? tr('Exporting…') : tr('Export CSV')}
           </AdminButton>
           <AdminButton variant="onNavy" icon="plus" onClick={() => setGenerating(true)} disabled={periods.status === 'loading'}>
-            Generate
+            {tr('Generate')}
           </AdminButton>
         </>
       }
       top={
         <>
           <Banner tone="info">
-            Net payout = Gross − Refunds − Collected by owner − Commission − Held + Adjustments + Carry-over. Cash / VietQR is already with the owner, so
-            only its commission is deducted; a negative net payout is carried over. Approved periods are closed – correct them with an adjustment.
+            {tr('Net payout is what the platform still owes the owner; open a settlement to see how it was calculated.')}
           </Banner>
           {isQueryFailure(stats.status) && stats.status !== 'forbidden' && (
-            <Banner tone="danger" action={<AdminButton variant="secondary" onClick={stats.refetch}>Retry</AdminButton>}>
-              Could not load indicators (PaymentService): {stats.error?.message}
+            <Banner tone="danger" action={<AdminButton variant="secondary" onClick={stats.refetch}>{tr('Retry')}</AdminButton>}>
+              {tr('Could not load indicators:')}{' '}{stats.error?.message}
             </Banner>
           )}
           <SettlementKpis stats={stats.data} loading={stats.status === 'loading'} />
@@ -165,39 +163,39 @@ export const SettlementsPage: React.FC = () => {
       filters={
         <FilterColumn>
           <FilterPanel
-            title="Settlement status"
+            title={tr('Settlement status')}
             value={filter.status ?? ''}
             onChange={(v) => params.set({ status: v || null })}
             options={[
-              { value: '', label: 'All' },
-              { value: 'Draft', label: 'Draft', count: stats.data?.draft },
-              { value: 'PendingReview', label: 'Pending review', count: stats.data?.pendingReview },
-              { value: 'Approved', label: 'Approved', count: stats.data?.approved },
-              { value: 'Paid', label: 'Paid', count: stats.data?.paid },
+              { value: '', label: tr('All') },
+              { value: 'Draft', label: tr('Draft'), count: stats.data?.draft },
+              { value: 'PendingReview', label: tr('Pending review'), count: stats.data?.pendingReview },
+              { value: 'Approved', label: tr('Approved'), count: stats.data?.approved },
+              { value: 'Paid', label: tr('Paid'), count: stats.data?.paid },
             ]}
           />
         </FilterColumn>
       }
       toolbar={
         <ToolbarRow>
-          <SearchBox placeholder="Search settlement code or owner ID…" width={280} value={params.get('q')} onSearch={(q) => params.set({ q: q || null })} />
+          <SearchBox placeholder={tr('Search settlement code…')} width={280} value={params.get('q')} onSearch={(q) => params.set({ q: q || null })} />
           <ToolbarSelect
-            label="Period"
+            label={tr('Period')}
             width={290}
             value={filter.periodStart ?? ''}
-            options={[{ value: '', label: 'All periods' }, ...(periods.data ?? []).map((p) => ({ value: p.periodStart, label: periodOptionLabel(p) }))]}
+            options={[{ value: '', label: tr('All periods') }, ...(periods.data ?? []).map((p) => ({ value: p.periodStart, label: periodOptionLabel(p) }))]}
             onChange={(v) => params.set({ period: v || null })}
           />
           <ToolbarSelect
-            label="Blocked"
+            label={tr('Blocked')}
             width={150}
             value={params.get('blocked')}
-            options={[{ value: '', label: 'Any' }, { value: 'true', label: 'Blocked only' }, { value: 'false', label: 'Not blocked' }]}
+            options={[{ value: '', label: tr('Any') }, { value: 'true', label: tr('Blocked only') }, { value: 'false', label: tr('Not blocked') }]}
             onChange={(v) => params.set({ blocked: v || null })}
           />
           {hasFilter && (
             <AdminButton variant="ghost" className="adm-motion-fade" onClick={() => params.set({ status: null, period: null, q: null, blocked: null })}>
-              Clear filters
+              {tr('Clear filters')}
             </AdminButton>
           )}
         </ToolbarRow>
@@ -217,9 +215,9 @@ export const SettlementsPage: React.FC = () => {
             error={list.error}
             onRetry={list.refetch}
             copy={{
-              emptyTitle: hasFilter ? 'No settlements match' : 'No settlements yet',
-              emptyMessage: hasFilter ? 'Try other filters.' : 'Settlements are generated after each period ends, or use Generate.',
-              errorTitle: 'Could not load settlements',
+              emptyTitle: hasFilter ? tr('No settlements match') : tr('No settlements yet'),
+              emptyMessage: hasFilter ? tr('Try other filters.') : tr('Settlements are generated after each period ends, or use Generate.'),
+              errorTitle: tr('Could not load settlements'),
               service: 'PaymentService',
             }}
           />
@@ -238,7 +236,7 @@ export const SettlementsPage: React.FC = () => {
           onClose={() => setGenerating(false)}
           onDone={(result) => {
             setGenerating(false);
-            toast.show({ type: 'success', title: 'Generation finished', message: generationMessage(result) });
+            toast.show({ type: 'success', title: tr('Generation finished'), message: generationMessage(result) });
             refresh();
           }}
         />

@@ -8,6 +8,12 @@ const h = vi.hoisted(() => ({
   adjustments: vi.fn(), payoutAccounts: vi.fn(), createAdjustment: vi.fn(), approveAdjustment: vi.fn(), rejectAdjustment: vi.fn(),
 }));
 vi.mock('@/api/adminSettlementsApi', () => ({ adminSettlementsApi: h }));
+vi.mock('@/api/adminUsersApi', () => ({
+  adminUsersApi: {
+    list: async () => ({ items: [{ id: 3, fullName: 'Owner User' }] }),
+    getById: async () => ({ id: 3, fullName: 'Owner User', ownerProfile: { id: 1, businessName: 'Công ty Bãi Xanh' } }),
+  },
+}));
 
 const PATH = '/admin/finance/adjustments';
 const location = () => screen.getByTestId('location').textContent ?? '';
@@ -60,7 +66,7 @@ describe('AdjustmentsPage (US-080)', () => {
     const d = await openCreate();
 
     fireEvent.click(within(d).getByRole('button', { name: 'Create adjustment' }));
-    expect(await within(d).findByText('Enter the owner profile ID.')).toBeTruthy();
+    expect(await within(d).findByText('Choose a lot owner.')).toBeTruthy();
     expect(within(d).getByText('A reason is required.')).toBeTruthy();
 
     fireEvent.change(within(d).getByLabelText(/Amount/), { target: { value: '0' } });
@@ -74,8 +80,8 @@ describe('AdjustmentsPage (US-080)', () => {
     renderPage(PATH, PATH, <AdjustmentsPage />);
     const d = await openCreate();
 
-    fireEvent.change(within(d).getByLabelText(/Owner profile ID/), { target: { value: '1' } });
-    expect(await within(d).findByText('Công ty Bãi Xanh')).toBeTruthy();
+    await within(d).findByRole('option', { name: 'Công ty Bãi Xanh · Owner User' });
+    fireEvent.change(within(d).getByLabelText(/Lot owner/), { target: { value: '1' } });
     fireEvent.change(within(d).getByLabelText(/Amount/), { target: { value: '-150000' } });
     fireEvent.change(within(d).getByLabelText(/Reason/), { target: { value: ' Chargeback VNPay BK-0002 ' } });
     fireEvent.click(within(d).getByRole('button', { name: 'Create adjustment' }));
@@ -84,7 +90,7 @@ describe('AdjustmentsPage (US-080)', () => {
       expect(h.createAdjustment).toHaveBeenCalledWith({
         ownerProfileId: 1, amount: -150_000, reason: 'Chargeback VNPay BK-0002', sanctionId: null, reversesAdjustmentId: null,
       }));
-    expect(await screen.findByText('Adjustment #13 created')).toBeTruthy();
+    expect(await screen.findByText('Adjustment created')).toBeTruthy();
   });
 
   it('reverse prefills the opposite amount and links the original', async () => {
@@ -92,7 +98,7 @@ describe('AdjustmentsPage (US-080)', () => {
     renderPage(PATH, PATH, <AdjustmentsPage />);
 
     fireEvent.click(within((await screen.findByText('Commission over-charged')).closest('tr') as HTMLElement).getByRole('button', { name: 'Reverse' }));
-    const d = screen.getByRole('dialog', { name: 'Reverse adjustment #12' });
+    const d = screen.getByRole('dialog', { name: 'Reverse adjustment' });
     expect((within(d).getByLabelText(/Amount/) as HTMLInputElement).value).toBe('-20000');
     fireEvent.click(within(d).getByRole('button', { name: 'Create adjustment' }));
 
@@ -105,7 +111,7 @@ describe('AdjustmentsPage (US-080)', () => {
     renderPage(PATH, PATH, <AdjustmentsPage />);
 
     fireEvent.click(within((await screen.findByText('Chargeback BK-0002')).closest('tr') as HTMLElement).getByRole('button', { name: 'Approve' }));
-    const d = screen.getByRole('dialog', { name: /Approve adjustment #11/ });
+    const d = screen.getByRole('dialog', { name: /Approve adjustment/ });
     fireEvent.click(within(d).getByRole('button', { name: 'Approve' }));
     expect(await within(d).findByText(/không được tự duyệt/)).toBeTruthy();
 
@@ -119,7 +125,7 @@ describe('AdjustmentsPage (US-080)', () => {
     renderPage(PATH, PATH, <AdjustmentsPage />);
 
     fireEvent.click(within((await screen.findByText('Chargeback BK-0002')).closest('tr') as HTMLElement).getByRole('button', { name: 'Reject' }));
-    const d = screen.getByRole('dialog', { name: /Reject adjustment #11/ });
+    const d = screen.getByRole('dialog', { name: /Reject adjustment/ });
     fireEvent.click(within(d).getByRole('button', { name: 'Reject' }));
     expect(await within(d).findByText('A reason is required.')).toBeTruthy();
     fireEvent.change(within(d).getByRole('textbox'), { target: { value: 'Duplicate of #5' } });

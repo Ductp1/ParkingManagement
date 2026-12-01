@@ -70,18 +70,18 @@ const summary: AdminCommissionSummaryDto = {
 };
 
 describe('commissionRows', () => {
-  it('ghép theo parkingLotId; bãi chỉ có trong sổ hoa hồng → "Bãi #id", không ẩn', () => {
+  it('ghép theo parkingLotId; bãi chỉ có trong sổ hoa hồng → "Lot 9", không ẩn', () => {
     const rows = buildLotRows(rates, summary, { search: '', source: null });
     expect(rows.map((r) => r.parkingLotId)).toEqual([1, 2, 9]);
     expect(rows[0].money).toMatchObject({ commission: 0, pendingCount: 0 });                // có tỷ lệ, chưa có giao dịch
     expect(rows[1]).toMatchObject({ ownerProfileId: 8, money: { commission: 500 } });       // chủ bãi bù từ sổ hoa hồng
-    expect(rows[2]).toMatchObject({ lotName: 'Lot #9', known: false, source: 'LotContract', ownerName: 'Công ty A' });
+    expect(rows[2]).toMatchObject({ lotName: 'Lot 9', known: false, source: 'LotContract', ownerName: 'Công ty A' });
   });
 
   it('một nguồn chưa có → cột của nguồn đó null, phần còn lại vẫn có', () => {
     expect(buildLotRows(rates, null, { search: '', source: null }).every((r) => r.money === null)).toBe(true);
     const ledgerOnly = buildLotRows(null, summary, { search: '', source: null });
-    expect(ledgerOnly.map((r) => r.lotName)).toEqual(['Lot #2', 'Lot #9']);
+    expect(ledgerOnly.map((r) => r.lotName)).toEqual(['Lot 2', 'Lot 9']);
   });
 
   it('có lọc: bãi ngoài danh sách tỷ lệ chỉ hiện khi tự khớp', () => {
@@ -103,7 +103,7 @@ describe('commissionRows', () => {
   it('sắp xếp theo hoa hồng, tên (vi-VN)', () => {
     const rows = buildLotRows(rates, summary, { search: '', source: null });
     expect(sortLotRows(rows, 'commission').map((r) => r.parkingLotId)).toEqual([2, 9, 1]);
-    expect(sortLotRows(rows, 'name').map((r) => r.lotName)).toEqual(['An Bình', 'Bãi Đống Đa', 'Lot #9']);
+    expect(sortLotRows(rows, 'name').map((r) => r.lotName)).toEqual(['An Bình', 'Bãi Đống Đa', 'Lot 9']);
   });
 
   it('bỏ dấu khi tìm: "Đ" → "d"', () => expect(fold('Bãi Đống Đa')).toBe('bai dong da'));

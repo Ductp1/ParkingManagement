@@ -47,6 +47,12 @@ export const adminCommissionApi = {
   },
 
   /** Tổng hợp hoa hồng trong [fromUtc, toUtc) theo PaidAtUtc của giao dịch gốc (tối đa 366 ngày). */
-  summary: (fromUtc: string, toUtc: string, signal?: AbortSignal) =>
-    adminRequest<AdminCommissionSummaryDto>({ method: 'GET', url: SUMMARY, params: { fromUtc, toUtc }, signal }),
+  /** parkingLotIds (tối đa 200) = chỉ tính các bãi đó; bỏ trống = toàn sàn. */
+  summary: (fromUtc: string, toUtc: string, signal?: AbortSignal, parkingLotIds?: number[]) =>
+    adminRequest<AdminCommissionSummaryDto>({
+      method: 'GET',
+      url: SUMMARY,
+      params: parkingLotIds?.length ? { fromUtc, toUtc, parkingLotIds: parkingLotIds.join(',') } : { fromUtc, toUtc },
+      signal,
+    }),
 };

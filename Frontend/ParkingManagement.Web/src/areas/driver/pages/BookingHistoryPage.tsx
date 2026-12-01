@@ -10,6 +10,15 @@ import { supportApi } from '@/api/supportApi';
 import type { BookingDetailDto, BookingSummaryDto, CancellationPreviewDto } from '@/types/booking';
 import type { InvoiceDto } from '@/types/payment';
 import { BookingTableRow, type BookingItem } from '../components/BookingTableRow';
+import { useExtensionFees } from '../hooks/useExtensionFees';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
+
+const EXTEND_OPTIONS = [
+  { h: 0.5, label: '+30 phút' },
+  { h: 1, label: '+1 giờ' },
+  { h: 2, label: '+2 giờ' },
+] as const;
+const EXTEND_HOURS = EXTEND_OPTIONS.map((o) => o.h);
 
 const STATUS_LABELS: Record<string, string> = {
   PendingPayment: 'Chờ thanh toán',
@@ -177,6 +186,9 @@ export const BookingHistoryPage: React.FC = () => {
   const [extendPaymentMethod, setExtendPaymentMethod] = useState<'wallet' | 'vnpay' | 'gate'>('wallet');
   const [isSubmittingExtend, setIsSubmittingExtend] = useState<boolean>(false);
   const [extendError, setExtendError] = useState<string | null>(null);
+  const extension = useExtensionFees(activeExtendBooking?.code ?? null, EXTEND_HOURS);
+  const extensionFee = extension.fees[extendHours];
+  const vnpayEnabled = useFeatureFlag('FEATURE_VNPAY');
 
   const [activeEditBooking, setActiveEditBooking] = useState<BookingItem | null>(null);
   const [editPlate, setEditPlate] = useState<string>('');
@@ -718,11 +730,7 @@ export const BookingHistoryPage: React.FC = () => {
               <div>
                 <label className="block font-bold text-slate-700 mb-2">Chọn thời gian muốn gia hạn thêm:</label>
                 <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { h: 0.5, label: '+30 phút', fee: 15000 },
-                    { h: 1, label: '+1 giờ', fee: 30000 },
-                    { h: 2, label: '+2 giờ', fee: 60000 },
-                  ].map((opt) => (
+                  {EXTEND_OPTIONS.map((opt) => (
                     <button
                       key={opt.h}
                       type="button"
@@ -734,7 +742,9 @@ export const BookingHistoryPage: React.FC = () => {
                       }`}
                     >
                       <div className="text-sm font-bold">{opt.label}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">+{opt.fee.toLocaleString()} đ</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {extension.fees[opt.h] === undefined ? '…' : `+${extension.fees[opt.h].toLocaleString('vi-VN')} đ`}
+                      </div>
                     </button>
                   ))}
                 </div>
@@ -748,18 +758,20 @@ export const BookingHistoryPage: React.FC = () => {
                   className="w-full p-2.5 rounded-xl border border-slate-300 text-xs bg-white text-slate-800 focus:ring-2 focus:ring-indigo-500 outline-none"
                 >
                   <option value="wallet">Ví ParkMaster (Số dư: 450.000 đ - Khuyên dùng)</option>
-                  <option value="vnpay">Cổng VNPAY-QR</option>
+                  {vnpayEnabled && <option value="vnpay">Cổng VNPAY-QR</option>}
                   <option value="gate">Thanh toán trực tiếp tại bốt ra (Pay at Gate)</option>
                 </select>
               </div>
 
               <div className="p-3 bg-indigo-50/50 rounded-xl border border-indigo-100 flex items-center justify-between font-bold text-xs">
                 <span className="text-indigo-900">Phụ phí gia hạn dự kiến:</span>
-                <span className="text-base text-indigo-700">{(extendHours * 30000).toLocaleString('vi-VN')} đ</span>
+                <span className="text-base text-indigo-700">
+                  {extensionFee === undefined ? '—' : `${extensionFee.toLocaleString('vi-VN')} đ`}
+                </span>
               </div>
-              {extendError && (
+              {(extendError || extension.error) && (
                 <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-                  {extendError}
+                  {extendError || extension.error}
                 </div>
               )}
             </div>
@@ -774,7 +786,7 @@ export const BookingHistoryPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={isSubmittingExtend}
+                disabled={isSubmittingExtend || extensionFee === undefined}
                 onClick={handleConfirmExtend}
                 className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >

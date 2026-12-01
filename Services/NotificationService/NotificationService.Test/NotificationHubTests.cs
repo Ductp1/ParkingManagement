@@ -10,10 +10,8 @@ namespace NotificationService.Test;
 
 /// <summary>
 /// T-601 – Unit test NotificationHub (route /hubs/notify) THẬT: join/leave group "user-{userId}"
-/// theo claim "sub" hoặc query ?userId=, routing event chỉ tới group đúng. Context/Clients/Groups
-/// được NSubstitute thay thế (không cần server SignalR thật).
-/// LƯU Ý (gap có chủ đích, xem báo cáo): hub KHÔNG từ chối connection thiếu token – chỉ bỏ qua việc
-/// join group, nên client ẩn danh vẫn connect được nhưng sẽ KHÔNG nhận event nào.
+/// theo claim "sub", routing event chỉ tới group đúng. Context/Clients/Groups được NSubstitute thay thế
+/// (không cần server SignalR thật). Hub yêu cầu đăng nhập; userId từ query bị bỏ qua.
 /// </summary>
 public class NotificationHubTests
 {
@@ -60,19 +58,24 @@ public class NotificationHubTests
         await _groups.Received(1).AddToGroupAsync("conn-1", $"user-{userId}", Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task OnConnectedAsync_with_userId_query_joins_user_group()
+    [Fact] // Nghe thông báo của người khác bằng ?userId= không còn được.
+    public async Task OnConnectedAsync_ignores_userId_from_query()
     {
         var hub = CreateHub(userIdQuery: 7);
         await hub.OnConnectedAsync();
-        await _groups.Received(1).AddToGroupAsync("conn-1", "user-7", Arg.Any<CancellationToken>());
+        await _groups.DidNotReceiveWithAnyArgs().AddToGroupAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void Hub_requires_authentication_and_exposes_no_client_callable_push()
+    {
+        Assert.NotNull(Attribute.GetCustomAttribute(typeof(NotificationHub), typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute)));
+        Assert.DoesNotContain(typeof(NotificationHub).GetMethods(), m => m.Name.StartsWith("Send") || m.Name.StartsWith("Broadcast"));
     }
 
     [Fact]
     public async Task OnConnectedAsync_without_identity_joins_no_group()
     {
-        // Hành vi thật: connection ẩn danh được chấp nhận nhưng KHÔNG join group nào
-        // → không bao giờ nhận event (requirement "từ chối connection không token" chưa cài – xem báo cáo).
         var hub = CreateHub();
         await hub.OnConnectedAsync();
         await _groups.DidNotReceiveWithAnyArgs().AddToGroupAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -84,34 +87,5 @@ public class NotificationHubTests
         var hub = CreateHub(userIdClaim: 5);
         await hub.OnDisconnectedAsync(null);
         await _groups.Received(1).RemoveFromGroupAsync("conn-1", "user-5", Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task SendNotificationToUser_only_target_user_group_receives_event()
-    {
-        var hub = CreateHub(userIdClaim: 5);
-        var message = new NotificationMessage(99, 5, NotificationChannel.InApp, "Đặt chỗ thành công",
-            "Body", null, DateTime.UtcNow);
-
-        await hub.SendNotificationToUserAsync(5, message);
-
-        _clients.Received(1).Group("user-5");
-        _clients.DidNotReceive().Group("user-7");
-        await _proxy.Received(1).SendCoreAsync("ReceiveNotification",
-            Arg.Is<object[]>(args => args.Length == 1 && ((NotificationMessage)args[0]).NotificationId == 99),
-            Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task BroadcastNotification_reaches_all_clients()
-    {
-        var hub = CreateHub(userIdClaim: 5);
-        var message = new NotificationMessage(1, 5, NotificationChannel.Email, "T", "B", null, DateTime.UtcNow);
-
-        await hub.BroadcastNotificationAsync(message);
-
-        await _proxy.Received(1).SendCoreAsync("ReceiveNotification",
-            Arg.Is<object[]>(args => args.Length == 1 && ReferenceEquals(args[0], message)),
-            Arg.Any<CancellationToken>());
     }
 }

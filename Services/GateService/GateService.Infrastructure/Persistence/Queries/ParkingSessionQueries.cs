@@ -6,8 +6,30 @@ using ParkingManagement.SharedKernel.Rules;
 
 namespace GateService.Infrastructure.Persistence.Queries;
 
-public sealed class ParkingSessionQueries(GateDbContext db) : IParkingSessionQueries
+public sealed class ParkingSessionQueries(GateDbContext db) : IParkingSessionQueries, IAdminSessionQueries
 {
+    public async Task<AdminSessionPageDto> ListAsync(AdminSessionFilter filter, string? plateSearch, DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        var query = db.ParkingSessions.AsNoTracking();
+        if (filter.ParkingLotId is { } lotId) query = query.Where(s => s.ParkingLotId == lotId);
+        if (filter.Status is { } status) query = query.Where(s => s.Status == status);
+        if (filter.IsWalkIn is { } walkIn) query = query.Where(s => s.IsWalkIn == walkIn);
+        if (filter.Search is { } term)
+        {
+            // Mã lượt / mã booking lưu chữ hoa; biển số lưu dạng đã chuẩn hóa.
+            var code = term.ToUpperInvariant();
+            var plate = plateSearch ?? code;
+            query = query.Where(s => s.Code.Contains(code) || s.PlateNumber.Contains(plate)
+                                     || (s.BookingCode != null && s.BookingCode.Contains(code)));
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var rows = await query.OrderByDescending(s => s.EntryAtUtc).ThenByDescending(s => s.Id)
+            .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize).ToListAsync(cancellationToken);
+        return new AdminSessionPageDto(rows.Select(s => ToDto(s, nowUtc)).ToList(), filter.Page, filter.PageSize, total);
+    }
+
     public async Task<IReadOnlyList<ParkingSessionDto>> ListByLotAsync(int parkingLotId, ParkingSessionStatus? status, DateTime nowUtc,
         CancellationToken cancellationToken)
     {

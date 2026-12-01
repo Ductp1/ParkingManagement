@@ -1,16 +1,26 @@
 using ParkingManagement.ServiceDefaults.Security;
 using GateService.Application.Features.Shifts;
 using GateService.Application.Features;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ParkingManagement.SharedKernel.Enums;
 
 namespace GateService.API.Controllers;
 
+public sealed record AdminSessionQuery(int? ParkingLotId, ParkingSessionStatus? Status, bool? IsWalkIn, string? Search, int? Page, int? PageSize);
+
 [ApiController]
 [Route("api/v1/parking-sessions")]
 public sealed class ParkingSessionsController(IListLotSessionsUseCase listSessions, ILookupVehicleAtGateUseCase lookup,
-    GateAccess access, InternalApiKeyAuthenticator keys) : ControllerBase
+    IListAdminSessionsUseCase listAdminSessions, GateAccess access, InternalApiKeyAuthenticator keys) : ControllerBase
 {
+    /// <summary>GET /api/v1/gate/admin/sessions – lượt gửi mọi bãi, mọi trạng thái (Admin, chỉ đọc), mới vào trước.</summary>
+    [HttpGet("/api/v1/gate/admin/sessions")]
+    [Authorize(Policy = "RequireAdmin")]
+    public async Task<ActionResult<AdminSessionPageDto>> AdminList([FromQuery] AdminSessionQuery query, CancellationToken cancellationToken)
+        => Ok(await listAdminSessions.ExecuteAsync(new AdminSessionFilter(query.ParkingLotId, query.Status, query.IsWalkIn,
+            query.Search, query.Page ?? 1, query.PageSize ?? 20), cancellationToken));
+
     /// <summary>SupportService (hồ sơ tranh chấp) gọi bằng khóa nội bộ; người dùng chỉ xem bãi mình được quyền.</summary>
     private Task RequireReadAsync(int parkingLotId, CancellationToken ct)
         => keys.IsFrom(Request.Headers.Authorization, "SupportService") ? Task.CompletedTask : access.RequireReadAsync(parkingLotId, ct);

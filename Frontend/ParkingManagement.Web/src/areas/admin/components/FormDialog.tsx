@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { AdminDialog } from './AdminDialog';
 import { DateTimeField, SelectField, TextAreaField, TextField, ToggleField, UploadZone, type SelectOption } from './FormFields';
 
@@ -48,7 +49,7 @@ const validateFields = (fields: FormFieldSpec[], values: FormValues): Record<str
   fields.forEach((f) => {
     const v = values[f.key];
     if (f.required && f.kind !== 'toggle' && isBlank(v)) {
-      errors[f.key] = f.requiredMessage ?? (f.kind === 'upload' ? 'A file is required.' : `${f.label.replace(/\s*\(.*\)$/, '')} is required.`);
+      errors[f.key] = f.requiredMessage ?? (f.kind === 'upload' ? tr('A file is required.') : tr('{0} is required.', f.label.replace(/\s*\(.*\)$/, '')));
       return;
     }
     const custom = f.validate?.(v, values);

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tr } from '@/i18n';
 import { Link } from 'react-router-dom';
 import { CellText, DataTable, type DataTableColumn } from '../../components/DataTable';
 import { Panel } from '../../components/Panel';
@@ -57,9 +58,9 @@ const OccupancyCell: React.FC<{ active: number; capacity: number; percent: numbe
       <span className="flex items-baseline justify-between gap-2">
         <span
           className="adm-type-body-small tabular-nums text-(--admin-text-primary)"
-          title={fallback ? "Capacity is the lot's total slots (gate capacity not configured yet)" : undefined}
+          title={fallback ? tr('Capacity is the lot\'s total slots (gate capacity not configured yet)') : undefined}
         >
-          {formatNumber(active)} / {formatNumber(capacity)} slots
+          {formatNumber(active)} / {formatNumber(capacity)}{' '}{tr('slots')}
           {fallback && <span className="text-(--admin-text-secondary)">*</span>}
         </span>
         <span className={`adm-type-body-strong tabular-nums ${warning ? 'text-(--admin-status-warning-text)' : 'text-(--admin-text-primary)'}`}>
@@ -68,7 +69,7 @@ const OccupancyCell: React.FC<{ active: number; capacity: number; percent: numbe
       </span>
       <span
         role="meter"
-        aria-label={`Occupancy of ${label}`}
+        aria-label={tr('Occupancy of {0}', label)}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={width}
@@ -93,19 +94,19 @@ const LotStatusCell: React.FC<{ row: LotOccupancyRowDto }> = ({ row }) => {
     row.lotStatus !== 'Active' ? (
       <StatusIndicator tone="danger" label={lotStatusLabel(row.lotStatus)} />
     ) : row.isEmergencyStopped ? (
-      <StatusIndicator tone="danger" label="Emergency stop" />
+      <StatusIndicator tone="danger" label={tr('Emergency stop')} />
     ) : row.occupancyPercent >= OCCUPANCY_WARNING_PERCENT ? (
-      <StatusIndicator tone="warning" label="Near capacity" />
+      <StatusIndicator tone="warning" label={tr('Near capacity')} />
     ) : row.occupancyPercent >= AMPLE_BELOW_PERCENT ? (
-      <StatusIndicator tone="success" label="Normal flow" />
+      <StatusIndicator tone="success" label={tr('Normal flow')} />
     ) : (
-      <StatusIndicator tone="success" label="Ample space" />
+      <StatusIndicator tone="success" label={tr('Ample space')} />
     );
   return (
     <span className="flex flex-col gap-0.5">
       {main}
-      {row.lotStatus !== 'Active' && row.isEmergencyStopped && <span className="adm-type-body-small text-(--admin-status-danger)">Emergency stop</span>}
-      {row.instantBookingPaused && <span className="adm-type-body-small text-(--admin-text-secondary)">Instant booking paused</span>}
+      {row.lotStatus !== 'Active' && row.isEmergencyStopped && <span className="adm-type-body-small text-(--admin-status-danger)">{tr('Emergency stop')}</span>}
+      {row.instantBookingPaused && <span className="adm-type-body-small text-(--admin-text-secondary)">{tr('Instant booking paused')}</span>}
     </span>
   );
 };
@@ -116,7 +117,7 @@ const occupied = (active: number, capacity: number) => `${formatNumber(active)} 
 const LOT_COLUMNS: DataTableColumn<LotOccupancyRowDto>[] = [
   {
     key: 'name',
-    header: 'Lot',
+    header: tr('Lot'),
     // Cột tên bãi không bị các cột cố định ép hẹp: tối thiểu 200px, bảng cuộn ngang trong panel khi màn hẹp.
     render: (r) => (
       <span className="flex min-w-[200px] flex-col">
@@ -126,30 +127,30 @@ const LOT_COLUMNS: DataTableColumn<LotOccupancyRowDto>[] = [
         >
           {r.name}
         </Link>
-        <span className="adm-type-body-small text-(--admin-text-secondary)">{[r.district ?? 'Unknown district', r.city].join(', ')}</span>
+        <span className="adm-type-body-small text-(--admin-text-secondary)">{[r.district ?? tr('Unknown district'), r.city].join(', ')}</span>
       </span>
     ),
   },
   {
     key: 'occupancy',
-    header: 'Occupancy',
+    header: tr('Occupancy'),
     width: 260,
     render: (r) => (
       <OccupancyCell active={r.activeSessions} capacity={r.capacity} percent={r.occupancyPercent} label={r.name} fallback={r.capacitySource === 'parking'} />
     ),
   },
-  { key: 'integration', header: 'Integration', width: 110, render: (r) => <CellText>{integrationTierLabel(r.integrationTier)}</CellText> },
-  { key: 'status', header: 'Status', width: 170, render: (r) => <LotStatusCell row={r} /> },
+  { key: 'integration', header: tr('Integration'), width: 110, render: (r) => <CellText>{integrationTierLabel(r.integrationTier)}</CellText> },
+  { key: 'status', header: tr('Status'), width: 170, render: (r) => <LotStatusCell row={r} /> },
 ];
 
-const districtName = (r: DistrictOccupancyRowDto) => `${r.district ?? 'Unknown district'}, ${r.city}`;
+const districtName = (r: DistrictOccupancyRowDto) => `${r.district ?? tr('Unknown district')}, ${r.city}`;
 
 const DISTRICT_COLUMNS: DataTableColumn<DistrictOccupancyRowDto>[] = [
-  { key: 'district', header: 'District', render: (r) => <span className="adm-type-body-strong">{districtName(r)}</span> },
-  { key: 'lots', header: 'Lots', width: 90, align: 'right', render: (r) => formatNumber(r.lotCount) },
+  { key: 'district', header: tr('District'), render: (r) => <span className="adm-type-body-strong">{districtName(r)}</span> },
+  { key: 'lots', header: tr('Lots'), width: 90, align: 'right', render: (r) => formatNumber(r.lotCount) },
   {
     key: 'occupancy',
-    header: 'Occupancy',
+    header: tr('Occupancy'),
     width: 300,
     render: (r) => <OccupancyCell active={r.activeSessions} capacity={r.capacity} percent={r.occupancyPercent} label={districtName(r)} />,
   },
@@ -186,26 +187,26 @@ const OccupancyTables: React.FC<{ value: LotOccupancyDto; asOfUtc: string | null
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--admin-border-default) px-3 py-2">
-        <div role="group" aria-label="Show occupancy by" className="flex gap-1">
+        <div role="group" aria-label={tr('Show occupancy by')} className="flex gap-1">
           <ToggleButton pressed={view === 'lot'} onClick={() => setView('lot')}>
-            By lot
+            {tr('By lot')}
           </ToggleButton>
           <ToggleButton pressed={view === 'district'} onClick={() => setView('district')}>
-            By district
+            {tr('By district')}
           </ToggleButton>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="adm-type-body-small text-(--admin-text-secondary)">
-            All lots {occupied(value.totalActive, value.totalCapacity)} · {formatPercent(value.occupancyPercent)}
+            {tr('All lots')}{' '}{occupied(value.totalActive, value.totalCapacity)} · {formatPercent(value.occupancyPercent)}
           </span>
           <AsOfNote asOfUtc={asOfUtc} />
           <button
             type="button"
             onClick={() => setDirection((d) => (d === 'desc' ? 'asc' : 'desc'))}
-            aria-label={direction === 'desc' ? 'Sorted by occupancy, highest first. Sort lowest first' : 'Sorted by occupancy, lowest first. Sort highest first'}
+            aria-label={direction === 'desc' ? tr('Sorted by occupancy, highest first. Sort lowest first') : tr('Sorted by occupancy, lowest first. Sort highest first')}
             className="adm-type-link-small rounded-[2px] px-1 text-(--admin-brand-navy-900) hover:underline focus-visible:outline-2 focus-visible:outline-(--admin-brand-navy-900)"
           >
-            Occupancy {direction === 'desc' ? '↓' : '↑'}
+            {tr('Occupancy')}{' '}{direction === 'desc' ? '↓' : '↑'}
           </button>
         </div>
       </div>
@@ -217,7 +218,7 @@ const OccupancyTables: React.FC<{ value: LotOccupancyDto; asOfUtc: string | null
             rows={lots}
             rowKey={(r) => r.parkingLotId}
             busy={busy}
-            placeholder={<StateBlock type="empty" bare title="No live lots yet" message="Lots appear here once their KYB review is approved." />}
+            placeholder={<StateBlock type="empty" bare title={tr('No live lots yet')} message={tr('Lots appear here once their KYB review is approved.')} />}
           />
         ) : (
           <DataTable
@@ -226,13 +227,13 @@ const OccupancyTables: React.FC<{ value: LotOccupancyDto; asOfUtc: string | null
             rows={districts}
             rowKey={(r) => `${r.city}|${r.district ?? ''}`}
             busy={busy}
-            placeholder={<StateBlock type="empty" bare title="No live lots yet" message="Lots appear here once their KYB review is approved." />}
+            placeholder={<StateBlock type="empty" bare title={tr('No live lots yet')} message={tr('Lots appear here once their KYB review is approved.')} />}
           />
         )}
       </div>
       {view === 'lot' && hasFallbackCapacity && (
         <p className="adm-type-body-small m-0 px-3 py-2 text-(--admin-text-secondary)">
-          * Gate capacity not configured yet: the lot&apos;s total declared slots are used.
+          {tr('* Gate capacity not configured yet: the lot\'s total declared slots are used.')}
         </p>
       )}
     </>
@@ -242,12 +243,12 @@ const OccupancyTables: React.FC<{ value: LotOccupancyDto; asOfUtc: string | null
 export const LotOccupancyPanel: React.FC<{ widget: DashboardWidget<LotOccupancyDto> | null; busy: boolean }> = ({ widget, busy }) =>
   isHiddenWidget(widget) ? null : (
     <Panel
-    title="Live occupancy by lot"
-    description="Vehicles parked now against gate capacity · lots waiting for KYB approval are not counted"
-    action={{ label: 'All parking lots →', to: '/admin/operations/parking-lots' }}
+    title={tr('Live occupancy by lot')}
+    description={tr('Vehicles parked now against gate capacity · lots waiting for KYB approval are not counted')}
+    action={{ label: tr('All parking lots →'), to: '/admin/operations/parking-lots' }}
     padded={false}
   >
-      <WidgetBody widget={widget} label="Lot occupancy">
+      <WidgetBody widget={widget} label={tr('Lot occupancy')}>
         {(value) => <OccupancyTables value={value} asOfUtc={widget?.asOfUtc ?? null} busy={busy} />}
       </WidgetBody>
     </Panel>
@@ -261,14 +262,14 @@ const DeviceHealthRow: React.FC<{ row: GateDeviceTypeRowDto }> = ({ row }) => (
     <span className="adm-type-body-default text-(--admin-text-primary)">{deviceTypeLabel(row.deviceType)}</span>
     <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-0.5">
       <span className="adm-type-body-small tabular-nums text-(--admin-text-secondary)">
-        {formatNumber(row.online)}/{formatNumber(row.total)} online
+        {formatNumber(row.online)}/{formatNumber(row.total)}{' '}{tr('online')}
       </span>
       {row.offline > 0 ? (
-        <StatusIndicator tone="danger" label={`${formatNumber(row.offline)} offline`} />
+        <StatusIndicator tone="danger" label={tr('{0} offline', formatNumber(row.offline))} />
       ) : row.maintenance > 0 ? (
-        <StatusIndicator tone="warning" label={`${formatNumber(row.maintenance)} maintenance`} />
+        <StatusIndicator tone="warning" label={tr('{0} maintenance', formatNumber(row.maintenance))} />
       ) : (
-        <StatusIndicator tone="success" label="All online" />
+        <StatusIndicator tone="success" label={tr('All online')} />
       )}
     </span>
   </li>
@@ -276,19 +277,19 @@ const DeviceHealthRow: React.FC<{ row: GateDeviceTypeRowDto }> = ({ row }) => (
 
 export const GateDevicesPanel: React.FC<{ widget: DashboardWidget<GateDevicesDto> | null }> = ({ widget }) =>
   isHiddenWidget(widget) ? null : (
-    <Panel title="Gate device health" action={{ label: 'All devices →', to: '/admin/operations/gate-activity/devices' }} padded={false}>
-      <WidgetBody widget={widget} label="Gate devices">
+    <Panel title={tr('Gate device health')} action={{ label: tr('All devices →'), to: '/admin/operations/gate-activity/devices' }} padded={false}>
+      <WidgetBody widget={widget} label={tr('Gate devices')}>
         {(value) => (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--admin-border-default) bg-(--admin-surface-page) px-3 py-1.5">
               <span className={`adm-type-body-small ${value.offline > 0 ? 'text-(--admin-status-danger)' : 'text-(--admin-text-secondary)'}`}>
-                {value.offline > 0 ? `${formatNumber(value.offline)} offline` : 'No devices offline'} · total {formatNumber(value.total)}
+                {value.offline > 0 ? tr('{0} offline', formatNumber(value.offline)) : tr('No devices offline')}{' '}{tr('· total')}{' '}{formatNumber(value.total)}
               </span>
               <AsOfNote asOfUtc={widget?.asOfUtc ?? null} />
             </div>
             <div data-testid="gate-devices">
               {value.byType.length === 0 ? (
-                <StateBlock type="empty" bare className="min-h-0 py-6" title="No gate devices yet" message="Devices that owners register at their gates appear here." />
+                <StateBlock type="empty" bare className="min-h-0 py-6" title={tr('No gate devices yet')} message={tr('Devices that owners register at their gates appear here.')} />
               ) : (
                 <ul className="m-0 list-none p-0">
                   {value.byType.map((r) => (
@@ -306,15 +307,15 @@ export const GateDevicesPanel: React.FC<{ widget: DashboardWidget<GateDevicesDto
 // ===================== Payments by method =====================
 
 const PAYMENT_COLUMNS: DataTableColumn<PaymentMethodRowDto>[] = [
-  { key: 'method', header: 'Method', render: (r) => paymentMethodLabel(r.method) },
-  { key: 'count', header: 'Payments', width: 120, align: 'right', render: (r) => formatNumber(r.count) },
-  { key: 'gross', header: 'Gross revenue', width: 170, align: 'right', render: (r) => <span className="tabular-nums">{formatVnd(r.gross)}</span> },
+  { key: 'method', header: tr('Method'), render: (r) => paymentMethodLabel(r.method) },
+  { key: 'count', header: tr('Payments'), width: 120, align: 'right', render: (r) => formatNumber(r.count) },
+  { key: 'gross', header: tr('Gross revenue'), width: 170, align: 'right', render: (r) => <span className="tabular-nums">{formatVnd(r.gross)}</span> },
 ];
 
 export const PaymentsByMethodPanel: React.FC<{ widget: DashboardWidget<PaymentsByMethodDto> | null; busy: boolean }> = ({ widget, busy }) =>
   isHiddenWidget(widget) ? null : (
-    <Panel title="Today's payments by method" description="Totals only – no individual payments or customers" padded={false}>
-      <WidgetBody widget={widget} label="Payments by method">
+    <Panel title={tr('Today\'s payments by method')} description={tr('Totals only – no individual payments or customers')} padded={false}>
+      <WidgetBody widget={widget} label={tr('Payments by method')}>
         {(value) => (
           <>
             <div className="flex justify-end border-b border-(--admin-border-default) px-3 py-2">
@@ -327,7 +328,7 @@ export const PaymentsByMethodPanel: React.FC<{ widget: DashboardWidget<PaymentsB
                 rows={value.methods}
                 rowKey={(r) => r.method}
                 busy={busy}
-                placeholder={<StateBlock type="empty" bare title="No payments today" message="No successful payments yet today (ICT)." />}
+                placeholder={<StateBlock type="empty" bare title={tr('No payments today')} message={tr('No successful payments yet today (ICT).')} />}
               />
             </div>
           </>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { adminLayoutApi } from '@/api/adminLayoutApi';
 import { adminOperationsApi } from '@/api/adminOperationsApi';
 import { AdminButton } from '../../../components/AdminButton';
@@ -23,18 +24,18 @@ export const LayoutReviewPanel: React.FC<{ lotId: number; activeSlotCount: numbe
 }) => {
   const floors = useAdminQuery(() => loadFloors(lotId), [lotId]);
   const value = (pick: (f: { total: number; published: number }) => string) =>
-    floors.data ? pick(floors.data) : floors.status === 'loading' ? '…' : 'Could not load';
+    floors.data ? pick(floors.data) : floors.status === 'loading' ? '…' : tr('Could not load');
 
   return (
-    <Panel title="Parking layout" description="A lot needs a published layout with at least one active slot before approval">
+    <Panel title={tr('Parking layout')} description={tr('A lot needs a published layout with at least one active slot before approval')}>
       <div className="flex flex-col items-start gap-3">
         <DetailList>
-          <DetailRow label="Floors">{value((f) => formatNumber(f.total))}</DetailRow>
-          <DetailRow label="Published layouts">{value((f) => `${formatNumber(f.published)} of ${formatNumber(f.total)} floors`)}</DetailRow>
-          <DetailRow label="Active slots">{formatNumber(activeSlotCount)}</DetailRow>
+          <DetailRow label={tr('Floors')}>{value((f) => formatNumber(f.total))}</DetailRow>
+          <DetailRow label={tr('Published layouts')}>{value((f) => tr('{0} of {1} floors', formatNumber(f.published), formatNumber(f.total)))}</DetailRow>
+          <DetailRow label={tr('Active slots')}>{formatNumber(activeSlotCount)}</DetailRow>
         </DetailList>
         <AdminButton variant="secondary" icon="edit" onClick={onDesign}>
-          Design layout
+          {tr('Design layout')}
         </AdminButton>
       </div>
     </Panel>

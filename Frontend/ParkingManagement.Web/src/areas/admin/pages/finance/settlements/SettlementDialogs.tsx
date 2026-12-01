@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { useOwnerOptions } from '../../../hooks/useOwnerOptions';
 import { adminSettlementsApi } from '@/api/adminSettlementsApi';
 import type {
   OwnerPayoutAccountDto,
@@ -26,16 +28,13 @@ export const GenerateSettlementsDialog: React.FC<{
   const ended = periods.filter((p) => p.hasEnded);
   const [periodStart, setPeriodStart] = useState(ended[0]?.periodStart ?? '');
   const [owner, setOwner] = useState('');
-  const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  const ownerId = owner.trim() === '' ? null : Number(owner);
-  const ownerError = ownerId !== null && (!Number.isInteger(ownerId) || ownerId <= 0) ? 'Owner profile ID must be a positive whole number.' : null;
+  const ownerId = owner === '' ? null : Number(owner);
+  const owners = useOwnerOptions();
 
   const confirm = async () => {
-    setSubmitted(true);
-    if (ownerError) return;
     setSubmitting(true);
     setApiError(null);
     try {
@@ -49,30 +48,32 @@ export const GenerateSettlementsDialog: React.FC<{
   return (
     <AdminDialog
       open
-      title="Generate settlements"
-      description="Creates Draft settlements for an ended period, or recalculates existing Drafts. Dispute holds are loaded with your session."
+      title={tr('Generate settlements')}
+      description={tr('Creates Draft settlements for an ended period, or recalculates existing Drafts.')}
       onClose={onClose}
       onConfirm={confirm}
-      confirmLabel="Generate"
+      confirmLabel={tr('Generate')}
       submitting={submitting}
       error={apiError}
-      footerNote="Submitted / approved settlements are never changed."
+      footerNote={tr('Submitted / approved settlements are never changed.')}
     >
       <SelectField
-        label="Period"
+        label={tr('Period')}
         value={periodStart}
         onChange={setPeriodStart}
         options={ended.map((p) => ({ value: p.periodStart, label: periodOptionLabel(p) }))}
-        placeholder={ended.length === 0 ? 'Latest ended period' : undefined}
-        helper={ended.length === 0 ? 'The calendar is created on the first run – leave empty to use the latest ended period.' : undefined}
+        placeholder={ended.length === 0 ? tr('Latest ended period') : undefined}
+        helper={ended.length === 0 ? tr('The calendar is created on the first run – leave empty to use the latest ended period.') : undefined}
       />
-      <TextField
-        label="Owner profile ID (optional)"
-        type="number"
+      <SelectField
+        label={tr('Lot owner (optional)')}
         value={owner}
         onChange={setOwner}
-        placeholder="All owners with activity"
-        error={submitted ? ownerError : null}
+        placeholder={tr('All owners with activity')}
+        options={[
+          ...(owners.data ?? []).map((o) => ({ value: String(o.ownerProfileId), label: o.label })),
+        ]}
+        helper={owners.error ? tr('The owner list could not be loaded.') : undefined}
       />
     </AdminDialog>
   );
@@ -97,8 +98,8 @@ export const MarkPaidDialog: React.FC<{
   const [apiError, setApiError] = useState<string | null>(null);
 
   const paidAtIso = localInputToUtcIso(paidAt);
-  const referenceError = reference.trim() === '' ? 'A payout reference is required.' : reference.trim().length > 100 ? 'Max 100 characters.' : null;
-  const dateError = !paidAtIso ? 'Transfer date is required.' : new Date(paidAtIso).getTime() > openedAt + 5 * 60_000 ? 'Transfer date cannot be in the future.' : null;
+  const referenceError = reference.trim() === '' ? tr('A payout reference is required.') : reference.trim().length > 100 ? tr('Max 100 characters.') : null;
+  const dateError = !paidAtIso ? tr('Transfer date is required.') : new Date(paidAtIso).getTime() > openedAt + 5 * 60_000 ? tr('Transfer date cannot be in the future.') : null;
 
   const confirm = async () => {
     setSubmitted(true);
@@ -118,32 +119,32 @@ export const MarkPaidDialog: React.FC<{
   return (
     <AdminDialog
       open
-      title={`Mark ${settlement.code} as paid`}
-      description="Record the bank transfer of the net payout. This cannot be undone."
+      title={tr('Mark {0} as paid', settlement.code)}
+      description={tr('Record the bank transfer of the net payout. This cannot be undone.')}
       onClose={onClose}
       onConfirm={confirm}
-      confirmLabel="Mark as paid"
+      confirmLabel={tr('Mark as paid')}
       submitting={submitting}
       error={apiError}
     >
       <div className="rounded-[2px] border border-(--admin-border-default)">
-        <DetailRow label="Owner">{ownerLabel(settlement.ownerProfileId, account)}</DetailRow>
-        <DetailRow label="Period">{formatPeriod(settlement.periodStart, settlement.periodEnd)}</DetailRow>
-        <DetailRow label="Bank account">{bankLabel(account) ?? 'No payout account on file'}</DetailRow>
-        <DetailRow label="Net payout">
+        <DetailRow label={tr('Owner')}>{ownerLabel(settlement.ownerProfileId, account)}</DetailRow>
+        <DetailRow label={tr('Period')}>{formatPeriod(settlement.periodStart, settlement.periodEnd)}</DetailRow>
+        <DetailRow label={tr('Bank account')}>{bankLabel(account) ?? tr('No payout account on file')}</DetailRow>
+        <DetailRow label={tr('Net payout')}>
           <strong>{formatVnd(settlement.netPayout)}</strong>
         </DetailRow>
       </div>
       <TextField
-        label="Payout reference"
+        label={tr('Payout reference')}
         required
         value={reference}
         onChange={setReference}
         maxLength={100}
-        placeholder="Bank transaction ID, e.g. FT26314XYZ"
+        placeholder={tr('Bank transaction ID, e.g. FT26314XYZ')}
         error={submitted ? referenceError : null}
       />
-      <DateTimeField label="Transferred at" required value={paidAt} onChange={setPaidAt} helper="Your local time" error={submitted ? dateError : null} />
+      <DateTimeField label={tr('Transferred at')} required value={paidAt} onChange={setPaidAt} helper={tr('Your local time')} error={submitted ? dateError : null} />
     </AdminDialog>
   );
 };

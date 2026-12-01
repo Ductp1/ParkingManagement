@@ -27,7 +27,7 @@ public interface IParkingSanctionClient
 /// <summary>Thông báo in-app cho chủ bãi.</summary>
 public sealed record OwnerNotification(int UserId, string TemplateKey, string Title, string Body, string DataJson);
 
-/// <summary>US-097: NotificationService (POST /api/v1/notifications/send, chưa yêu cầu JWT – job gọi được). Lỗi như IParkingSanctionClient.</summary>
+/// <summary>US-097: NotificationService (POST /api/v1/notifications/send, khóa nội bộ – job gọi được). Lỗi như IParkingSanctionClient.</summary>
 public interface INotificationClient
 {
     Task SendAsync(OwnerNotification notification, CancellationToken cancellationToken);

@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { tr } from '@/i18n';
 import { useNavigate } from 'react-router-dom';
 import { adminKybApi } from '@/api/adminKybApi';
 import { adminLotsApi } from '@/api/adminLotsApi';
@@ -39,15 +40,15 @@ const OccupancyCell: React.FC<{ lot: AdminLotSummaryRow; row: AdminLotOccupancyR
   return (
     <CellTwoLine
       primary={`${formatNumber(parked)} / ${formatNumber(capacity)}`}
-      secondary={capacity > 0 ? `${formatPercent((parked / capacity) * 100)} full` : undefined}
+      secondary={capacity > 0 ? tr('{0} full', formatPercent((parked / capacity) * 100)) : undefined}
     />
   );
 };
 
 const FlagsCell: React.FC<{ lot: AdminLotSummaryRow }> = ({ lot }) => (
   <span className="flex flex-col gap-0.5">
-    {lot.isEmergencyStopped && <StatusIndicator tone="danger" label="Emergency stopped" />}
-    {lot.instantBookingPaused && <StatusIndicator tone="warning" label="Instant booking paused" />}
+    {lot.isEmergencyStopped && <StatusIndicator tone="danger" label={tr('Emergency stopped')} />}
+    {lot.instantBookingPaused && <StatusIndicator tone="warning" label={tr('Instant booking paused')} />}
   </span>
 );
 
@@ -65,19 +66,19 @@ const loadAllKyb = async () => {
 
 /** Bãi chờ duyệt đang ở bước nào của hồ sơ KYB. */
 const KYB_STEP: Record<string, { label: string; tone: StatusTone }> = {
-  [KybStatus.Draft]: { label: 'No KYB yet', tone: 'neutral' },
-  [KybStatus.Submitted]: { label: 'KYB submitted', tone: 'info' },
-  [KybStatus.UnderReview]: { label: 'Under review', tone: 'info' },
-  [KybStatus.NeedsMoreInfo]: { label: 'Needs more info', tone: 'warning' },
+  [KybStatus.Draft]: { label: tr('No KYB yet'), tone: 'neutral' },
+  [KybStatus.Submitted]: { label: tr('KYB submitted'), tone: 'info' },
+  [KybStatus.UnderReview]: { label: tr('Under review'), tone: 'info' },
+  [KybStatus.NeedsMoreInfo]: { label: tr('Needs more info'), tone: 'warning' },
 };
 
-const statusLabel = (status: string) => (status === KYB_REJECTED ? 'KYB rejected' : humanizeEnum(status));
+const statusLabel = (status: string) => (status === KYB_REJECTED ? tr('KYB rejected') : humanizeEnum(status));
 
 const LotStatusCell: React.FC<{ lot: AdminLotSummaryRow; kyb: Map<number, string> | null }> = ({ lot, kyb }) => {
-  if (lot.status === KYB_REJECTED) return <StatusIndicator tone="danger" label="KYB rejected" />;
+  if (lot.status === KYB_REJECTED) return <StatusIndicator tone="danger" label={tr('KYB rejected')} />;
   if (lot.status !== ParkingLotStatus.PendingApproval || !kyb) return <StatusIndicator value={String(lot.status)} />;
   const state = kyb.get(lot.parkingLotId);
-  if (!state) return <StatusIndicator tone="neutral" label="No KYB yet" />;
+  if (!state) return <StatusIndicator tone="neutral" label={tr('No KYB yet')} />;
   const step = KYB_STEP[state];
   return step ? <StatusIndicator tone={step.tone} label={step.label} /> : <StatusIndicator value={String(lot.status)} />;
 };
@@ -122,28 +123,28 @@ export const ParkingLotsListPage: React.FC = () => {
     // màn hẹp (sidebar + cột lọc cố định, audit P1-11) thì bảng cuộn ngang bên trong.
     {
       key: 'lot',
-      header: 'Lot',
+      header: tr('Lot'),
       render: (r) => (
         <span className="inline-block min-w-[160px]">
           <CellLink to={`${BASE}/${r.parkingLotId}`}>{r.name}</CellLink>
         </span>
       ),
     },
-    { key: 'area', header: 'City / district', render: (r) => <CellTwoLine primary={r.city} secondary={r.district ?? undefined} /> },
+    { key: 'area', header: tr('City / district'), render: (r) => <CellTwoLine primary={r.city} secondary={r.district ?? undefined} /> },
     ...(occupancyFailed
       ? []
       : [
           {
             key: 'occupancy',
-            header: 'Parked / capacity',
+            header: tr('Parked / capacity'),
             render: (r: AdminLotSummaryRow) =>
               occupancy.status === 'ready' ? <OccupancyCell lot={r} row={occupancyById.get(r.parkingLotId)} /> : <CellText>…</CellText>,
           },
         ]),
-    { key: 'slots', header: 'Total slots', align: 'right', render: (r) => <CellText>{formatNumber(r.totalSlots)}</CellText> },
-    { key: 'tier', header: 'Integration', render: (r) => <CellText>{humanizeEnum(String(r.integrationTier))}</CellText> },
-    { key: 'status', header: 'Status', render: (r) => <LotStatusCell lot={r} kyb={kybByLot} /> },
-    { key: 'flags', header: 'Flags', render: (r) => <FlagsCell lot={r} /> },
+    { key: 'slots', header: tr('Total slots'), align: 'right', render: (r) => <CellText>{formatNumber(r.totalSlots)}</CellText> },
+    { key: 'tier', header: tr('Integration'), render: (r) => <CellText>{humanizeEnum(String(r.integrationTier))}</CellText> },
+    { key: 'status', header: tr('Status'), render: (r) => <LotStatusCell lot={r} kyb={kybByLot} /> },
+    { key: 'flags', header: tr('Flags'), render: (r) => <FlagsCell lot={r} /> },
   ];
 
   const placeholder = (() => {
@@ -151,9 +152,9 @@ export const ParkingLotsListPage: React.FC = () => {
       case 'loading':
         return <StateBlock type="loading" bare />;
       case 'empty':
-        return <StateBlock type="empty" title="No parking lots yet" message="Lots appear here after an owner registers them." bare />;
+        return <StateBlock type="empty" title={tr('No parking lots yet')} message={tr('Lots appear here after an owner registers them.')} bare />;
       case 'forbidden':
-        return <StateBlock type="noPermission" message="Only administrators can view all parking lots." bare />;
+        return <StateBlock type="noPermission" message={tr('Only administrators can view all parking lots.')} bare />;
       case 'notFound':
       case 'offline':
       case 'sessionExpired':
@@ -163,15 +164,15 @@ export const ParkingLotsListPage: React.FC = () => {
         return (
           <StateBlock
             type="error"
-            title="Could not load parking lots"
-            message={summary.error?.problem ? summary.error.message : 'The lot list could not be loaded. Try again.'}
+            title={tr('Could not load parking lots')}
+            message={summary.error?.problem ? summary.error.message : tr('The lot list could not be loaded. Try again.')}
             onRetry={summary.refetch}
             bare
           />
         );
       default:
         return filtered.length === 0 ? (
-          <StateBlock type="empty" title="No lots match these filters" message="Change or clear the filters to see more lots." bare />
+          <StateBlock type="empty" title={tr('No lots match these filters')} message={tr('Change or clear the filters to see more lots.')} bare />
         ) : null;
     }
   })();
@@ -180,37 +181,37 @@ export const ParkingLotsListPage: React.FC = () => {
 
   return (
     <ListScreen
-      title="Parking Lots"
+      title={tr('Parking Lots')}
       subtitle={
         ready && summary.data
-          ? `${formatNumber(lotCount)} ${lotCount === 1 ? 'lot' : 'lots'} · updated ${formatTimeIct(summary.data.asOfUtc)}`
+          ? tr('{0} {1} · updated {2}', formatNumber(lotCount), lotCount === 1 ? tr('lot') : tr('lots'), formatTimeIct(summary.data.asOfUtc))
           : undefined
       }
       top={
         ready && (occupancyFailed || kybFailed) ? (
           <>
-            {occupancyFailed && <Banner tone="warning">Live occupancy could not be loaded, so the parked / capacity column is hidden.</Banner>}
-            {kybFailed && <Banner tone="warning">KYB applications could not be loaded, so rejected lots still show as pending approval.</Banner>}
+            {occupancyFailed && <Banner tone="warning">{tr('Live occupancy could not be loaded, so the parked / capacity column is hidden.')}</Banner>}
+            {kybFailed && <Banner tone="warning">{tr('KYB applications could not be loaded, so rejected lots still show as pending approval.')}</Banner>}
           </>
         ) : undefined
       }
       filters={
         <FilterColumn>
           <FilterPanel
-            title="Lot status"
+            title={tr('Lot status')}
             value={filters.status}
             onChange={(v) => params.set({ status: v || null })}
             options={[
-              { value: '', label: 'All', count: ready ? filterLots(lots, filters, 'status').length : null },
+              { value: '', label: tr('All'), count: ready ? filterLots(lots, filters, 'status').length : null },
               ...LOT_STATUSES.map((s) => ({ value: s, label: statusLabel(s), count: ready ? statusCounts[s] : null })),
             ]}
           />
           <FilterPanel
-            title="Flags"
+            title={tr('Flags')}
             value={filters.flag}
             onChange={(v) => params.set({ flag: v || null })}
             options={[
-              { value: '', label: 'Any', count: ready ? filterLots(lots, filters, 'flag').length : null },
+              { value: '', label: tr('Any'), count: ready ? filterLots(lots, filters, 'flag').length : null },
               ...LOT_FLAGS.map((f) => ({ value: f.value, label: f.label, count: ready ? flagCounts[f.value] : null })),
             ]}
           />
@@ -218,19 +219,19 @@ export const ParkingLotsListPage: React.FC = () => {
       }
       toolbar={
         <ToolbarRow>
-          <SearchBox placeholder="Search lot, city or district…" value={filters.search} onSearch={(q) => params.set({ q: q || null })} />
+          <SearchBox placeholder={tr('Search lot, city or district…')} value={filters.search} onSearch={(q) => params.set({ q: q || null })} />
           <ToolbarSelect
-            label="City"
+            label={tr('City')}
             value={filters.city}
             onChange={(v) => params.set({ city: v || null })}
-            options={[{ value: '', label: 'All' }, ...cities.map((c) => ({ value: c, label: c }))]}
+            options={[{ value: '', label: tr('All') }, ...cities.map((c) => ({ value: c, label: c }))]}
           />
           <ToolbarSelect
-            label="Integration"
+            label={tr('Integration')}
             value={filters.tier}
             width={170}
             onChange={(v) => params.set({ tier: v || null })}
-            options={[{ value: '', label: 'All' }, ...tiers.map((t) => ({ value: t, label: humanizeEnum(t) }))]}
+            options={[{ value: '', label: tr('All') }, ...tiers.map((t) => ({ value: t, label: humanizeEnum(t) }))]}
           />
           {hasFilter && (
             <button
@@ -238,7 +239,7 @@ export const ParkingLotsListPage: React.FC = () => {
               onClick={() => params.set({ status: null, flag: null, city: null, tier: null, q: null })}
               className="adm-type-link-default adm-tr-colors h-8 px-2 text-(--admin-brand-navy-900) hover:underline"
             >
-              Clear filters
+              {tr('Clear filters')}
             </button>
           )}
         </ToolbarRow>

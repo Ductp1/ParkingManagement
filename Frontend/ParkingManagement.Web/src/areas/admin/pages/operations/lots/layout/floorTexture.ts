@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import type { LayoutCellDto } from '@/types/ownerLayout';
 import {
   DIRECTION_STEP,
@@ -182,7 +183,7 @@ export const paintFloor = (model: LayoutModel, showState: boolean, openings: Lay
       ctx.fillRect(c.x * px + px * 0.08, c.y * px + px * 0.08, c.widthCells * px - px * 0.16, c.heightCells * px - px * 0.16);
       ctx.fillStyle = PAINT;
       ctx.font = `bold ${Math.round(px * 0.34)}px sans-serif`;
-      ctx.fillText(c.type === 'entry' ? 'IN' : 'OUT', (c.x + c.widthCells / 2) * px, (c.y + c.heightCells / 2) * px);
+      ctx.fillText(c.type === 'entry' ? tr('IN') : tr('OUT'), (c.x + c.widthCells / 2) * px, (c.y + c.heightCells / 2) * px);
     }
   }
   // Lỗ thông tầng chỗ ramp xuyên qua sàn (vật liệu dùng alphaTest nên phần trong suốt không vẽ).

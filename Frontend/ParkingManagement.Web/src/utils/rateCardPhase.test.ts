@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { neverPriced, rateCardPhase, vnMidnightIso, vnToday } from './rateCardPhase';
+import { neverPriced, rateCardPhase, vnMidnightIso, vnToday, earliestEffectiveDate } from './rateCardPhase';
 
 const now = new Date('2026-11-29T15:30:00Z'); // 22:30 ngày 29/11 giờ VN
 const card = (from: string, isActive = true, to: string | null = null) => ({ isActive, effectiveFromUtc: from, effectiveToUtc: to });
@@ -26,5 +26,15 @@ describe('Vietnam dates', () => {
   });
   it('today follows Vietnam time even when UTC is still the previous day', () => {
     expect(vnToday(new Date('2026-11-29T18:00:00Z'))).toBe('2026-11-30');
+  });
+});
+
+describe('earliestEffectiveDate', () => {
+  it.each([
+    ['2026-12-01T04:59:00Z', '2026-12-02'], // 11:59 giờ VN → ngày mai (cách hơn 12 giờ)
+    ['2026-12-01T05:00:00Z', '2026-12-02'], // đúng 12:00 → còn đủ 12 giờ
+    ['2026-12-01T07:19:00Z', '2026-12-03'], // 14:19 → ngày mai không đủ 12 giờ
+  ])('%s → %s', (now, expected) => {
+    expect(earliestEffectiveDate(new Date(now))).toBe(expected);
   });
 });

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { tr } from '@/i18n';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -241,24 +242,24 @@ const Layout3DView: React.FC<Layout3DViewProps> = ({ floors, activeFloorId, show
   const missing = broken.filter((name) => decorations.some((d) => d.fileName === name));
 
   if (failed) {
-    return <StateBlock type="error" title="3D view unavailable" message="This browser cannot draw 3D graphics (WebGL). Use the 2D view." />;
+    return <StateBlock type="error" title={tr('3D view unavailable')} message={tr('This browser cannot draw 3D graphics (WebGL). Use the 2D view.')} />;
   }
   return (
     <div className="flex flex-col gap-2">
-      {missing.length > 0 && <Banner tone="warning">{`Could not load: ${missing.join(', ')}. The rest of the lot is shown.`}</Banner>}
-      <div role="group" aria-label="Camera" className="flex flex-wrap items-center gap-1">
+      {missing.length > 0 && <Banner tone="warning">{tr('Could not load: {0}. The rest of the lot is shown.', missing.join(', '))}</Banner>}
+      <div role="group" aria-label={tr('Camera')} className="flex flex-wrap items-center gap-1">
         {(Object.keys(VIEWS) as ViewName[]).map((view) => (
           <AdminButton key={view} variant="secondary" onClick={() => stageRef.current?.frame(view)}>
-            {view === 'front' ? 'Reset view' : humanizeEnum(view.charAt(0).toUpperCase() + view.slice(1))}
+            {view === 'front' ? tr('Reset view') : humanizeEnum(view.charAt(0).toUpperCase() + view.slice(1))}
           </AdminButton>
         ))}
-        <span className="adm-type-body-small ml-2 text-(--admin-text-secondary)">Drag to rotate, scroll to zoom, hover a slot for details.</span>
+        <span className="adm-type-body-small ml-2 text-(--admin-text-secondary)">{tr('Drag to rotate, scroll to zoom, hover a slot for details.')}</span>
       </div>
       <div className="relative">
         <div
           ref={hostRef}
           role="img"
-          aria-label="3D model of the parking lot. The 2D view lists the same slots."
+          aria-label={tr('3D model of the parking lot. The 2D view lists the same slots.')}
           onPointerMove={onPointerMove}
           onPointerLeave={() => setHover(null)}
           className="h-[480px] w-full overflow-hidden border border-(--admin-border-default)"
@@ -273,7 +274,7 @@ const Layout3DView: React.FC<Layout3DViewProps> = ({ floors, activeFloorId, show
               {[
                 showState && hover.cell.state ? humanizeEnum(hover.cell.state) : null,
                 hover.cell.slotType ? humanizeEnum(hover.cell.slotType) : null,
-                hover.cell.maxVehicleType ? `up to ${humanizeEnum(hover.cell.maxVehicleType)}` : null,
+                hover.cell.maxVehicleType ? tr('up to {0}', humanizeEnum(hover.cell.maxVehicleType)) : null,
               ]
                 .filter(Boolean)
                 .join(' · ')}

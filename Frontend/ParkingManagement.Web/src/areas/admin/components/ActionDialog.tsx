@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { AdminDialog } from './AdminDialog';
 import { TextAreaField } from './FormFields';
 
@@ -52,9 +53,9 @@ export const ActionDialog: React.FC<ActionDialogProps> = ({
   const trimmed = text.trim();
   const fieldError =
     field?.required && trimmed === ''
-      ? field.requiredMessage ?? `${field.label} is required.`
+      ? field.requiredMessage ?? tr('{0} is required.', field.label)
       : field?.minLength && trimmed !== '' && trimmed.length < field.minLength
-        ? `Use at least ${field.minLength} characters.`
+        ? tr('Use at least {0} characters.', field.minLength)
         : null;
 
   const close = () => {

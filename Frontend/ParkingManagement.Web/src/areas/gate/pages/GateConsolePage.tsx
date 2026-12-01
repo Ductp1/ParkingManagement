@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { Link } from 'react-router-dom';
 import { gateApi, type CheckOutResultDto, type ExitFeeQuoteDto, type GateNoShowCandidateDto, type ShiftBookingItemDto } from '@/api/gateApi';
 import { ownerStaffApi } from '@/api/ownerStaffApi';
@@ -47,6 +48,8 @@ const bookingBadge = (b: ShiftBookingItemDto): { label: string; cls: string } =>
 };
 
 export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ view = 'console' }) => {
+  // Admin tắt nhận diện biển số → bỏ nút quét biển, nhân viên nhập tay.
+  const lprEnabled = useFeatureFlag('FEATURE_AI_LPR');
   const user = useAppSelector((s) => s.auth.user);
   const token = useAppSelector((s) => s.auth.token);
   const roles = user?.roles?.length ? user.roles : user ? [user.role] : [];
@@ -418,9 +421,11 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
               <span className="material-symbols-outlined text-blue-600">login</span>
               LÀN VÀO (INBOUND CHECK-IN #01)
             </h2>
+            {lprEnabled && (
             <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
               CAMERA ANPR SẴN SÀNG
             </span>
+            )}
           </div>
 
           {scanner?.target === 'inbound' ? (
@@ -431,7 +436,9 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
               onClose={() => setScanner(null)}
             />
           ) : (
-            <LaneCameraIdle hint="Bấm QUÉT QR VÉ hoặc QUÉT BIỂN SỐ bên dưới để bật camera." />
+            <LaneCameraIdle
+              hint={lprEnabled ? 'Bấm QUÉT QR VÉ hoặc QUÉT BIỂN SỐ bên dưới để bật camera.' : 'Bấm QUÉT QR VÉ bên dưới để bật camera.'}
+            />
           )}
 
           <div className="grid grid-cols-2 gap-2">
@@ -456,6 +463,7 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
                 QUÉT QR VÉ ĐẶT CHỖ
               </button>
             )}
+            {lprEnabled && (
             <button
               onClick={() => setScanner({ mode: 'plate', target: 'inbound' })}
               className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
@@ -465,6 +473,7 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
               <span className="material-symbols-outlined text-[18px]">directions_car</span>
               QUÉT BIỂN SỐ
             </button>
+            )}
           </div>
 
           <div className="flex gap-2">
@@ -502,9 +511,11 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
               <span className="material-symbols-outlined text-amber-600">logout</span>
               LÀN RA (OUTBOUND CHECK-OUT #02)
             </h2>
+            {lprEnabled && (
             <span className="text-xs font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
               CAMERA ANPR SẴN SÀNG
             </span>
+            )}
           </div>
 
           {scanner?.target === 'outbound' ? (
@@ -515,9 +526,12 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
               onClose={() => setScanner(null)}
             />
           ) : (
-            <LaneCameraIdle hint="Bấm QUÉT BIỂN SỐ bên dưới để bật camera." />
+            <LaneCameraIdle
+              hint={lprEnabled ? 'Bấm QUÉT BIỂN SỐ bên dưới để bật camera.' : 'Nhận diện biển số đang tắt, nhập biển số bên dưới.'}
+            />
           )}
 
+          {lprEnabled && (
           <button
             onClick={() => setScanner({ mode: 'plate', target: 'outbound' })}
             className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
@@ -527,6 +541,7 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
             <span className="material-symbols-outlined text-[18px]">directions_car</span>
             QUÉT BIỂN SỐ
           </button>
+          )}
 
           <div className="flex gap-2">
             <input

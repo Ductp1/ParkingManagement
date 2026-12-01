@@ -10,9 +10,13 @@ import { parkingApi } from '@/api/parkingApi';
 import { bookingApi } from '@/api/bookingApi';
 import { paymentApi } from '@/api/paymentApi';
 import type { BookingDetailDto } from '@/types/booking';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
+import { useParkingQuote } from '../hooks/useParkingQuote';
+import { useFromPrices } from '../hooks/useFromPrices';
+import { useNearbyLots } from '../hooks/useNearbyLots';
+import { QuoteLines } from '../components/QuoteLines';
 import type { AppliedPromotionDto, VietQrPaymentDto } from '@/types/payment';
 import type {
-  ParkingLotSearchItemDto,
   FloorLayoutDto,
   LayoutCellDto,
   ParkingLotHierarchyDto,
@@ -168,7 +172,8 @@ export const SmartParkingFinderPage: React.FC = () => {
     lat: 10.7769,
     lng: 106.7009,
   });
-  const [isLocatingGps, setIsLocatingGps] = useState<boolean>(false);
+  // Chờ GPS trả lời (được hoặc không) rồi mới tìm bãi, để không hiện danh sách quanh điểm mặc định.
+  const [isLocatingGps, setIsLocatingGps] = useState<boolean>(() => Boolean(navigator.geolocation));
   const [gpsStatusText, setGpsStatusText] = useState<string>('Vị trí trung tâm TP.HCM');
 
   // 2. Bộ lọc tìm kiếm
@@ -178,8 +183,6 @@ export const SmartParkingFinderPage: React.FC = () => {
   const [onlyEvCharging, setOnlyEvCharging] = useState<boolean>(false);
 
   // 3. Danh sách bãi xe thực tế từ Backend
-  const [parkingLots, setParkingLots] = useState<ParkingLotSearchItemDto[]>([]);
-  const [isLoadingLots, setIsLoadingLots] = useState<boolean>(true);
   const [selectedLotId, setSelectedLotId] = useState<number | null>(null);
 
   // 4. Phân trang danh sách bãi xe (3 bãi / trang để không bị cuộn dài)
@@ -206,8 +209,6 @@ export const SmartParkingFinderPage: React.FC = () => {
 
   // 7. Modal Checkout (Dịch vụ tiện ích & Phương thức thanh toán thật)
   const [showCheckoutModal, setShowCheckoutModal] = useState<boolean>(false);
-  const [hasEvService, setHasEvService] = useState<boolean>(false);
-  const [hasWashService, setHasWashService] = useState<boolean>(false);
   const [paymentMethod, setPaymentMethod] = useState<'gate' | 'vnpay' | 'vietqr'>('gate');
   const [bookingNote, setBookingNote] = useState<string>('');
   const [isBookingSubmitting, setIsBookingSubmitting] = useState<boolean>(false);
@@ -218,7 +219,6 @@ export const SmartParkingFinderPage: React.FC = () => {
   const [endAtLocal, setEndAtLocal] = useState<string>(() =>
     toLocalInput(new Date(Date.now() + 3 * 60 * 60 * 1000))
   );
-  const [quoteFinalAmount, setQuoteFinalAmount] = useState<number | null>(null);
 
   // UI-13: Mã khuyến mãi (PromotionService thật)
   const [voucherInput, setVoucherInput] = useState<string>('');
@@ -277,40 +277,22 @@ export const SmartParkingFinderPage: React.FC = () => {
   // ==========================================
   // LIFECYCLE 2: FETCH REAL PARKING LOTS TỪ BACKEND API
   // ==========================================
-  const fetchParkingLots = useCallback(async () => {
-    setIsLoadingLots(true);
-    try {
-      const data = await parkingApi.search({
-        lat: coords.lat,
-        lng: coords.lng,
-        radiusKm,
-        vehicleHeightCm: vehicleHeightFilter > 0 ? vehicleHeightFilter : undefined,
-        limit: 30,
-      });
+  const { lots: parkingLots, isLoading: isLoadingLots } = useNearbyLots(
+    coords.lat,
+    coords.lng,
+    radiusKm,
+    vehicleHeightFilter,
+    isLocatingGps
+  );
 
-      if (data && data.length > 0) {
-        const formatted = data.map((l, idx) => ({
-          ...l,
-          pricePerHour: l.pricePerHour || (idx % 2 === 0 ? 30000 : 25000),
-        }));
-        setParkingLots(formatted);
-        setSelectedLotId((prev) => (formatted.some((l) => l.id === prev) ? prev : formatted[0].id));
-      } else {
-        setParkingLots([]);
-        setSelectedLotId(null);
-      }
-    } catch (err) {
-      console.error('Lỗi khi tải danh sách bãi xe:', err);
-      setParkingLots([]);
-      setSelectedLotId(null);
-    } finally {
-      setIsLoadingLots(false);
-    }
-  }, [coords.lat, coords.lng, radiusKm, vehicleHeightFilter]);
-
+  // Bãi đang chọn không còn trong kết quả mới → chọn bãi đầu danh sách.
   useEffect(() => {
-    fetchParkingLots();
-  }, [fetchParkingLots]);
+    if (isLoadingLots) return;
+    setSelectedLotId((prev) => (parkingLots.some((l) => l.id === prev) ? prev : (parkingLots[0]?.id ?? null)));
+  }, [parkingLots, isLoadingLots]);
+
+  const fromPrice = useFromPrices(parkingLots.map((l) => l.id));
+  const vnpayEnabled = useFeatureFlag('FEATURE_VNPAY');
 
   // ==========================================
   // BUSINESS LOGIC: BỘ XẾP HẠNG "CÒN CHỖ > GẦN NHẤT"
@@ -596,6 +578,10 @@ export const SmartParkingFinderPage: React.FC = () => {
     let isMounted = true;
     const lotId = currentSelectedLot.id;
 
+    // Mở lại / đổi bãi thì tải sơ đồ mới: trạng thái ô thay đổi theo đặt chỗ và xe vào ra.
+    layoutCacheRef.current = {};
+    hierarchyCacheRef.current = {};
+
     const loadLotHierarchy = async () => {
       let hierarchy = hierarchyCacheRef.current[lotId];
       if (!hierarchy) {
@@ -756,7 +742,6 @@ export const SmartParkingFinderPage: React.FC = () => {
             });
             const nearest = availCells[0];
             setSelectedSlotCode(nearest.code ?? null);
-            setHasEvService(nearest.slotType === 'EVCharging');
             setSlotConflictNotice(
               `Ô ${affectedCode} vừa được khách khác đặt — hệ thống đã tự động chuyển bạn sang ô trống gần nhất: ${nearest.code}.`
             );
@@ -784,9 +769,6 @@ export const SmartParkingFinderPage: React.FC = () => {
       return;
     }
     setSelectedSlotCode(cell.code ?? null);
-    if (cell.slotType === 'EVCharging') {
-      setHasEvService(true);
-    }
   };
 
   const activeCar = vehicles.find((v) => v.isDefault) || vehicles[0];
@@ -803,38 +785,26 @@ export const SmartParkingFinderPage: React.FC = () => {
     Math.ceil((new Date(endAtLocal).getTime() - new Date(startAtLocal).getTime()) / 3600000)
   );
 
-  useEffect(() => {
-    if (!showCheckoutModal || !currentSelectedLot || !startAtLocal || !endAtLocal) return;
-    if (new Date(endAtLocal).getTime() <= new Date(startAtLocal).getTime()) return;
-    let cancelled = false;
-    bookingApi
-      .getQuote(
-        currentSelectedLot.id,
-        vehicleTypeStr,
-        new Date(startAtLocal).toISOString(),
-        new Date(endAtLocal).toISOString()
-      )
-      .then((q) => {
-        if (!cancelled) setQuoteFinalAmount(q.finalAmount);
-      })
-      .catch(() => {
-        if (!cancelled) setQuoteFinalAmount(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [showCheckoutModal, currentSelectedLot, startAtLocal, endAtLocal, vehicleTypeStr]);
-
-  const baseParkingFee = quoteFinalAmount ?? (currentSelectedLot?.pricePerHour || 30000) * durationHours;
-  const evFee = hasEvService ? 50000 : 0;
-  const washFee = hasWashService ? 80000 : 0;
-  const subTotalAmount = Math.max(0, baseParkingFee + evFee + washFee);
+  const { quote, error: quoteError, isLoading: isQuoting } = useParkingQuote(
+    currentSelectedLot?.id,
+    vehicleTypeStr,
+    startAtLocal,
+    endAtLocal,
+    showCheckoutModal
+  );
   const voucherDiscount = appliedVoucher ? appliedVoucher.discountAmount : 0;
-  const totalAmount = Math.max(0, subTotalAmount - voucherDiscount);
+  const totalAmount = quote ? Math.max(0, quote.finalAmount - voucherDiscount) : null;
+  const selectedPayment = paymentMethod === 'vnpay' && !vnpayEnabled ? 'gate' : paymentMethod;
+
+  // Mã đã áp dụng tính theo giá cũ → đổi giá thì phải áp dụng lại.
+  useEffect(() => {
+    setAppliedVoucher(null);
+    setVoucherMessage(null);
+  }, [quote?.finalAmount]);
 
   // UI-13: Áp dụng mã khuyến mãi thật qua PaymentService (POST /api/v1/promotions/apply)
   const handleApplyVoucher = async () => {
-    if (!currentSelectedLot) return;
+    if (!currentSelectedLot || !quote) return;
     const code = voucherInput.trim().toUpperCase();
     if (!code) {
       setVoucherMessage({ text: 'Vui lòng nhập mã khuyến mãi', isError: true });
@@ -846,7 +816,7 @@ export const SmartParkingFinderPage: React.FC = () => {
       const applied = await paymentApi.applyPromotion({
         code,
         parkingLotId: currentSelectedLot.id,
-        originalAmount: subTotalAmount,
+        originalAmount: quote.finalAmount,
       });
       setAppliedVoucher(applied);
       setVoucherMessage({
@@ -881,7 +851,7 @@ export const SmartParkingFinderPage: React.FC = () => {
   };
 
   const handleConfirmCheckout = async () => {
-    if (!currentSelectedLot || !selectedSlotCode) return;
+    if (!currentSelectedLot || !selectedSlotCode || !quote) return;
     setBookingError(null);
     setPaymentInitError(null);
     setVietQrData(null);
@@ -921,12 +891,12 @@ export const SmartParkingFinderPage: React.FC = () => {
         allocationMode: 'Dynamic',
         startAtUtc: new Date(startAtLocal).toISOString(),
         endAtUtc: new Date(endAtLocal).toISOString(),
-        totalAmount,
         promotionCode: appliedVoucher?.code ?? null,
         requiresOwnerApproval: false,
-        payAtGate: paymentMethod === 'gate',
+        payAtGate: selectedPayment === 'gate',
       });
       setBookingResult(result);
+      if (selectedFloorId) delete layoutCacheRef.current[selectedFloorId];
       if (selectedSlotObj) {
         setFloorLayout((prev) =>
           prev
@@ -956,7 +926,7 @@ export const SmartParkingFinderPage: React.FC = () => {
       }
 
       // 2. Khởi tạo thanh toán sandbox thật nếu chọn VNPAY hoặc VietQR
-      if (paymentMethod === 'vnpay') {
+      if (selectedPayment === 'vnpay') {
         try {
           const vnpay = await paymentApi.createVnpayPayment({
             bookingId: result.id,
@@ -964,7 +934,7 @@ export const SmartParkingFinderPage: React.FC = () => {
             parkingLotId: currentSelectedLot.id,
             ownerProfileId,
             userId,
-            amount: totalAmount,
+            amount: result.totalAmount,
           });
           window.location.href = vnpay.paymentUrl;
           return;
@@ -977,7 +947,7 @@ export const SmartParkingFinderPage: React.FC = () => {
               'Đã tạo booking nhưng chưa khởi tạo được cổng VNPAY — bạn có thể thanh toán lại từ Lịch sử đặt chỗ.'
           );
         }
-      } else if (paymentMethod === 'vietqr') {
+      } else if (selectedPayment === 'vietqr') {
         try {
           const qr = await paymentApi.createVietQrPayment({
             bookingId: result.id,
@@ -985,7 +955,7 @@ export const SmartParkingFinderPage: React.FC = () => {
             parkingLotId: currentSelectedLot.id,
             ownerProfileId,
             userId,
-            amount: totalAmount,
+            amount: result.totalAmount,
             bankBin: '970436',
             bankAccountNumber: '1012345678',
             bankAccountName: 'PARKMASTER VIETNAM',
@@ -1332,7 +1302,7 @@ export const SmartParkingFinderPage: React.FC = () => {
                       </div>
 
                       <span className="font-extrabold text-blue-700">
-                        {(lot.pricePerHour ?? 30000).toLocaleString('vi-VN')} đ/h
+                        {fromPrice(lot.id)}
                       </span>
                     </div>
                   </div>
@@ -1608,7 +1578,7 @@ export const SmartParkingFinderPage: React.FC = () => {
                           </span>
                           <span className="text-slate-300">•</span>
                           <span className="font-extrabold text-blue-700">
-                            {(currentSelectedLot.pricePerHour ?? 30000).toLocaleString('vi-VN')} đ/h
+                            {fromPrice(currentSelectedLot.id)}
                           </span>
                         </div>
 
@@ -1826,7 +1796,7 @@ export const SmartParkingFinderPage: React.FC = () => {
                       )}
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      Giá gửi xe: {(currentSelectedLot.pricePerHour ?? 30000).toLocaleString('vi-VN')} đ/h • Giữ chỗ tối đa 15 phút
+                      Giá gửi xe: {fromPrice(currentSelectedLot.id)} • Giữ chỗ tối đa 15 phút
                     </p>
                   </div>
 
@@ -1903,70 +1873,6 @@ export const SmartParkingFinderPage: React.FC = () => {
                 </span>
               </div>
 
-              {/* Dịch vụ tiện ích cộng thêm */}
-              <div className="flex flex-col gap-2">
-                <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[16px] text-blue-600">tune</span>
-                  <span>Dịch vụ tiện ích cộng thêm</span>
-                </span>
-
-                <div className="space-y-2">
-                  {/* EV Fast-charge */}
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-slate-100/80 cursor-pointer border border-slate-200 transition-colors">
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        checked={hasEvService}
-                        onChange={(e) => setHasEvService(e.target.checked)}
-                        className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
-                      />
-                      <div>
-                        <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                          <span>Sạc nhanh xe điện Fast-charge 120kW</span>
-                          <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.2 rounded font-bold">EV</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500">Tự động kích hoạt nguồn điện tại trụ ô {selectedSlotCode}</p>
-                      </div>
-                    </div>
-                    <span className="font-bold text-blue-600 whitespace-nowrap">+50.000 đ</span>
-                  </label>
-
-                  {/* Car wash */}
-                  <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-slate-100/80 cursor-pointer border border-slate-200 transition-colors">
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        checked={hasWashService}
-                        onChange={(e) => setHasWashService(e.target.checked)}
-                        className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
-                      />
-                      <div>
-                        <div className="font-bold text-slate-800">Rửa xe bọt tuyết &amp; Hút bụi nội thất VIP</div>
-                        <p className="text-[11px] text-slate-500">Kỹ thuật viên phục vụ tại chỗ trước giờ nhận xe</p>
-                      </div>
-                    </div>
-                    <span className="font-bold text-slate-900 whitespace-nowrap">+80.000 đ</span>
-                  </label>
-
-                  {/* Insurance */}
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50/60 border border-slate-200 opacity-90">
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        checked={true}
-                        readOnly
-                        className="w-4 h-4 rounded text-blue-600 border-slate-300 cursor-not-allowed"
-                      />
-                      <div>
-                        <div className="font-bold text-slate-800">Bảo hiểm rủi ro ParkMaster Care</div>
-                        <p className="text-[11px] text-slate-500">Bảo hiểm trầy xước &amp; đền bù 100% trong bãi</p>
-                      </div>
-                    </div>
-                    <span className="font-bold text-emerald-600 whitespace-nowrap">0 đ (Miễn phí)</span>
-                  </div>
-                </div>
-              </div>
-
               {/* Thời gian gửi & lấy xe dự kiến */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
                 <div className="flex flex-col gap-1">
@@ -2001,7 +1907,7 @@ export const SmartParkingFinderPage: React.FC = () => {
                   <label
                     onClick={() => setPaymentMethod('gate')}
                     className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
-                      paymentMethod === 'gate'
+                      selectedPayment === 'gate'
                         ? 'border-blue-600 bg-blue-50/70 text-blue-900 ring-1 ring-blue-600'
                         : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                     }`}
@@ -2010,7 +1916,7 @@ export const SmartParkingFinderPage: React.FC = () => {
                       <input
                         type="radio"
                         name="pm_method"
-                        checked={paymentMethod === 'gate'}
+                        checked={selectedPayment === 'gate'}
                         onChange={() => setPaymentMethod('gate')}
                         className="w-3.5 h-3.5 text-blue-600"
                       />
@@ -2023,6 +1929,7 @@ export const SmartParkingFinderPage: React.FC = () => {
                   </label>
 
                   {/* VNPAY-QR */}
+                  {vnpayEnabled && (
                   <label
                     onClick={() => setPaymentMethod('vnpay')}
                     className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
@@ -2046,6 +1953,7 @@ export const SmartParkingFinderPage: React.FC = () => {
                     </div>
                     <span className="material-symbols-outlined text-blue-600 text-[18px]">payments</span>
                   </label>
+                  )}
 
                   {/* VietQR */}
                   <label
@@ -2139,17 +2047,12 @@ export const SmartParkingFinderPage: React.FC = () => {
             {/* 3. Footer (Cố định ở dưới - không bao giờ bị cắt nút) */}
             <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/90 flex flex-col gap-3">
               <div className="space-y-1 text-xs">
-                <div className="flex justify-between text-slate-500">
-                  <span>Phí đỗ xe ({durationHours} giờ):</span>
-                  <span className="font-semibold text-slate-800">{baseParkingFee.toLocaleString('vi-VN')} đ</span>
-                </div>
-                {(evFee > 0 || washFee > 0) && (
-                  <div className="flex justify-between text-slate-500">
-                    <span>Phí dịch vụ tiện ích cộng thêm:</span>
-                    <span className="font-semibold text-blue-700">+{(evFee + washFee).toLocaleString('vi-VN')} đ</span>
-                  </div>
+                {isQuoting && <p className="text-slate-500">Đang lấy giá từ bảng giá của bãi…</p>}
+                {quoteError && (
+                  <p role="alert" className="text-rose-700 font-semibold">{quoteError}</p>
                 )}
-                {voucherDiscount > 0 && (
+                {quote && <QuoteLines quote={quote} />}
+                {quote && voucherDiscount > 0 && (
                   <div className="flex justify-between text-emerald-600 font-bold">
                     <span>Ưu đãi voucher ({appliedVoucher?.code}):</span>
                     <span>-{voucherDiscount.toLocaleString('vi-VN')} đ</span>
@@ -2157,7 +2060,9 @@ export const SmartParkingFinderPage: React.FC = () => {
                 )}
                 <div className="flex justify-between items-baseline pt-1.5 border-t border-rose-100">
                   <span className="font-extrabold text-slate-900 text-sm">Tổng thanh toán:</span>
-                  <span className="text-xl font-black text-rose-600">{totalAmount.toLocaleString('vi-VN')} đ</span>
+                  <span className="text-xl font-black text-rose-600">
+                    {totalAmount === null ? '—' : `${totalAmount.toLocaleString('vi-VN')} đ`}
+                  </span>
                 </div>
               </div>
 
@@ -2178,7 +2083,7 @@ export const SmartParkingFinderPage: React.FC = () => {
 
                 <button
                   type="button"
-                  disabled={isBookingSubmitting}
+                  disabled={isBookingSubmitting || !quote}
                   onClick={handleConfirmCheckout}
                   className="py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-rose-400 text-white font-bold text-xs transition-all shadow-sm shadow-rose-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
                 >

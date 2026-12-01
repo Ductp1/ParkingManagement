@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from './layout/AdminLayout';
 import { SignedOutPage } from './layout/SignedOutPage';
@@ -40,8 +41,8 @@ import { SanctionsListPage } from './pages/support/sanctions/SanctionsListPage';
 import { ReviewsModerationPage } from './pages/support/reviews/ReviewsModerationPage';
 
 const SECURITY_TABS = [
-  { label: 'Data subject requests', to: '/admin/access/security-privacy', end: true },
-  { label: 'Security events', to: '/admin/access/security-privacy/security-events' },
+  { label: tr('Data subject requests'), to: '/admin/access/security-privacy', end: true },
+  { label: tr('Security events'), to: '/admin/access/security-privacy/security-events' },
 ];
 
 /** Đường dẫn admin cũ (menu MainNavbar) → tab mới. */
@@ -87,7 +88,7 @@ export const AdminRoutes: React.FC = () => {
         <Route path="operations/users" element={<UsersListPage />} />
         <Route path="operations/users/:id" element={<UserDetailPage />} />
         <Route path="operations/bookings" element={<ComingSoonScreen />} />
-        <Route path="operations/bookings/monthly-passes" element={<ComingSoonScreen title="Monthly passes" />} />
+        <Route path="operations/bookings/monthly-passes" element={<ComingSoonScreen title={tr('Monthly passes')} />} />
         <Route path="operations/bookings/:code" element={<BookingDetailPage />} />
         {/* US-066: cấu hình sức chứa & vùng đệm vãng lai (mặc định bãi #1). */}
         <Route path="operations/capacity-config" element={<CapacityConfigPage />} />
@@ -139,7 +140,7 @@ export const AdminRoutes: React.FC = () => {
         <Route path="access/audit-log/:id" element={<AuditLogDetailPage />} />
         {/* US-007: yêu cầu xem/xuất/sửa/xóa dữ liệu cá nhân (UserService). */}
         <Route path="access/security-privacy" element={<DataRequestsPage subTabs={SECURITY_TABS} />} />
-        <Route path="access/security-privacy/security-events" element={<ComingSoonScreen title="Security events" backTo="/admin/access/security-privacy" backLabel="Back to Security & Privacy" />} />
+        <Route path="access/security-privacy/security-events" element={<ComingSoonScreen title={tr('Security events')} backTo="/admin/access/security-privacy" backLabel={tr('Back to Security & Privacy')} />} />
 
         <Route path="*" element={null} />
       </Route>

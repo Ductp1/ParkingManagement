@@ -50,6 +50,6 @@ describe('T-803 audit log links', () => {
     expect(href(screen.getByRole('link', { name: 'Audit log' }))).toBe('/admin/access/audit-log?service=UserService&entity=User');
 
     const drawer = screen.getByRole('dialog');
-    expect(href(within(drawer).getByRole('link', { name: 'User #7' }))).toBe('/admin/operations/users/7');
+    expect(href(within(drawer).getByRole('link', { name: 'Open account' }))).toBe('/admin/operations/users/7');
   });
 });

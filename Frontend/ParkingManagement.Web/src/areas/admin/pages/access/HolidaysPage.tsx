@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { adminHolidaysApi } from '@/api/adminHolidaysApi';
 import type { HolidayDto } from '@/types/adminHolidays';
 import { ActionDialog } from '../../components/ActionDialog';
@@ -20,22 +21,22 @@ const NAME_MAX_LENGTH = 100;
 const yearOf = (date: string): number => Number(date.slice(0, 4));
 
 const ADD_HOLIDAY: FormDialogSpec = {
-  title: 'Add holiday',
-  description: 'Holiday rates apply at every parking lot on this date.',
-  confirmLabel: 'Add holiday',
+  title: tr('Add holiday'),
+  description: tr('Holiday rates apply at every parking lot on this date.'),
+  confirmLabel: tr('Add holiday'),
   fields: [
     {
       key: 'date',
       kind: 'date',
-      label: 'Date',
+      label: tr('Date'),
       required: true,
       validate: (value) => {
         if (typeof value !== 'string' || value === '') return null;
         const year = yearOf(value);
-        return year >= MIN_HOLIDAY_YEAR && year <= MAX_HOLIDAY_YEAR ? null : `Pick a date between ${MIN_HOLIDAY_YEAR} and ${MAX_HOLIDAY_YEAR}.`;
+        return year >= MIN_HOLIDAY_YEAR && year <= MAX_HOLIDAY_YEAR ? null : tr('Pick a date between {0} and {1}.', MIN_HOLIDAY_YEAR, MAX_HOLIDAY_YEAR);
       },
     },
-    { key: 'name', kind: 'text', label: 'Name', required: true, maxLength: NAME_MAX_LENGTH, placeholder: 'e.g. Reunification Day' },
+    { key: 'name', kind: 'text', label: tr('Name'), required: true, maxLength: NAME_MAX_LENGTH, placeholder: tr('e.g. Reunification Day') },
   ],
 };
 
@@ -59,7 +60,7 @@ export const HolidaysPage: React.FC = () => {
   const add = async (values: FormValues) => {
     const date = String(values.date);
     const created = await adminHolidaysApi.create({ date, name: String(values.name).trim() });
-    toast.show({ type: 'success', title: 'Holiday added', message: `${created.name} · ${formatHolidayDate(created.date)}` });
+    toast.show({ type: 'success', title: tr('Holiday added'), message: `${created.name} · ${formatHolidayDate(created.date)}` });
     if (yearOf(created.date) !== year) params.set({ year: yearOf(created.date) });
     else query.refetch();
   };
@@ -67,7 +68,7 @@ export const HolidaysPage: React.FC = () => {
   const remove = async () => {
     if (!toDelete) return;
     await adminHolidaysApi.remove(toDelete.id);
-    toast.show({ type: 'success', title: 'Holiday deleted', message: `${toDelete.name} · ${formatHolidayDate(toDelete.date)}` });
+    toast.show({ type: 'success', title: tr('Holiday deleted'), message: `${toDelete.name} · ${formatHolidayDate(toDelete.date)}` });
     query.refetch();
   };
 
@@ -75,20 +76,20 @@ export const HolidaysPage: React.FC = () => {
   const columns: DataTableColumn<HolidayDto>[] = [
     {
       key: 'date',
-      header: 'Date',
+      header: tr('Date'),
       width: '20%',
       render: (r) => <CellTwoLine primary={formatHolidayDate(r.date)} secondary={holidayWeekday(r.date)} />,
     },
-    { key: 'name', header: 'Name', render: (r) => <CellText>{r.name}</CellText> },
-    { key: 'city', header: 'City', width: '18%', render: (r) => (r.city ? <CellText>{r.city}</CellText> : <CellMuted>Nationwide</CellMuted>) },
+    { key: 'name', header: tr('Name'), render: (r) => <CellText>{r.name}</CellText> },
+    { key: 'city', header: tr('City'), width: '18%', render: (r) => (r.city ? <CellText>{r.city}</CellText> : <CellMuted>{tr('Nationwide')}</CellMuted>) },
     {
       key: 'actions',
       header: '',
       width: 96,
       align: 'right',
       render: (r) => (
-        <AdminButton variant="ghost" icon="trash" onClick={() => setToDelete(r)} aria-label={`Delete ${r.name} (${formatHolidayDate(r.date)})`}>
-          Delete
+        <AdminButton variant="ghost" icon="trash" onClick={() => setToDelete(r)} aria-label={tr('Delete {0} ({1})', r.name, formatHolidayDate(r.date))}>
+          {tr('Delete')}
         </AdminButton>
       ),
     },
@@ -99,9 +100,9 @@ export const HolidaysPage: React.FC = () => {
       case 'loading':
         return <StateBlock type="loading" bare />;
       case 'empty':
-        return <StateBlock type="empty" title={`No holidays in ${year}`} message="Add the public holidays for this year so holiday rates apply on those dates." bare />;
+        return <StateBlock type="empty" title={tr('No holidays in {0}', year)} message={tr('Add the public holidays for this year so holiday rates apply on those dates.')} bare />;
       case 'forbidden':
-        return <StateBlock type="noPermission" message="Only administrators can manage holidays." bare />;
+        return <StateBlock type="noPermission" message={tr('Only administrators can manage holidays.')} bare />;
       case 'notFound':
       case 'offline':
       case 'sessionExpired':
@@ -111,8 +112,8 @@ export const HolidaysPage: React.FC = () => {
         return (
           <StateBlock
             type="error"
-            title="Could not load holidays"
-            message={query.error?.problem ? query.error.message : 'The holiday list could not be loaded. Try again.'}
+            title={tr('Could not load holidays')}
+            message={query.error?.problem ? query.error.message : tr('The holiday list could not be loaded. Try again.')}
             onRetry={query.refetch}
             bare
           />
@@ -124,17 +125,17 @@ export const HolidaysPage: React.FC = () => {
 
   return (
     <ListScreen
-      title="Holidays"
-      subtitle={rows.length > 0 ? `${formatNumber(rows.length)} ${rows.length === 1 ? 'holiday' : 'holidays'} in ${year} · holiday rates apply at every lot` : undefined}
+      title={tr('Holidays')}
+      subtitle={rows.length > 0 ? tr('{0} {1} in {2} · holiday rates apply at every lot', formatNumber(rows.length), rows.length === 1 ? tr('holiday') : tr('holidays'), year) : undefined}
       actions={
         <AdminButton variant="onNavy" icon="plus" onClick={() => setAddKey(Date.now())}>
-          Add holiday
+          {tr('Add holiday')}
         </AdminButton>
       }
       toolbar={
         <ToolbarRow>
           <ToolbarSelect
-            label="Year"
+            label={tr('Year')}
             value={String(year)}
             width={120}
             options={holidayYearOptions(currentYear, year).map((y) => ({ value: String(y), label: String(y) }))}
@@ -149,13 +150,13 @@ export const HolidaysPage: React.FC = () => {
 
       <ActionDialog
         open={toDelete !== null}
-        title="Delete holiday"
+        title={tr('Delete holiday')}
         description={
           toDelete
-            ? `${toDelete.name} (${formatHolidayDate(toDelete.date)}) will be removed. Quotes made after this will not apply holiday rates on that date.`
+            ? tr('{0} ({1}) will be removed. Quotes made after this will not apply holiday rates on that date.', toDelete.name, formatHolidayDate(toDelete.date))
             : undefined
         }
-        confirmLabel="Delete holiday"
+        confirmLabel={tr('Delete holiday')}
         destructive
         onClose={() => setToDelete(null)}
         onSubmit={remove}

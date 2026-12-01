@@ -15,7 +15,7 @@ public static class NotificationConstants
     public const double ExponentialBackoffMultiplier = 1.5;
 
     /// <summary>
-    /// Timeout (ms) khi gọi external services (SMTP, SMS API, FCM).
+    /// Timeout (ms) khi gọi external services (SMTP, FCM).
     /// </summary>
     public const int ExternalServiceTimeoutMs = 10000;
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { AdminIcon } from './AdminIcon';
 import { scaleIcon } from './adminIcons';
 import { AdminButton } from './AdminButton';
@@ -29,20 +30,20 @@ interface StateBlockProps {
 }
 
 const DEFAULT_COPY: Record<Exclude<StateBlockType, 'loading'>, { title: string; message: string }> = {
-  empty: { title: 'Nothing here yet', message: 'No records match the current filters.' },
-  error: { title: 'Something went wrong', message: 'The server did not respond. Try again.' },
+  empty: { title: tr('Nothing here yet'), message: tr('No records match the current filters.') },
+  error: { title: tr('Something went wrong'), message: tr('The server did not respond. Try again.') },
   noPermission: {
-    title: 'You do not have access',
-    message: 'This area is for administrators. Ask an administrator to grant you access.',
+    title: tr('You do not have access'),
+    message: tr('This area is for administrators. Ask an administrator to grant you access.'),
   },
   unavailable: {
-    title: "This isn't available yet",
-    message: 'It will appear here as soon as it is ready.',
+    title: tr('This isn\'t available yet'),
+    message: tr('It will appear here as soon as it is ready.'),
   },
-  notFound: { title: 'Not found', message: 'This record does not exist or has been removed.' },
-  offline: { title: 'You are offline', message: 'Check your internet connection, then try again.' },
-  sessionExpired: { title: 'Your session has ended', message: 'Taking you to the sign-in page…' },
-  comingSoon: { title: "This page isn't available yet", message: 'It will appear here as soon as it is ready.' },
+  notFound: { title: tr('Not found'), message: tr('This record does not exist or has been removed.') },
+  offline: { title: tr('You are offline'), message: tr('Check your internet connection, then try again.') },
+  sessionExpired: { title: tr('Your session has ended'), message: tr('Taking you to the sign-in page…') },
+  comingSoon: { title: tr('This page isn\'t available yet'), message: tr('It will appear here as soon as it is ready.') },
 };
 
 const ICON: Record<Exclude<StateBlockType, 'loading'>, Parameters<typeof scaleIcon>[0]> = {
@@ -60,12 +61,12 @@ const ICON: Record<Exclude<StateBlockType, 'loading'>, Parameters<typeof scaleIc
 const RETRYABLE = new Set<StateBlockType>(['error', 'offline']);
 
 /** Shell/State block: Empty / Error + Retry / Offline + Retry / Not found / No permission / Session ended / Loading skeleton. */
-export const StateBlock: React.FC<StateBlockProps> = ({ type, title, message, onRetry, retryLabel = 'Retry', bare, className, action }) => {
+export const StateBlock: React.FC<StateBlockProps> = ({ type, title, message, onRetry, retryLabel = tr('Retry'), bare, className, action }) => {
   const frame = `${bare ? '' : 'border border-(--admin-border-default)'} bg-(--admin-surface-card) ${className ?? ''}`;
 
   if (type === 'loading') {
     return (
-      <div className={`flex flex-col gap-3 p-4 ${frame}`} aria-busy="true" aria-label="Loading">
+      <div className={`flex flex-col gap-3 p-4 ${frame}`} aria-busy="true" aria-label={tr('Loading')}>
         {['100%', '76%', '100%', '88%', '65%', '100%'].map((w, i) => (
           <span key={i} className="adm-skeleton block h-3.5 rounded-[2px]" style={{ width: w }} />
         ))}

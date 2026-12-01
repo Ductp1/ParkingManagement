@@ -13,8 +13,25 @@ namespace PaymentService.API.Controllers;
 public sealed class PricingController(
     IQuotePriceUseCase quotePrice,
     IComputeSessionFeeUseCase sessionFee,
-    ICalculateOverstayPenaltyUseCase calculateOverstayPenalty) : ControllerBase
+    ICalculateOverstayPenaltyUseCase calculateOverstayPenalty,
+    IGetFromPricesUseCase fromPrices) : ControllerBase
 {
+    /// <summary>
+    /// GET /api/v1/pricing/from-prices?parkingLotIds=1,2 – giá "từ X đ/giờ" cho danh sách bãi (tối đa 100).
+    /// Bãi chưa có bảng giá đang hiệu lực không có trong kết quả.
+    /// </summary>
+    [HttpGet("from-prices")]
+    [ProducesResponseType<IReadOnlyList<LotFromPriceDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<IReadOnlyList<LotFromPriceDto>>> FromPrices([FromQuery] string? parkingLotIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = (parkingLotIds ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(v => int.TryParse(v, out var id) ? id : 0)
+            .ToList();
+        return Ok(await fromPrices.ExecuteAsync(ids, cancellationToken));
+    }
+
     /// <summary>
     /// GET /api/v1/pricing/quote – Tính toán và báo giá tiền đỗ xe trước khi đặt chỗ (UC-11, US-046, US-070, US-071).
     /// </summary>

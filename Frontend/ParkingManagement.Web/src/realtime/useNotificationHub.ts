@@ -8,7 +8,7 @@ import type { NotificationMessageDto } from '@/types/notification';
 /**
  * Hub SignalR của NotificationService – gọi TRỰC TIẾP :5106 vì Gateway chưa có
  * route cho /hubs/* (xem Services/NotificationService/API_DIAGRAM.md).
- * Hub tự join group "user-{userId}" từ query ?userId= (NotificationHub.OnConnectedAsync).
+ * Hub yêu cầu JWT và join group "user-{userId}" theo token (NotificationHub.OnConnectedAsync).
  */
 const HUB_URL = import.meta.env.VITE_NOTIFICATION_HUB_URL || 'http://localhost:5106/hubs/notify';
 
@@ -20,13 +20,16 @@ const HUB_URL = import.meta.env.VITE_NOTIFICATION_HUB_URL || 'http://localhost:5
  */
 export const useNotificationHub = (): void => {
   const dispatch = useAppDispatch();
-  const userId = useAppSelector((state) => state.auth.user?.id || 5);
+  const userId = useAppSelector((state) => state.auth.user?.id);
+  const token = useAppSelector((state) => state.auth.token);
 
   useEffect(() => {
+    // Hub và hộp thư yêu cầu đăng nhập: khách không kết nối.
+    if (!userId || !token) return;
     let stopped = false;
 
     const connection = new SignalR.HubConnectionBuilder()
-      .withUrl(`${HUB_URL}?userId=${userId}`)
+      .withUrl(HUB_URL, { accessTokenFactory: () => token })
       .withAutomaticReconnect([0, 3000, 5000, 10000, 15000])
       .configureLogging(SignalR.LogLevel.Warning)
       .build();
@@ -58,5 +61,5 @@ export const useNotificationHub = (): void => {
       stopped = true;
       void connection.stop();
     };
-  }, [dispatch, userId]);
+  }, [dispatch, userId, token]);
 };

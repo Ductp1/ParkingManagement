@@ -7,7 +7,8 @@ namespace AdminService.Application.Features.AuditLogs;
 // ===== DTO =====
 /// <summary>Một dòng xuất CSV: các cột của danh sách + IpAddress (không xuất OldValuesJson / NewValuesJson).</summary>
 public sealed record AuditLogExportRow(int Id, DateTime CreatedAtUtc, string SourceService, int? UserId, int? OwnerProfileId,
-    string Action, string EntityName, string? EntityId, string? Reason, string? IpAddress);
+    string Action, string EntityName, string? EntityId, string? Reason, string? IpAddress,
+    string? ActorName = null, string? ActorEmail = null);
 
 /// <summary>File CSV trả về cho trình duyệt tải xuống.</summary>
 public sealed record AuditLogCsvFile(string FileName, byte[] Content)
@@ -25,7 +26,7 @@ public static class AuditLogCsvWriter
     private static readonly TimeSpan IctOffset = TimeSpan.FromHours(7);   // Việt Nam không có giờ mùa hè
 
     private static readonly string[] Header =
-        ["Id", "CreatedAtUtc", "CreatedAtIct", "SourceService", "UserId", "OwnerProfileId", "Action", "EntityName", "EntityId", "Reason", "IpAddress"];
+        ["Id", "CreatedAtUtc", "CreatedAtIct", "SourceService", "UserId", "ActorName", "ActorEmail", "OwnerProfileId", "Action", "EntityName", "EntityId", "Reason", "IpAddress"];
 
     public static byte[] Write(IEnumerable<AuditLogExportRow> rows)
     {
@@ -40,6 +41,8 @@ public static class AuditLogCsvWriter
                 (r.CreatedAtUtc + IctOffset).ToString("dd/MM/yyyy HH:mm:ss", CultureInfo.InvariantCulture),
                 Text(r.SourceService),
                 r.UserId?.ToString(CultureInfo.InvariantCulture),
+                Text(r.ActorName),
+                Text(r.ActorEmail),
                 r.OwnerProfileId?.ToString(CultureInfo.InvariantCulture),
                 Text(r.Action),
                 Text(r.EntityName),

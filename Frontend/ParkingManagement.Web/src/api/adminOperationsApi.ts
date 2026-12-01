@@ -26,6 +26,10 @@ export const adminOperationsApi = {
   getOwnerParkingLots: (ownerProfileId: number) =>
     adminRequest<OwnerParkingLotItemDto[]>({ method: 'GET', url: `/api/v1/parking-lots/owner/${ownerProfileId}` }),
 
+  /** ParkingService US-069 – trạng thái vận hành rút gọn (cờ dừng khẩn cấp). */
+  getOperationalStatus: (id: number) =>
+    adminRequest<{ status: string; emergencyStopped: boolean }>({ method: 'GET', url: `/api/v1/parking-lots/${id}/operations-status` }),
+
   /** ParkingService US-069 – đóng bãi khẩn cấp (reason ≥ 5 ký tự, confirm bắt buộc). */
   emergencyStopLot: (id: number, reason: string) =>
     adminRequest<{ status: string; affectedBookings: number; auditLogId?: string | null }>({
@@ -68,7 +72,15 @@ export const adminOperationsApi = {
 
   getShiftSummary: (id: number) => adminRequest<ShiftSummary>({ method: 'GET', url: `/api/v1/gate/shifts/${id}/summary` }),
 
-  /** GateService – thiết bị cổng (Gateway hiện chưa có route /api/v1/gate-devices/**). */
+  /** GateService – lượt gửi xe mọi bãi, mọi trạng thái (Admin, chỉ đọc). */
+  getSessions: (query: { parkingLotId?: number; status?: ParkingSessionStatus; isWalkIn?: boolean; search?: string; page: number; pageSize: number }) =>
+    adminRequest<{ items: AdminParkingSessionDto[]; total: number; page: number; pageSize: number }>({
+      method: 'GET',
+      url: '/api/v1/gate/admin/sessions',
+      params: cleanParams(query),
+    }),
+
+  /** GateService – thiết bị cổng. */
   getGateDevices: () => adminRequest<AdminGateDeviceDto[]>({ method: 'GET', url: '/api/v1/gate-devices' }),
 
   /** VehicleService – xe của một người dùng. */

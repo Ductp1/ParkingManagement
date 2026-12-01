@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useState } from 'react';
+import { tr } from '@/i18n';
 import { adminLayoutApi } from '@/api/adminLayoutApi';
 import { ActionDialog } from '../../../../components/ActionDialog';
 import { AdminButton } from '../../../../components/AdminButton';
@@ -73,12 +74,12 @@ const EdgeStepper: React.FC<{ side: Side; model: LayoutModel; onChange: (delta: 
   return (
     <div className="flex items-center gap-1.5">
       <span className="adm-type-body-regular-12 w-12 text-(--admin-text-secondary)">{humanizeEnum(side.charAt(0).toUpperCase() + side.slice(1))}</span>
-      <AdminButton variant="secondary" aria-label={`Remove ${side} ${line}`} disabled={!canRemoveEdge(model, side)} onClick={() => onChange(-1)}>
+      <AdminButton variant="secondary" aria-label={tr('Remove {0} {1}', side, line)} disabled={!canRemoveEdge(model, side)} onClick={() => onChange(-1)}>
         −
       </AdminButton>
       <AdminButton
         variant="secondary"
-        aria-label={`Add ${line} at ${side}`}
+        aria-label={tr('Add {0} at {1}', line, side)}
         disabled={(line === 'row' ? model.rows : model.columns) >= MAX_GRID}
         onClick={() => onChange(1)}
       >
@@ -135,18 +136,18 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
   const saveDraft = () =>
     run(
       'save',
-      () => adminLayoutApi.saveDraft(floor.floorId, payload('Admin draft')),
+      () => adminLayoutApi.saveDraft(floor.floorId, payload(tr('Admin draft'))),
       () => {
         setSaved(snapshot(model));
-        toast.show({ type: 'success', title: 'Draft saved', message: 'Drivers still see the published layout.' });
+        toast.show({ type: 'success', title: tr('Draft saved'), message: tr('Drivers still see the published layout.') });
       }
     );
 
   return (
     <div className="flex flex-col gap-4">
-      <Panel title={`Designing ${floor.floorName} (level ${floor.level})`}>
+      <Panel title={tr('Designing {0} (level {1})', floor.floorName, floor.level)}>
         <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Layout tools">
+          <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label={tr('Layout tools')}>
             {TOOLS.map((t) => (
               <AdminButton
                 key={t}
@@ -160,24 +161,24 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
               </AdminButton>
             ))}
             <span className="mx-1 h-6 w-px bg-(--admin-border-default)" aria-hidden="true" />
-            <AdminButton variant="secondary" onClick={editing.undo} disabled={!editing.canUndo} title="Ctrl/⌘ + Z">
-              Undo
+            <AdminButton variant="secondary" onClick={editing.undo} disabled={!editing.canUndo} title={tr('Ctrl/⌘ + Z')}>
+              {tr('Undo')}
             </AdminButton>
-            <AdminButton variant="secondary" onClick={editing.redo} disabled={!editing.canRedo} title="Ctrl/⌘ + Shift + Z">
-              Redo
+            <AdminButton variant="secondary" onClick={editing.redo} disabled={!editing.canRedo} title={tr('Ctrl/⌘ + Shift + Z')}>
+              {tr('Redo')}
             </AdminButton>
           </div>
           <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
             <div className="w-40">
-              <TextField label="Slot prefix" value={prefix} onChange={setPrefix} maxLength={10} />
+              <TextField label={tr('Slot prefix')} value={prefix} onChange={setPrefix} maxLength={10} />
             </div>
             {renamable > 0 && (
               <AdminButton variant="secondary" onClick={() => editing.apply((m) => changeSlotPrefix(m, usedPrefix, newPrefix))}>
-                {`Rename ${renamable} slots ${usedPrefix}… → ${newPrefix}…`}
+                {tr('Rename {0} slots {1}… → {2}…', renamable, usedPrefix, newPrefix)}
               </AdminButton>
             )}
             <fieldset className="m-0 flex flex-wrap items-center gap-x-4 gap-y-2 border-0 p-0">
-              <legend className="adm-type-body-regular-12 mb-1 text-(--admin-text-secondary)">{`Grid ${model.columns} × ${model.rows} – add or remove at`}</legend>
+              <legend className="adm-type-body-regular-12 mb-1 text-(--admin-text-secondary)">{tr('Grid {0} × {1} – add or remove at', model.columns, model.rows)}</legend>
               {SIDES.map((side) => (
                 <EdgeStepper key={side} side={side} model={model} onChange={(delta) => editing.apply((m) => resizeEdge(m, side, delta))} />
               ))}
@@ -185,28 +186,25 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <AdminButton variant="secondary" icon="refresh" onClick={() => setDialog('renumber')} disabled={renamed === 0}>
-              Renumber slots
+              {tr('Renumber slots')}
             </AdminButton>
             <AdminButton variant="secondary" onClick={() => setDialog('standard')}>
-              Generate standard layout
+              {tr('Generate standard layout')}
             </AdminButton>
             <AdminButton
               variant="secondary"
               onClick={() => editing.apply(autoDirections)}
               disabled={!model.cells.some((c) => c.type === 'entry')}
-              title="Needs an entry. You can undo this."
+              title={tr('Needs an entry. You can undo this.')}
             >
-              Auto one-way from entry
+              {tr('Auto one-way from entry')}
             </AdminButton>
             <AdminButton variant="ghost" aria-pressed={preview3d} onClick={() => setPreview3d((v) => !v)}>
-              {preview3d ? 'Hide 3D preview' : 'Show 3D preview'}
+              {preview3d ? tr('Hide 3D preview') : tr('Show 3D preview')}
             </AdminButton>
           </div>
           <span className="adm-type-body-small text-(--admin-text-secondary)">
-            Select: drag across cells to select an area, then drag the selection to move it; Shift+click adds or removes a cell. Arrows move, Delete removes. Paint
-            tools: click or drag to paint, Shift+drag to fill an area, or drag a tool onto the grid. Arrow: click a road to turn it, drag
-            along roads to set the driving direction; R turns the selected cells. Roads without an arrow are two-way. Renaming a slot code
-            creates a new slot.
+            {tr('Select: drag across cells to select an area, then drag the selection to move it; Shift+click adds or removes a cell. Arrows move, Delete removes. Paint tools: click or drag to paint, Shift+drag to fill an area, or drag a tool onto the grid. Arrow: click a road to turn it, drag along roads to set the driving direction; R turns the selected cells. Roads without an arrow are two-way. Renaming a slot code creates a new slot.')}
           </span>
           <LayoutGrid model={model} showState={false} selected={selected} edit={editing.grid} />
           <LayoutLegend showState={false} />
@@ -223,15 +221,15 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
       </Panel>
 
       {single && isSlot(single) ? (
-        <Panel title="Selected slot">
+        <Panel title={tr('Selected slot')}>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <TextField label="Code" value={single.code ?? ''} onChange={(v) => editing.patchSelected({ code: v.toUpperCase() })} maxLength={20} />
-            <SelectField label="Slot type" value={single.slotType ?? ''} onChange={(v) => editing.patchSelected({ slotType: v || null })} options={options(SLOT_TYPES)} />
-            <SelectField label="Largest vehicle" value={single.maxVehicleType ?? ''} onChange={(v) => editing.patchSelected({ maxVehicleType: v || null })} options={options(VEHICLE_TYPES)} />
+            <TextField label={tr('Code')} value={single.code ?? ''} onChange={(v) => editing.patchSelected({ code: v.toUpperCase() })} maxLength={20} />
+            <SelectField label={tr('Slot type')} value={single.slotType ?? ''} onChange={(v) => editing.patchSelected({ slotType: v || null })} options={options(SLOT_TYPES)} />
+            <SelectField label={tr('Largest vehicle')} value={single.maxVehicleType ?? ''} onChange={(v) => editing.patchSelected({ maxVehicleType: v || null })} options={options(VEHICLE_TYPES)} />
             {(['widthCells', 'heightCells'] as const).map((key) => (
               <SelectField
                 key={key}
-                label={key === 'widthCells' ? 'Width (cells)' : 'Length (cells)'}
+                label={key === 'widthCells' ? tr('Width (cells)') : tr('Length (cells)')}
                 value={String(single[key])}
                 onChange={(v) => v && editing.patchSelected({ [key]: Number(v) })}
                 options={SIZE_OPTIONS}
@@ -240,31 +238,31 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
           </div>
         </Panel>
       ) : single && DRIVABLE.has(single.type) ? (
-        <Panel title={`Selected ${single.type}`}>
+        <Panel title={tr('Selected {0}', single.type)}>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {single.type === 'ramp' && (
               <SelectField
-                label="Goes to"
+                label={tr('Goes to')}
                 value={rampTargetOf(single)}
                 onChange={(v) => v && editing.patchSelected({ rampTo: v })}
                 options={[
-                  { value: 'up', label: 'Floor above' },
-                  { value: 'down', label: 'Floor below' },
+                  { value: 'up', label: tr('Floor above') },
+                  { value: 'down', label: tr('Floor below') },
                 ]}
               />
             )}
             <SelectField
-              label={single.type === 'ramp' ? 'Uphill direction' : 'Driving direction'}
+              label={single.type === 'ramp' ? tr('Uphill direction') : tr('Driving direction')}
               value={single.direction ?? ''}
               onChange={(v) => (v || single.type !== 'ramp') && editing.patchSelected({ direction: v || null })}
               options={directionOptions}
-              placeholder={single.type === 'ramp' ? 'Select…' : 'Two-way'}
+              placeholder={single.type === 'ramp' ? tr('Select…') : tr('Two-way')}
             />
             {single.type === 'ramp' &&
               (['widthCells', 'heightCells'] as const).map((key) => (
                 <SelectField
                   key={key}
-                  label={key === 'widthCells' ? 'Width (cells)' : 'Length (cells)'}
+                  label={key === 'widthCells' ? tr('Width (cells)') : tr('Length (cells)')}
                   value={String(single[key])}
                   onChange={(v) => v && editing.patchSelected({ [key]: Number(v) })}
                   options={SIZE_OPTIONS}
@@ -275,12 +273,12 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
       ) : (
         selected.length > 0 && (
           <div className="flex items-center gap-3">
-            <span className="adm-type-body-strong text-(--admin-text-primary)">{`${selected.length} cell(s) selected`}</span>
+            <span className="adm-type-body-strong text-(--admin-text-primary)">{tr('{0} cell(s) selected', selected.length)}</span>
             <AdminButton variant="secondary" icon="trash" onClick={editing.deleteSelection}>
-              Delete selected
+              {tr('Delete selected')}
             </AdminButton>
             <AdminButton variant="ghost" onClick={editing.clearSelection}>
-              Clear selection
+              {tr('Clear selection')}
             </AdminButton>
           </div>
         )
@@ -290,14 +288,14 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
       {warnings.length > 0 && <Banner tone="warning">{warnings.join(' ')}</Banner>}
       {overCapacity > 0 && (
         <Banner tone="warning">
-          {`The lot declares ${declaredSlots} parking spaces but the layout has ${lotSlots} (+${overCapacity}). `}
-          {'Remove the extra slots, or keep them if the field survey confirms the larger capacity. '}
+          {tr('The lot declares {0} parking spaces but the layout has {1} (+{2}). ', declaredSlots, lotSlots, overCapacity)}
+          {tr('Remove the extra slots, or keep them if the field survey confirms the larger capacity. ')}
           <button
             type="button"
             className="cursor-pointer font-bold underline"
             onClick={() => editing.apply((m) => removeLastSlots(m, Math.min(overCapacity, m.cells.filter(isSlot).length)))}
           >
-            {`Remove the last ${overCapacity} slots`}
+            {tr('Remove the last {0} slots', overCapacity)}
           </button>
         </Banner>
       )}
@@ -305,56 +303,56 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="adm-type-body-regular-12 mr-auto text-(--admin-text-secondary)">
-          {`Compared with the published layout: ${diff.added.length} added, ${diff.removed.length} removed, ${diff.moved.length} moved, ${diff.retyped.length} changed type.`}
-          {dirty ? ' Unsaved changes.' : ''}
+          {tr('Compared with the published layout: {0} added, {1} removed, {2} moved, {3} changed type.', diff.added.length, diff.removed.length, diff.moved.length, diff.retyped.length)}
+          {dirty ? tr(' Unsaved changes.') : ''}
         </span>
         <AdminButton variant="ghost" onClick={() => (dirty ? setDialog('close') : onClose())} disabled={busy !== null}>
-          Close editor
+          {tr('Close editor')}
         </AdminButton>
         <AdminButton variant="secondary" onClick={() => setDialog('discard')} disabled={busy !== null}>
-          Discard draft
+          {tr('Discard draft')}
         </AdminButton>
-        <AdminButton variant="secondary" onClick={saveDraft} disabled={busy !== null || errors.length > 0} loading={busy === 'save'} loadingLabel="Saving…">
-          Save draft
+        <AdminButton variant="secondary" onClick={saveDraft} disabled={busy !== null || errors.length > 0} loading={busy === 'save'} loadingLabel={tr('Saving…')}>
+          {tr('Save draft')}
         </AdminButton>
         <AdminButton onClick={() => setDialog('publish')} disabled={busy !== null || errors.length > 0}>
-          Publish
+          {tr('Publish')}
         </AdminButton>
       </div>
 
       {dialog === 'publish' && (
         <ActionDialog
           open
-          title="Publish layout"
-          description="The layout replaces the current one for the whole system: parking slots are created, updated or switched off by slot code."
-          confirmLabel="Publish"
-          field={{ label: 'Change note', required: true, placeholder: 'What changed on this floor?', maxLength: 500 }}
+          title={tr('Publish layout')}
+          description={tr('The layout replaces the current one for the whole system: parking slots are created, updated or switched off by slot code.')}
+          confirmLabel={tr('Publish')}
+          field={{ label: tr('Change note'), required: true, placeholder: tr('What changed on this floor?'), maxLength: 500 }}
           onClose={() => setDialog(null)}
           onSubmit={async (note) => {
             await adminLayoutApi.publish(floor.floorId, payload(note));
-            toast.show({ type: 'success', title: 'Layout published', message: `${floor.floorName} now uses the new layout.` });
+            toast.show({ type: 'success', title: tr('Layout published'), message: tr('{0} now uses the new layout.', floor.floorName) });
             onPublished();
           }}
         >
           <DetailList>
-            <DetailRow label="Slots after publish">{model.cells.filter(isSlot).length}</DetailRow>
-            <DetailRow label="Added">{diff.added.join(', ') || '—'}</DetailRow>
-            <DetailRow label="Removed">{diff.removed.join(', ') || '—'}</DetailRow>
-            <DetailRow label="Moved">{diff.moved.join(', ') || '—'}</DetailRow>
-            <DetailRow label="Changed type">{diff.retyped.join(', ') || '—'}</DetailRow>
+            <DetailRow label={tr('Slots after publish')}>{model.cells.filter(isSlot).length}</DetailRow>
+            <DetailRow label={tr('Added')}>{diff.added.join(', ') || '—'}</DetailRow>
+            <DetailRow label={tr('Removed')}>{diff.removed.join(', ') || '—'}</DetailRow>
+            <DetailRow label={tr('Moved')}>{diff.moved.join(', ') || '—'}</DetailRow>
+            <DetailRow label={tr('Changed type')}>{diff.retyped.join(', ') || '—'}</DetailRow>
           </DetailList>
           {warnings.length > 0 && <Banner tone="warning">{warnings.join(' ')}</Banner>}
           {overCapacity > 0 && (
-            <Banner tone="warning">{`The lot will have ${lotSlots} slots, ${overCapacity} more than the ${declaredSlots} declared.`}</Banner>
+            <Banner tone="warning">{tr('The lot will have {0} slots, {1} more than the {2} declared.', lotSlots, overCapacity, declaredSlots)}</Banner>
           )}
         </ActionDialog>
       )}
 
       <AdminDialog
         open={dialog === 'renumber'}
-        title="Renumber slots?"
-        description={`${renamed} slot(s) get a new code in reading order (prefix “${prefix.trim().toUpperCase()}”). Slot records follow their code, so occupied or reserved slots keep theirs. You can undo this.`}
-        confirmLabel="Renumber"
+        title={tr('Renumber slots?')}
+        description={tr('{0} slot(s) get a new code in reading order (prefix “{1}”). Slot records follow their code, so occupied or reserved slots keep theirs. You can undo this.', renamed, prefix.trim().toUpperCase())}
+        confirmLabel={tr('Renumber')}
         onClose={() => setDialog(null)}
         onConfirm={() => {
           editing.apply(() => renumbered);
@@ -363,14 +361,14 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
       />
       <AdminDialog
         open={dialog === 'standard'}
-        title="Generate standard layout?"
+        title={tr('Generate standard layout?')}
         description={
           standard
-            ? `Replaces this drawing with walls, an entry, an exit, driving aisles and ${standard.cells.filter(isSlot).length} slots on the current ${model.columns} × ${model.rows} grid. You can undo this.`
-            : `The grid needs at least ${MIN_STANDARD_SIZE} × ${MIN_STANDARD_SIZE} cells.`
+            ? tr('Replaces this drawing with walls, an entry, an exit, driving aisles and {0} slots on the current {1} × {2} grid. You can undo this.', standard.cells.filter(isSlot).length, model.columns, model.rows)
+            : tr('The grid needs at least {0} × {1} cells.', MIN_STANDARD_SIZE, MIN_STANDARD_SIZE)
         }
         destructive
-        confirmLabel="Replace drawing"
+        confirmLabel={tr('Replace drawing')}
         confirmDisabled={!standard}
         onClose={() => setDialog(null)}
         onConfirm={() => {
@@ -380,11 +378,11 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
       />
       <AdminDialog
         open={dialog === 'discard'}
-        title="Discard draft?"
-        description="The saved draft and unsaved changes are removed. The published layout stays as it is."
+        title={tr('Discard draft?')}
+        description={tr('The saved draft and unsaved changes are removed. The published layout stays as it is.')}
         destructive
-        confirmLabel="Discard draft"
-        cancelLabel="Keep editing"
+        confirmLabel={tr('Discard draft')}
+        cancelLabel={tr('Keep editing')}
         submitting={busy === 'discard'}
         error={apiError}
         onClose={() => setDialog(null)}
@@ -392,11 +390,11 @@ const EditorBody: React.FC<LayoutEditorProps & { draft: LayoutModel }> = ({ floo
       />
       <AdminDialog
         open={dialog === 'close'}
-        title="Close without saving?"
-        description="Changes made since the last saved draft are lost."
+        title={tr('Close without saving?')}
+        description={tr('Changes made since the last saved draft are lost.')}
         destructive
-        confirmLabel="Close editor"
-        cancelLabel="Keep editing"
+        confirmLabel={tr('Close editor')}
+        cancelLabel={tr('Keep editing')}
         onClose={() => setDialog(null)}
         onConfirm={onClose}
       />
@@ -415,10 +413,10 @@ export const LayoutEditor: React.FC<LayoutEditorProps> = (props) => {
           error={query.error}
           onRetry={query.refetch}
           bare={false}
-          copy={{ emptyTitle: 'No layout', emptyMessage: '', errorTitle: 'Could not load the draft', service: 'ParkingService' }}
+          copy={{ emptyTitle: tr('No layout'), emptyMessage: '', errorTitle: tr('Could not load the draft'), service: 'ParkingService' }}
         />
         <AdminButton variant="ghost" onClick={props.onClose} className="self-start">
-          Back to the layout
+          {tr('Back to the layout')}
         </AdminButton>
       </div>
     );

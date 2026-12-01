@@ -1,33 +1,34 @@
 import type { DashboardWidget } from './dashboardTypes';
+import { tr } from '@/i18n';
 
 /** Nhãn tiếng Anh cho giá trị enum (chuỗi) trong DTO dashboard US-081; giá trị lạ hiện nguyên văn. */
 
 const DEVICE_TYPES: Record<string, string> = {
-  AnprCamera: 'ANPR camera',
-  Webcam: 'Webcam',
-  Barrier: 'Barrier',
-  Kiosk: 'Kiosk',
-  QrScanner: 'QR scanner',
-  SlotSensor: 'Slot sensor',
+  AnprCamera: tr('ANPR camera'),
+  Webcam: tr('Webcam'),
+  Barrier: tr('Barrier'),
+  Kiosk: tr('Kiosk'),
+  QrScanner: tr('QR scanner'),
+  SlotSensor: tr('Slot sensor'),
 };
 
 const PAYMENT_METHODS: Record<string, string> = {
   Vnpay: 'VNPAY',
   Momo: 'MoMo',
   VietQr: 'VietQR',
-  Cash: 'Cash',
+  Cash: tr('Cash'),
 };
 
 const LOT_STATUSES: Record<string, string> = {
-  Active: 'Active',
-  Suspended: 'Suspended',
-  PendingApproval: 'Pending approval',
+  Active: tr('Active'),
+  Suspended: tr('Suspended'),
+  PendingApproval: tr('Pending approval'),
 };
 
 const INTEGRATION_TIERS: Record<string, string> = {
-  Manual: 'Manual',
-  PmsApi: 'PMS API',
-  EdgeIot: 'Edge IoT',
+  Manual: tr('Manual'),
+  PmsApi: tr('PMS API'),
+  EdgeIot: tr('Edge IoT'),
 };
 
 export const deviceTypeLabel = (value: string): string => DEVICE_TYPES[value] ?? value;

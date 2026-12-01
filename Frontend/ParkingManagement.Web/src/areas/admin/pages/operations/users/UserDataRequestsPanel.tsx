@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { Panel } from '../../../components/Panel';
 import { StateBlock } from '../../../components/StateBlock';
 import { CellLink, CellMuted, CellStatus, CellTwoLine, DataTable } from '../../../components/DataTable';
@@ -29,16 +30,16 @@ export const UserDataRequestsPanel: React.FC<{ userId: number }> = ({ userId }) 
             type="empty"
             bare
             className="min-h-0 py-4"
-            title="No data requests"
+            title={tr('No data requests')}
             message={
               data?.truncated
-                ? `None among the latest ${formatNumber(data.scanned)} requests.`
-                : 'This user has not asked to view, export, correct or delete their data.'
+                ? tr('None among the latest {0} requests.', formatNumber(data.scanned))
+                : tr('This user has not asked to view, export, correct or delete their data.')
             }
           />
         );
       case 'forbidden':
-        return <StateBlock type="noPermission" bare className="min-h-0 py-4" message="Only administrators can see data requests." />;
+        return <StateBlock type="noPermission" bare className="min-h-0 py-4" message={tr('Only administrators can see data requests.')} />;
       case 'notFound':
       case 'offline':
       case 'sessionExpired':
@@ -50,8 +51,8 @@ export const UserDataRequestsPanel: React.FC<{ userId: number }> = ({ userId }) 
             type="error"
             bare
             className="min-h-0 py-4"
-            title="Could not load data requests"
-            message={query.error?.problem ? query.error.message : 'Data requests could not be loaded. Try again.'}
+            title={tr('Could not load data requests')}
+            message={query.error?.problem ? query.error.message : tr('Data requests could not be loaded. Try again.')}
             onRetry={query.refetch}
           />
         );
@@ -61,7 +62,7 @@ export const UserDataRequestsPanel: React.FC<{ userId: number }> = ({ userId }) 
   })();
 
   return (
-    <Panel title="Data subject requests" action={{ label: 'All requests', to: DSR_PAGE }} padded={!data || query.status !== 'ready'}>
+    <Panel title={tr('Data subject requests')} action={{ label: tr('All requests'), to: DSR_PAGE }} padded={!data || query.status !== 'ready'}>
       {body ?? (
         <>
           <DataTable
@@ -72,7 +73,7 @@ export const UserDataRequestsPanel: React.FC<{ userId: number }> = ({ userId }) 
             columns={[
               {
                 key: 'request',
-                header: 'Request',
+                header: tr('Request'),
                 render: (r) => (
                   <CellTwoLine
                     primary={<CellLink to={`${DSR_PAGE}?request=${r.id}`}>{requestCode(r.id)}</CellLink>}
@@ -82,20 +83,20 @@ export const UserDataRequestsPanel: React.FC<{ userId: number }> = ({ userId }) 
               },
               {
                 key: 'status',
-                header: 'Status',
+                header: tr('Status'),
                 render: (r) =>
                   isOpenRequest(r) && new Date(r.dueAtUtc).getTime() < now ? (
-                    <CellStatus value="Overdue" label="Overdue" />
+                    <CellStatus value="Overdue" label={tr('Overdue')} />
                   ) : (
                     <CellStatus value={r.status} />
                   ),
               },
-              { key: 'due', header: 'Due (ICT)', render: (r) => <CellMuted>{formatDateTimeIct(r.dueAtUtc)}</CellMuted> },
+              { key: 'due', header: tr('Due (ICT)'), render: (r) => <CellMuted>{formatDateTimeIct(r.dueAtUtc)}</CellMuted> },
             ]}
           />
           {data!.truncated && (
             <p className="adm-type-body-small m-0 px-3 py-2 text-(--admin-text-secondary)">
-              {`Searched the latest ${formatNumber(data!.scanned)} requests; older ones are not shown.`}
+              {tr('Searched the latest {0} requests; older ones are not shown.', formatNumber(data!.scanned))}
             </p>
           )}
         </>

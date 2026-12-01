@@ -331,7 +331,7 @@ describe('DashboardPage (US-081) – drill-down', () => {
     expect(within(queue('Audit log today')).getByRole('link', { name: 'Audit log today' }).getAttribute('href')).toBe(
       '/admin/access/audit-log?from=2026-11-03&to=2026-11-03'
     );
-    expect(screen.getByRole('link', { name: /Today's audit log from GateService/ }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /Today's audit log from Gate/ }).getAttribute('href')).toBe(
       '/admin/access/audit-log?from=2026-11-03&to=2026-11-03&service=GateService'
     );
     expect(within(queue('Scheduled setting changes')).getByRole('link').getAttribute('href')).toBe(

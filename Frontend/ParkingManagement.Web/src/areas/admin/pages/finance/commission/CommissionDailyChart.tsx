@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import type { AdminCommissionDayDto } from '@/types/adminCommission';
 import { formatNumber, formatVnd } from '../../../utils/format';
 import { displayDate, displayDayMonth } from './commissionPeriod';
@@ -18,14 +19,12 @@ export const CommissionDailyChart: React.FC<{ days: AdminCommissionDayDto[] }> =
     <figure className="m-0 flex flex-col gap-2">
       <div
         role="img"
-        aria-label={`Commission by day, ${days.length} days, total ${formatVnd(total)}${pendingDays > 0 ? `, ${pendingDays} days with pending payments` : ''}`}
+        aria-label={tr('Commission by day, {0} days, total {1}{2}', days.length, formatVnd(total), pendingDays > 0 ? tr(', {0} days with pending payments', pendingDays) : '')}
         className="flex h-40 items-end gap-px border-b border-(--admin-border-default)"
       >
         {days.map((d) => {
           const pct = max > 0 ? (d.commissionAmount / max) * 100 : 0;
-          const title = `${displayDate(d.date)}: ${formatVnd(d.commissionAmount)} · ${formatNumber(d.transactionCount)} payments${
-            d.pendingCount > 0 ? ` · ${formatNumber(d.pendingCount)} pending` : ''
-          }`;
+          const title = tr('{0}: {1} · {2} payments{3}', displayDate(d.date), formatVnd(d.commissionAmount), formatNumber(d.transactionCount), d.pendingCount > 0 ? tr(' · {0} pending', formatNumber(d.pendingCount)) : '');
           return (
             <div key={d.date} title={title} data-testid="commission-bar" className="relative flex h-full min-w-0 flex-1 flex-col justify-end">
               {d.pendingCount > 0 && (
@@ -46,12 +45,12 @@ export const CommissionDailyChart: React.FC<{ days: AdminCommissionDayDto[] }> =
         ))}
       </figcaption>
       <table className="sr-only">
-        <caption>Commission by day</caption>
+        <caption>{tr('Commission by day')}</caption>
         <thead>
           <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Commission</th>
-            <th scope="col">Pending payments</th>
+            <th scope="col">{tr('Date')}</th>
+            <th scope="col">{tr('Commission')}</th>
+            <th scope="col">{tr('Pending payments')}</th>
           </tr>
         </thead>
         <tbody>

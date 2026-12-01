@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { tr } from '@/i18n';
+import { OwnerName, PersonName } from '../../../components/Names';
+import { usePersonNames } from '../../../hooks/usePersonNames';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { adminKybApi } from '@/api/adminKybApi';
 import { adminLotContractsApi } from '@/api/adminLotContractsApi';
@@ -18,7 +21,7 @@ import { useAdminQuery } from '../../../hooks/useAdminQuery';
 import { useAdminBreadcrumb } from '../../../hooks/useAdminBreadcrumb';
 import { useAdminToast } from '../../../hooks/useAdminToast';
 import { formatDateTimeIct, formatNumber, orEmpty } from '../../../utils/format';
-import { cityText, kybCode, ownerLabel, shortTime } from './kybFormat';
+import { cityText, kybCode, shortTime } from './kybFormat';
 import { KybDialogs, type KybDialogType } from './KybDialogs';
 import { AuditTrailLink } from '../../../components/AuditTrailLink';
 import { auditLogListLink } from '../../access/auditLogFormat';
@@ -31,10 +34,10 @@ import type { OwnerPartnerDocumentsDto } from '@/types/partnerDocuments';
 import { hasPartnerBusinessLicense, reusablePartnerDocuments } from '@/utils/partnerDocuments';
 
 const PARTNER_DOC_LABELS: Record<string, string> = {
-  BusinessLicense: 'Business licence',
-  IdCardFront: 'Representative ID – front',
-  IdCardBack: 'Representative ID – back',
-  LotLegalProof: 'Lot legal proof',
+  BusinessLicense: tr('Business licence'),
+  IdCardFront: tr('Representative ID – front'),
+  IdCardBack: tr('Representative ID – back'),
+  LotLegalProof: tr('Lot legal proof'),
 };
 
 /** Blocker Q7: chủ bãi chọn dùng ĐKKD của hồ sơ đối tác nhưng hồ sơ đó không có (hoặc không có hồ sơ). */
@@ -43,22 +46,22 @@ export const partnerLicenceBlocker = (
   partner: OwnerPartnerDocumentsDto | null | undefined
 ): string | null =>
   kyb.businessLicenseFromPartner && partner !== undefined && !hasPartnerBusinessLicense(partner)
-    ? 'The owner chose the business licence from the partner application, but none was found – request more info.'
+    ? tr('The owner chose the business licence from the partner application, but none was found – request more info.')
     : null;
 import type { KybSitePhotoDto } from '@/types/adminKyb';
 import { KybRateCardPanel, rateCardBlocker } from './KybRateCardPanel';
 import type { RateCardDto } from '@/types/adminLots';
 
-const adminLabel = (id: number | null) => (id ? `Admin #${id}` : '—');
+const adminLabel = (id: number | null) => <PersonName id={id} />;
 
-const buildTimeline = (kyb: AdminKybApplicationDetailDto): TimelineEntry[] => {
+const buildTimeline = (kyb: AdminKybApplicationDetailDto, nameOf: (id: number | null) => string): TimelineEntry[] => {
   const s = kyb.status;
-  const reviewed = `${formatDateTimeIct(kyb.reviewedAtUtc)} · ${adminLabel(kyb.reviewedByUserId)}`;
+  const reviewed = `${formatDateTimeIct(kyb.reviewedAtUtc)} · ${nameOf(kyb.reviewedByUserId)}`;
   const entries: TimelineEntry[] = [
-    { key: 'draft', title: 'Draft created', meta: `${formatDateTimeIct(kyb.createdAtUtc)} · Owner`, state: s === KybStatus.Draft ? 'current' : 'done' },
+    { key: 'draft', title: tr('Draft created'), meta: tr('{0} · Owner', formatDateTimeIct(kyb.createdAtUtc)), state: s === KybStatus.Draft ? 'current' : 'done' },
     {
       key: 'submitted',
-      title: 'Submitted',
+      title: tr('Submitted'),
       meta: formatDateTimeIct(kyb.submittedAtUtc),
       state: s === KybStatus.Draft ? 'upcoming' : s === KybStatus.Submitted ? 'current' : 'done',
     },
@@ -66,24 +69,24 @@ const buildTimeline = (kyb: AdminKybApplicationDetailDto): TimelineEntry[] => {
   if (kyb.fieldSurveyAtUtc) {
     entries.push({
       key: 'survey',
-      title: kyb.fieldSurveyCompletedAtUtc ? 'Field survey done' : 'Field survey scheduled',
+      title: kyb.fieldSurveyCompletedAtUtc ? tr('Field survey done') : tr('Field survey scheduled'),
       meta: formatDateTimeIct(kyb.fieldSurveyCompletedAtUtc ?? kyb.fieldSurveyAtUtc),
       state: kyb.fieldSurveyCompletedAtUtc ? 'done' : s === KybStatus.UnderReview ? 'current' : 'upcoming',
     });
   }
   if (s === KybStatus.Draft || s === KybStatus.Submitted) {
-    entries.push({ key: 'review', title: 'Under review', state: 'upcoming' }, { key: 'approved', title: 'Approved', state: 'upcoming' });
+    entries.push({ key: 'review', title: tr('Under review'), state: 'upcoming' }, { key: 'approved', title: tr('Approved'), state: 'upcoming' });
   } else if (s === KybStatus.UnderReview) {
     entries.push(
-      { key: 'review', title: 'Under review', meta: adminLabel(kyb.reviewedByUserId), state: 'current' },
-      { key: 'approved', title: 'Approved', state: 'upcoming' }
+      { key: 'review', title: tr('Under review'), meta: nameOf(kyb.reviewedByUserId), state: 'current' },
+      { key: 'approved', title: tr('Approved'), state: 'upcoming' }
     );
   } else if (s === KybStatus.Approved) {
-    entries.push({ key: 'approved', title: 'Approved', meta: reviewed, state: 'done' });
+    entries.push({ key: 'approved', title: tr('Approved'), meta: reviewed, state: 'done' });
   } else if (s === KybStatus.Rejected) {
-    entries.push({ key: 'rejected', title: 'Rejected', meta: reviewed, state: 'danger' });
+    entries.push({ key: 'rejected', title: tr('Rejected'), meta: reviewed, state: 'danger' });
   } else if (s === KybStatus.NeedsMoreInfo) {
-    entries.push({ key: 'info', title: 'Needs more info', meta: reviewed, state: 'current' });
+    entries.push({ key: 'info', title: tr('Needs more info'), meta: reviewed, state: 'current' });
   }
   return entries;
 };
@@ -108,6 +111,7 @@ const KybDetailBody: React.FC<{
   onDesignLayout: () => void;
 }> = ({ kyb, lotContract, rateCards, sitePhotos, partnerDocs, partnerDocsFailed, onAction, onContractChanged, onLotChanged, onDesignLayout }) => {
   const navigate = useNavigate();
+  const nameOf = usePersonNames([kyb.reviewedByUserId]);
   const lot = kyb.parkingLot;
   const lotPath = `/admin/operations/parking-lots/${lot.id}`;
   const hasGps = kyb.photoLatitude !== null && kyb.photoLongitude !== null;
@@ -120,22 +124,22 @@ const KybDetailBody: React.FC<{
   const contractSigned = lotContract?.status === LotContractStatus.Signed;
   // Điều kiện duyệt của ParkingService + hợp đồng bãi đã ký (design v9: tải bản đã ký = duyệt).
   const reusedDocs = reusablePartnerDocuments(partnerDocs, lot.address);
-  const blockers = underReview && !contractSigned ? [...kyb.approvalBlockers, 'The signed lot contract is not uploaded yet.'] : kyb.approvalBlockers;
+  const blockers = underReview && !contractSigned ? [...kyb.approvalBlockers, tr('The signed lot contract is not uploaded yet.')] : kyb.approvalBlockers;
 
   const titleActions =
     kyb.status === KybStatus.Submitted ? (
-      <AdminButton onClick={() => onAction('startReview')} title="Become the reviewer and lock the application for the owner">
-        Claim review
+      <AdminButton onClick={() => onAction('startReview')} title={tr('Become the reviewer and lock the application for the owner')}>
+        {tr('Claim review')}
       </AdminButton>
     ) : underReview ? (
       <>
         <AdminButton variant="onNavy" onClick={() => onAction('requestInfo')}>
-          Request more info
+          {tr('Request more info')}
         </AdminButton>
       </>
     ) : kyb.status === KybStatus.Approved ? (
       <AdminButton variant="onNavy" onClick={() => navigate(lotPath)}>
-        Open lot
+        {tr('Open lot')}
       </AdminButton>
     ) : undefined;
 
@@ -143,7 +147,7 @@ const KybDetailBody: React.FC<{
     <>
       <AdminTitleBar
         title={lot.name}
-        subtitle={`${kybCode(kyb.id)} · Lot #${lot.id} · submitted ${formatDateTimeIct(kyb.submittedAtUtc)}`}
+        subtitle={tr('{0} · submitted {1}', kybCode(kyb.id), formatDateTimeIct(kyb.submittedAtUtc))}
         actions={
           <>
             <AuditTrailLink to={auditLogListLink({ entity: 'KybApplication', entityId: String(kyb.id) })} />
@@ -154,12 +158,12 @@ const KybDetailBody: React.FC<{
 
       {underReview && blockers.length > 0 && (
         <Banner tone="warning">
-          Not ready to approve: {blockers.join(' ')} Approve from the lot contract panel below once everything is in place.
+          {tr('Not ready to approve:')}{' '}{blockers.join(' ')}{' '}{tr('Approve from the lot contract panel below once everything is in place.')}
           {lot.activeSlotCount === 0 && (
             <>
               {' '}
               <button type="button" onClick={onDesignLayout} className="cursor-pointer font-bold underline">
-                Design the parking layout
+                {tr('Design the parking layout')}
               </button>
             </>
           )}
@@ -167,41 +171,40 @@ const KybDetailBody: React.FC<{
       )}
       {kyb.status === KybStatus.NeedsMoreInfo && (
         <Banner tone="warning">
-          More info requested {formatDateTimeIct(kyb.reviewedAtUtc)} by {adminLabel(kyb.reviewedByUserId)}: {orEmpty(kyb.reviewNote)} · the owner can edit
-          and resubmit.
+          {tr('More info requested')}{' '}{formatDateTimeIct(kyb.reviewedAtUtc)}{' '}{tr('by')}{' '}{adminLabel(kyb.reviewedByUserId)}: {orEmpty(kyb.reviewNote)}{' '}{tr('· the owner can edit and resubmit.')}
         </Banner>
       )}
       {kyb.status === KybStatus.Approved && (
         <Banner tone="success">
-          Approved {formatDateTimeIct(kyb.reviewedAtUtc)} by {adminLabel(kyb.reviewedByUserId)}
-          {lotContract ? ` · lot contract ${lotContract.contractNumber} signed` : ''} · lot status {lot.status}.
-          {kyb.reviewNote ? ` Note: ${kyb.reviewNote}` : ''}
+          {tr('Approved')}{' '}{formatDateTimeIct(kyb.reviewedAtUtc)}{' '}{tr('by')}{' '}{adminLabel(kyb.reviewedByUserId)}
+          {lotContract ? tr(' · lot contract {0} signed', lotContract.contractNumber) : ''}{' '}{tr('· lot status')}{' '}{lot.status}.
+          {kyb.reviewNote ? tr(' Note: {0}', kyb.reviewNote) : ''}
         </Banner>
       )}
       {kyb.status === KybStatus.Rejected && (
         <Banner tone="danger">
-          Rejected {formatDateTimeIct(kyb.reviewedAtUtc)} by {adminLabel(kyb.reviewedByUserId)} · RejectReason: {orEmpty(kyb.rejectReason)}
+          {tr('Rejected')}{' '}{formatDateTimeIct(kyb.reviewedAtUtc)}{' '}{tr('by')}{' '}{adminLabel(kyb.reviewedByUserId)}{' '}{tr('· Reason:')}{' '}{orEmpty(kyb.rejectReason)}
         </Banner>
       )}
 
       <SummaryRow
         items={[
-          { label: 'KYB status', value: <StatusIndicator value={kyb.status} /> },
-          { label: 'Lot status', value: <StatusIndicator value={lot.status} /> },
+          { label: tr('KYB status'), value: <StatusIndicator value={kyb.status} /> },
+          { label: tr('Lot status'), value: <StatusIndicator value={lot.status} /> },
         ]}
         actions={
           underReview && (
             <>
               {surveyDue && (
                 <AdminButton variant="secondary" icon="calendar" onClick={() => onAction('recordSurvey')}>
-                  Record survey result
+                  {tr('Record survey result')}
                 </AdminButton>
               )}
               <AdminButton variant="secondary" icon="calendar" onClick={() => onAction('scheduleSurvey')}>
-                {kyb.fieldSurveyAtUtc ? 'Reschedule field survey' : 'Schedule field survey'}
+                {kyb.fieldSurveyAtUtc ? tr('Reschedule field survey') : tr('Schedule field survey')}
               </AdminButton>
               <AdminButton variant="destructive" onClick={() => onAction('reject')}>
-                Reject
+                {tr('Reject')}
               </AdminButton>
             </>
           )
@@ -217,34 +220,34 @@ const KybDetailBody: React.FC<{
 
             {lot.activeSlotCount > 0 && lot.activeSlotCount !== lot.totalSlots && (
               <Banner tone="warning">
-                {`The layout has ${formatNumber(lot.activeSlotCount)} active slots but the lot declares ${formatNumber(lot.totalSlots)} (${lot.activeSlotCount > lot.totalSlots ? '+' : ''}${formatNumber(lot.activeSlotCount - lot.totalSlots)}).`}
+                {tr('The layout has {0} active slots but the lot declares {1} ({2}{3}).', formatNumber(lot.activeSlotCount), formatNumber(lot.totalSlots), lot.activeSlotCount > lot.totalSlots ? '+' : '', formatNumber(lot.activeSlotCount - lot.totalSlots))}
               </Banner>
             )}
 
             <LayoutReviewPanel lotId={lot.id} activeSlotCount={lot.activeSlotCount} onDesign={onDesignLayout} />
 
-            <Panel title="Documents" description="Business licence, fire safety certificate and site photos">
+            <Panel title={tr('Documents')} description={tr('Business licence, fire safety certificate and site photos')}>
               <DetailList>
-                <DetailRow label="Business licence">
-                  {kyb.businessLicenseFromPartner ? 'From the partner application (below)' : <DocLink url={kyb.businessLicenseUrl} />}
+                <DetailRow label={tr('Business licence')}>
+                  {kyb.businessLicenseFromPartner ? tr('From the partner application (below)') : <DocLink url={kyb.businessLicenseUrl} />}
                 </DetailRow>
-                <DetailRow label="Fire safety certificate">
+                <DetailRow label={tr('Fire safety certificate')}>
                   <DocLink url={kyb.fireSafetyCertificateUrl} />
                 </DetailRow>
-                <DetailRow label="Site photos">{kyb.sitePhotoUrls.length > 0 ? `${kyb.sitePhotoUrls.length} photos` : '—'}</DetailRow>
+                <DetailRow label={tr('Site photos')}>{kyb.sitePhotoUrls.length > 0 ? tr('{0} photos', kyb.sitePhotoUrls.length) : '—'}</DetailRow>
               </DetailList>
               <h3 className="adm-type-body-strong mt-6 mb-2 text-(--admin-text-primary)">
                 {partnerDocs
-                  ? `Submitted with partner application ${partnerDocs.applicationCode} · ${formatDateTimeIct(partnerDocs.submittedAtUtc)}`
-                  : 'Partner application documents'}
+                  ? tr('Submitted with partner application {0} · {1}', partnerDocs.applicationCode, formatDateTimeIct(partnerDocs.submittedAtUtc))
+                  : tr('Partner application documents')}
               </h3>
               {partnerDocs === undefined ? (
                 <p className="adm-type-body-small text-(--admin-text-secondary)">
-                  {partnerDocsFailed ? 'Could not load the partner application documents (AdminService).' : 'Loading…'}
+                  {partnerDocsFailed ? tr('Could not load the partner application documents.') : tr('Loading…')}
                 </p>
               ) : reusedDocs.length === 0 ? (
                 <p className="adm-type-body-small text-(--admin-text-secondary)">
-                  {partnerDocs ? 'No reusable documents.' : 'This owner has no partner application – documents come from the KYB only.'}
+                  {partnerDocs ? tr('No reusable documents.') : tr('This owner has no partner application – documents come from the KYB only.')}
                 </p>
               ) : (
                 <DetailList>
@@ -254,7 +257,7 @@ const KybDetailBody: React.FC<{
                     </DetailRow>
                   ))}
                   {partnerDocs && !reusedDocs.some((d) => d.documentType === 'LotLegalProof') && (
-                    <DetailRow label="Lot legal proof">{`Not reused – the lot address differs from the declared “${partnerDocs.primaryLotAddress}”`}</DetailRow>
+                    <DetailRow label={tr('Lot legal proof')}>{tr('Not reused – the lot address differs from the declared “{0}”', partnerDocs.primaryLotAddress)}</DetailRow>
                   )}
                 </DetailList>
               )}
@@ -269,53 +272,53 @@ const KybDetailBody: React.FC<{
 
             <KybRateCardPanel cards={rateCards} />
 
-            <Panel title="Location check" description="Photo location compared with the lot address (warning above 500 m)">
+            <Panel title={tr('Location check')} description={tr('Photo location compared with the lot address (warning above 500 m)')}>
               <DetailList>
-                <DetailRow label="Entered by owner">{hasGps ? `${kyb.photoLatitude!.toFixed(5)}, ${kyb.photoLongitude!.toFixed(5)}` : '—'}</DetailRow>
-                <DetailRow label="From photo EXIF">
+                <DetailRow label={tr('Entered by owner')}>{hasGps ? `${kyb.photoLatitude!.toFixed(5)}, ${kyb.photoLongitude!.toFixed(5)}` : '—'}</DetailRow>
+                <DetailRow label={tr('From photo EXIF')}>
                   {nearestExif
-                    ? `${nearestExif.latitude!.toFixed(5)}, ${nearestExif.longitude!.toFixed(5)} · ${exifPhotos.length} of ${sitePhotos!.length} photos have a location`
+                    ? tr('{0}, {1} · {2} of {3} photos have a location', nearestExif.latitude!.toFixed(5), nearestExif.longitude!.toFixed(5), exifPhotos.length, sitePhotos!.length)
                     : sitePhotos === null
-                      ? 'Loading…'
-                      : 'No photo has a location'}
+                      ? tr('Loading…')
+                      : tr('No photo has a location')}
                 </DetailRow>
-                <DetailRow label="Lot coordinates">{`${lot.latitude.toFixed(5)}, ${lot.longitude.toFixed(5)}`}</DetailRow>
-                <DetailRow label="Distance">
+                <DetailRow label={tr('Lot coordinates')}>{`${lot.latitude.toFixed(5)}, ${lot.longitude.toFixed(5)}`}</DetailRow>
+                <DetailRow label={tr('Distance')}>
                   {kyb.gpsDistanceMeters !== null
-                    ? `${formatNumber(Math.round(kyb.gpsDistanceMeters))} m (entered)`
+                    ? tr('{0} m (entered)', formatNumber(Math.round(kyb.gpsDistanceMeters)))
                     : nearestExif
-                      ? `${formatNumber(Math.round(nearestExif.distanceMeters!))} m (nearest photo)`
+                      ? tr('{0} m (nearest photo)', formatNumber(Math.round(nearestExif.distanceMeters!)))
                       : '—'}{' '}
                   {(() => {
                     const meters = kyb.gpsDistanceMeters ?? nearestExif?.distanceMeters ?? null;
                     if (meters === null)
-                      return sitePhotos === null ? null : <StatusIndicator tone="warning" label="No GPS on photos" />;
-                    return meters > PHOTO_GPS_WARNING_METERS ? <StatusIndicator tone="warning" label="Check location" /> : null;
+                      return sitePhotos === null ? null : <StatusIndicator tone="warning" label={tr('No GPS on photos')} />;
+                    return meters > PHOTO_GPS_WARNING_METERS ? <StatusIndicator tone="warning" label={tr('Check location')} /> : null;
                   })()}
                 </DetailRow>
               </DetailList>
             </Panel>
 
-            <Panel id="field-survey" title="Field survey" description="Whether a site visit is needed, when it is scheduled and its result">
+            <Panel id="field-survey" title={tr('Field survey')} description={tr('Whether a site visit is needed, when it is scheduled and its result')}>
               <DetailList>
-                <DetailRow label="Required">
-                  {kyb.fieldSurveyRequired ? 'Yes' : 'No'}
-                  {kyb.fieldSurveyMandatory ? ' · mandatory (over 50 slots)' : ''}
+                <DetailRow label={tr('Required')}>
+                  {kyb.fieldSurveyRequired ? tr('Yes') : tr('No')}
+                  {kyb.fieldSurveyMandatory ? tr(' · mandatory (over 50 slots)') : ''}
                 </DetailRow>
-                <DetailRow label="Scheduled at">{formatDateTimeIct(kyb.fieldSurveyAtUtc)}</DetailRow>
-                <DetailRow label="Completed at">{formatDateTimeIct(kyb.fieldSurveyCompletedAtUtc)}</DetailRow>
-                <DetailRow label="Result">
+                <DetailRow label={tr('Scheduled at')}>{formatDateTimeIct(kyb.fieldSurveyAtUtc)}</DetailRow>
+                <DetailRow label={tr('Completed at')}>{formatDateTimeIct(kyb.fieldSurveyCompletedAtUtc)}</DetailRow>
+                <DetailRow label={tr('Result')}>
                   {kyb.fieldSurveyPassed === true ? (
-                    <StatusIndicator tone="success" label="Passed" />
+                    <StatusIndicator tone="success" label={tr('Passed')} />
                   ) : kyb.fieldSurveyPassed === false ? (
-                    <StatusIndicator tone="danger" label="Failed" />
+                    <StatusIndicator tone="danger" label={tr('Failed')} />
                   ) : (
                     '—'
                   )}
                 </DetailRow>
-                <DetailRow label="Surveyor">{orEmpty(kyb.fieldSurveyorName)}</DetailRow>
-                <DetailRow label="Note">{orEmpty(kyb.fieldSurveyNote)}</DetailRow>
-                <DetailRow label="Report files">
+                <DetailRow label={tr('Surveyor')}>{orEmpty(kyb.fieldSurveyorName)}</DetailRow>
+                <DetailRow label={tr('Note')}>{orEmpty(kyb.fieldSurveyNote)}</DetailRow>
+                <DetailRow label={tr('Report files')}>
                   {kyb.surveyReportUrls?.length ? (
                     <span className="flex flex-col items-start gap-1">
                       {kyb.surveyReportUrls.map((url) => (
@@ -333,23 +336,25 @@ const KybDetailBody: React.FC<{
         }
         side={
           <>
-            <Panel title="Lot & owner" action={{ label: 'Open lot →', to: lotPath }}>
+            <Panel title={tr('Lot & owner')} action={{ label: tr('Open lot →'), to: lotPath }}>
               <DetailList>
-                <DetailRow label="Lot">{lot.name}</DetailRow>
-                <DetailRow label="Address">{lot.address}</DetailRow>
-                <DetailRow label="City">{cityText(lot.city, lot.district)}</DetailRow>
-                <DetailRow label="Total slots">{formatNumber(lot.totalSlots)}</DetailRow>
-                <DetailRow label="Active slots">{formatNumber(lot.activeSlotCount)}</DetailRow>
-                <DetailRow label="Max height">{`${formatNumber(lot.maxHeightCm)} cm`}</DetailRow>
-                <DetailRow label="Opening hours">{`${shortTime(lot.openTime)} – ${shortTime(lot.closeTime)}`}</DetailRow>
-                <DetailRow label="Lot status">
+                <DetailRow label={tr('Lot')}>{lot.name}</DetailRow>
+                <DetailRow label={tr('Address')}>{lot.address}</DetailRow>
+                <DetailRow label={tr('City')}>{cityText(lot.city, lot.district)}</DetailRow>
+                <DetailRow label={tr('Total slots')}>{formatNumber(lot.totalSlots)}</DetailRow>
+                <DetailRow label={tr('Active slots')}>{formatNumber(lot.activeSlotCount)}</DetailRow>
+                <DetailRow label={tr('Max height')}>{tr('{0} cm', formatNumber(lot.maxHeightCm))}</DetailRow>
+                <DetailRow label={tr('Opening hours')}>{`${shortTime(lot.openTime)} – ${shortTime(lot.closeTime)}`}</DetailRow>
+                <DetailRow label={tr('Lot status')}>
                   <StatusIndicator value={lot.status} />
                 </DetailRow>
-                <DetailRow label="Owner">{ownerLabel(lot.ownerProfileId)}</DetailRow>
+                <DetailRow label={tr('Owner')}>
+                  <OwnerName id={lot.ownerProfileId} />
+                </DetailRow>
               </DetailList>
             </Panel>
-            <Panel title="Status timeline" description="Created, submitted, site visit and review dates">
-              <Timeline entries={buildTimeline(kyb)} />
+            <Panel title={tr('Status timeline')} description={tr('Created, submitted, site visit and review dates')}>
+              <Timeline entries={buildTimeline(kyb, nameOf)} />
             </Panel>
           </>
         }
@@ -388,16 +393,16 @@ export const KybDetailPage: React.FC = () => {
   if (!query.data) {
     return (
       <>
-        <AdminTitleBar title="KYB Review" />
+        <AdminTitleBar title={tr('KYB Review')} />
         <QueryState
           status={Number.isInteger(kybId) && kybId > 0 ? query.status : 'empty'}
           error={query.error}
           onRetry={query.refetch}
           bare={false}
           copy={{
-            emptyTitle: 'KYB application not found',
-            emptyMessage: 'Check the link or go back to the KYB Review list.',
-            errorTitle: 'Could not load the KYB application',
+            emptyTitle: tr('KYB application not found'),
+            emptyMessage: tr('Check the link or go back to the KYB Review list.'),
+            errorTitle: tr('Could not load the KYB application'),
             service: 'ParkingService',
           }}
         />
@@ -418,8 +423,8 @@ export const KybDetailPage: React.FC = () => {
     return (
       <>
         <AdminTitleBar
-          title={`Parking layout – ${kyb.parkingLot.name}`}
-          subtitle={`${kybCode(kyb.id)} · Lot #${kyb.parkingLot.id}`}
+          title={tr('Parking layout – {0}', kyb.parkingLot.name)}
+          subtitle={kybCode(kyb.id)}
           actions={
             <AdminButton
               variant="onNavy"
@@ -428,7 +433,7 @@ export const KybDetailPage: React.FC = () => {
                 query.refetch();
               }}
             >
-              Back to the KYB application
+              {tr('Back to the KYB application')}
             </AdminButton>
           }
         />

@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { ContractViewer } from './ContractViewer';
 import { readContractPreview } from './contractPreviewTab';
 
@@ -8,9 +9,9 @@ export const ContractPreviewPage: React.FC = () => {
   if (html === null) {
     return (
       <p className="adm-type-body-default p-6 text-(--admin-text-secondary)">
-        There is no preview in this tab. Close it and choose “Preview contract” again.
+        {tr('There is no preview in this tab. Close it and choose “Preview contract” again.')}
       </p>
     );
   }
-  return <ContractViewer title="Contract preview (watermarked, not saved)" html={html} onClose={() => window.close()} />;
+  return <ContractViewer title={tr('Contract preview (watermarked, not saved)')} html={html} onClose={() => window.close()} />;
 };

@@ -1,4 +1,5 @@
 import type { ModeratedReviewDto } from '@/types/adminReviews';
+import { tr } from '@/i18n';
 
 /** US-095: lọc phía client hàng chờ đánh giá bị khiếu nại (API không có tham số lọc, trả tối đa 100 dòng). */
 export interface ReviewFilters {
@@ -21,9 +22,9 @@ export const parseId = (value: string): number | null => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-export const reviewCode = (id: number) => `Review #${id}`;
+export const reviewCode = (id: number) => tr('Review #{0}', id);
 
-export const lotLabel = (id: number, name: string | undefined) => name ?? `Lot #${id}`;
+export const lotLabel = (id: number, name: string | undefined) => name ?? tr('Lot {0}', id);
 
 /** "4 ★" – kèm aria-label để trình đọc màn hình đọc "4 out of 5 stars". */
 export const ratingText = (rating: number) => `${rating} ★`;

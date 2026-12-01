@@ -14,6 +14,7 @@ public sealed class AdminCommissionController(IGetAdminCommissionSummaryUseCase 
     /// GET /api/v1/payments/admin/commission-summary?fromUtc=2026-10-31T17:00:00Z&amp;toUtc=2026-11-30T17:00:00Z – theo PaidAtUtc của giao dịch
     /// gốc, tối đa 366 ngày: tổng GMV / hoàn / thuần / hoa hồng, theo bãi, chủ bãi, nguồn tỷ lệ và từng ngày (giờ Việt Nam).
     /// Chỉ số tổng hợp – không có dữ liệu từng khách. pendingCount &gt; 0 = còn giao dịch chờ job tính.
+    /// parkingLotIds=1,2 (tuỳ chọn, tối đa 200) = chỉ tính các bãi này (lọc theo khu vực ở Admin portal).
     /// </summary>
     [HttpGet("commission-summary")]
     [ProducesResponseType<AdminCommissionSummaryDto>(StatusCodes.Status200OK)]
@@ -21,6 +22,8 @@ public sealed class AdminCommissionController(IGetAdminCommissionSummaryUseCase 
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<AdminCommissionSummaryDto>> CommissionSummary([FromQuery] DateTime? fromUtc, [FromQuery] DateTime? toUtc,
-        CancellationToken cancellationToken)
-        => Ok(await getSummary.ExecuteAsync(fromUtc, toUtc, cancellationToken));
+        [FromQuery] string? parkingLotIds, CancellationToken cancellationToken)
+        => Ok(await getSummary.ExecuteAsync(fromUtc, toUtc, cancellationToken, parkingLotIds?
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(v => int.TryParse(v, out var id) ? id : 0).ToList()));
 }

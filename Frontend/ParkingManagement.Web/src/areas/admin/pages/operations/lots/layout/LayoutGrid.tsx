@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { tr } from '@/i18n';
 import type { LayoutCellDto } from '@/types/ownerLayout';
 import { humanizeEnum } from '../../../../utils/enumLabels';
 import {
@@ -21,14 +22,14 @@ const GAP = 2;
 /** Kiểu dữ liệu kéo-thả từ bảng công cụ vào lưới. */
 export const TOOL_DRAG_TYPE = 'text/layout-tool';
 
-const CELL_LABEL: Record<string, string> = { entry: 'IN', exit: 'OUT', ramp: 'RAMP', pillar: '●' };
+const CELL_LABEL: Record<string, string> = { entry: tr('IN'), exit: tr('OUT'), ramp: tr('RAMP'), pillar: '●' };
 
 const describe = (cell: LayoutCellDto | undefined, showState: boolean) => {
   if (!cell) return 'empty';
   if (!isSlot(cell)) {
     const direction = directionOf(cell);
-    if (cell.type === 'ramp') return `ramp ${rampTargetOf(cell)}${direction ? `, uphill ${DIRECTION_NAMES[direction]}` : ''}`;
-    return direction ? `${cell.type}, one-way ${DIRECTION_NAMES[direction]}` : cell.type;
+    if (cell.type === 'ramp') return tr('ramp {0}{1}', rampTargetOf(cell), direction ? tr(', uphill {0}', DIRECTION_NAMES[direction]) : '');
+    return direction ? tr('{0}, one-way {1}', cell.type, DIRECTION_NAMES[direction]) : cell.type;
   }
   return ['slot', cell.code, showState ? cell.state : cell.slotType].filter(Boolean).join(' ');
 };
@@ -73,8 +74,8 @@ interface LayoutGridProps {
 }
 
 const placed = (x: number, y: number, width: number, height: number): React.CSSProperties => ({
-  gridColumn: `${x + 1} / span ${width}`,
-  gridRow: `${y + 1} / span ${height}`,
+  gridColumn: tr('{0} / span {1}', x + 1, width),
+  gridRow: tr('{0} / span {1}', y + 1, height),
 });
 
 /** Sơ đồ 2D vẽ đúng vị trí x / y và kích thước ô, như tài xế nhìn bãi từ trên xuống. */
@@ -108,7 +109,7 @@ export const LayoutGrid: React.FC<LayoutGridProps> = ({ model, showState, select
       dark ? 'border border-dashed border-(--admin-border-default) text-(--admin-text-primary)' : 'text-white'
     } ${isSelected ? 'outline-2 outline-offset-1 outline-(--admin-brand-navy-900)' : ''}`;
     const text = cell ? cellText(cell) : null;
-    const label = `Column ${x + 1}, row ${y + 1}: ${describe(cell, showState)}`;
+    const label = tr('Column {0}, row {1}: {2}', x + 1, y + 1, describe(cell, showState));
     if (!edit) {
       return (
         <div key={`${x},${y},${cell?.type ?? 'empty'}`} role="img" aria-label={label} title={describe(cell, showState)} className={className} style={style}>
@@ -237,7 +238,7 @@ export const LayoutLegend: React.FC<{ showState: boolean }> = ({ showState }) =>
     {[...(showState ? STATE_KEYS : DESIGN_KEYS), ...STRUCTURE_KEYS].map((key) => (
       <li key={key} className="adm-type-body-small flex items-center gap-1.5 text-(--admin-text-secondary)">
         <span className="size-3 rounded-[2px]" style={{ background: LAYOUT_COLORS[key] }} aria-hidden="true" />
-        {!showState && key === 'Available' ? 'Slot' : humanizeEnum(key.charAt(0).toUpperCase() + key.slice(1))}
+        {!showState && key === 'Available' ? tr('Slot') : humanizeEnum(key.charAt(0).toUpperCase() + key.slice(1))}
       </li>
     ))}
   </ul>

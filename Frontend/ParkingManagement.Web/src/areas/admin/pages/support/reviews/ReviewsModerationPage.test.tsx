@@ -94,7 +94,7 @@ describe('reviewFormat', () => {
     expect(filterReviews(rows, { search: '', rating: 1, lotId: null }, name).map((r) => r.id)).toEqual([11, 13]);
     expect(filterReviews(rows, { search: '', rating: null, lotId: 2 }, name).map((r) => r.id)).toEqual([12]);
     expect(Object.fromEntries(ratingCounts(rows))).toEqual({ 5: 0, 4: 0, 3: 0, 2: 1, 1: 2 });
-    expect(lotsInQueue(rows, name).map((l) => l.label)).toEqual(['Bãi Đỏ', 'Bãi Xanh', 'Lot #99']);
+    expect(lotsInQueue(rows, name).map((l) => l.label)).toEqual(['Bãi Đỏ', 'Bãi Xanh', 'Lot 99']);
     expect(parseRating('3')).toBe(3);
     expect(parseRating('7')).toBeNull();
   });
@@ -107,7 +107,7 @@ describe('ReviewsModerationPage', () => {
     expect(await screen.findByText('Nguyễn Văn A')).toBeTruthy();
     expect(screen.getByText('3 reported · oldest report first')).toBeTruthy();
     expect((await screen.findByRole('link', { name: 'Bãi Xanh' })).getAttribute('href')).toBe('/admin/operations/parking-lots/1');
-    expect(screen.getByRole('link', { name: 'Lot #99' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Lot 99' })).toBeTruthy();
     expect(screen.getByText('Rating only')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Audit log' }).getAttribute('href')).toBe('/admin/access/audit-log?service=SupportService&entity=Review');
     expect(screen.queryByText(/oldest reports\. Newer ones/)).toBeNull();

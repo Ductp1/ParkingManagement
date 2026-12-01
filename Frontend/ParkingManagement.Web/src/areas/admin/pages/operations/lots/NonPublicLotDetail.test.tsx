@@ -18,7 +18,7 @@ vi.mock('@/api/adminLotsApi', () => ({
     operatingHours: h.operatingHours, closures: h.closures, rateCards: h.rateCards,
   },
 }));
-vi.mock('@/api/adminOperationsApi', () => ({ adminOperationsApi: { getParkingLot: h.getParkingLot, getParkingLotHierarchy: h.getParkingLotHierarchy } }));
+vi.mock('@/api/adminOperationsApi', () => ({ adminOperationsApi: { getParkingLot: h.getParkingLot, getParkingLotHierarchy: h.getParkingLotHierarchy, getOperationalStatus: () => new Promise(() => {}) } }));
 vi.mock('@/api/adminSanctionsApi', () => ({ adminSanctionsApi: { lotState: h.lotState, list: h.list } }));
 
 const notFound = () => new AdminApiError(404, 'Không tìm thấy Bãi đỗ với id 2.', { title: 'Not found', detail: 'Không tìm thấy Bãi đỗ với id 2.' });

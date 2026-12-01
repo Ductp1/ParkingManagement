@@ -55,7 +55,10 @@ public sealed class OverrideSlotStateUseCase(
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var fromState = slot.State;
-        if (fromState == command.NewState)
+        // Đặt chỗ / hủy chỗ không được đè lên thực tế tại bãi: ô đang có xe hoặc đang bảo trì giữ nguyên.
+        var bookingOverPhysical = command.Source == SlotStateSource.Booking
+            && fromState is SlotState.Occupied or SlotState.Maintenance;
+        if (fromState == command.NewState || bookingOverPhysical)
             return ToDto(slot, fromState, command, slot.StateChangedAtUtc ?? now);
 
         slot.State = command.NewState;

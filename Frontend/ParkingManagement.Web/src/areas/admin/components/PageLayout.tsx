@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { AdminTitleBar } from '../layout/AdminTitleBar';
 import { StateBlock } from './StateBlock';
 import type { AdminQueryIssue, AdminQueryStatus } from '@/types/adminCommon';
@@ -118,7 +119,7 @@ export const QueryState: React.FC<QueryStateProps> = ({ status, error, copy, onR
           message={
             error?.problem
               ? error.message
-              : 'The server did not respond. Try again.'
+              : tr('The server did not respond. Try again.')
           }
           onRetry={onRetry}
           bare={bare}

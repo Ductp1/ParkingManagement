@@ -26,6 +26,16 @@ export const neverPriced = (cards: RateCardWindow[], now: Date = new Date()): bo
 /** "2026-12-01" → 00:00 giờ Việt Nam (UTC+7). new Date('2026-12-01') là 00:00 UTC = 07:00 sáng giờ VN. */
 export const vnMidnightIso = (date: string): string => new Date(`${date}T00:00:00+07:00`).toISOString();
 
+/**
+ * Ngày sớm nhất chọn được khi bãi đã có giá (US-072: báo khách trước 12 giờ): 00:00 giờ VN của ngày đó
+ * phải sau hiện tại ít nhất 12 giờ.
+ */
+export const earliestEffectiveDate = (now: Date = new Date()): string => {
+  const earliest = new Date(now.getTime() + 12 * 60 * 60 * 1000);
+  const day = vnToday(earliest);
+  return new Date(vnMidnightIso(day)) >= earliest ? day : vnToday(new Date(earliest.getTime() + 24 * 60 * 60 * 1000));
+};
+
 /** Ngày hôm nay theo giờ Việt Nam, dạng yyyy-MM-dd cho <input type="date">. */
 export const vnToday = (now: Date = new Date()): string =>
   new Date(now.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);

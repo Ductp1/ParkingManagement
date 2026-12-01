@@ -1,4 +1,5 @@
 using ParkingManagement.SharedKernel.Enums;
+using ParkingManagement.SharedKernel.Exceptions;
 using PaymentService.Domain.Entities;
 
 namespace PaymentService.Domain.Services;
@@ -253,7 +254,7 @@ public static class PriceCalculator
     {
         var rules = card.Rules.Where(r => r.VehicleType == ruleType).OrderBy(r => r.FromMinute).ToList();
         if (rules.Count == 0)
-            throw new InvalidOperationException($"Bảng giá chưa có giá cho loại xe {vehicleType}.");
+            throw new ConflictException($"Bãi chưa có giá cho loại xe {vehicleType}.", "PRICE_NOT_CONFIGURED");
         return rules;
     }
 

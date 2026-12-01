@@ -97,7 +97,7 @@ public class RateCardPriceControlTests
         {
             VehicleType = VehicleType.Sedan,
             FromMinute = 0,
-            ToMinute = 60,
+            ToMinute = null,
             BlockMinutes = 60,
             PricePerBlock = pricePerBlock,
             SortOrder = 1
@@ -127,7 +127,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động & Kiểm chứng (Act & Assert)
         var ex = await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(command));
@@ -158,7 +158,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động & Kiểm chứng (Act & Assert)
         var ex = await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(command));
@@ -177,7 +177,7 @@ public class RateCardPriceControlTests
 
         var result = await useCase.ExecuteAsync(new CreateRateCardCommand(
             1, 2, "Bảng giá đầu tiên", FixedNow.UtcDateTime.AddMinutes(-2), null, 20_000m, 1.0m, 1.0m, 1.5m, 1.5m, null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]));
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]));
 
         Assert.Equal(FixedNow.UtcDateTime, result.EffectiveFromUtc);
         Assert.True(result.IsActive);
@@ -195,7 +195,7 @@ public class RateCardPriceControlTests
 
         await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(new CreateRateCardCommand(
             1, 2, "Né báo trước", FixedNow.UtcDateTime.AddMinutes(5), null, 20_000m, 1.0m, 1.0m, 1.5m, 1.5m, null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)])));
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)])));
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class RateCardPriceControlTests
 
         var ex = await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(new CreateRateCardCommand(
             1, 2, "Lùi ngày", FixedNow.UtcDateTime.AddHours(-1), null, 20_000m, 1.0m, 1.0m, 1.5m, 1.5m, null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)])));
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)])));
         Assert.Contains("quá khứ", ex.Message);
     }
 
@@ -232,7 +232,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -267,7 +267,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 12_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 12_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -302,7 +302,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 15_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 15_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -319,7 +319,7 @@ public class RateCardPriceControlTests
     [Fact]
     public async Task ExecuteAsync_OvernightSurchargeIncreaseGreaterThan30Percent_FlagsRequiresAdminApproval()
     {
-        // Sắp xếp (Arrange): Phụ thu qua đêm cũ 20.000đ, mới 30.000đ → đỗ 30 ngày (31 đêm) khách trả 630.000đ → 940.000đ (tăng 49,21%)
+        // Sắp xếp (Arrange): Phụ thu qua đêm cũ 20.000đ, mới 30.000đ → lượt ngắn qua đêm khách trả 30.000đ → 40.000đ (tăng 33,33%)
         var repo = new FakeRateCardManagementRepository();
         repo.CurrentActiveCard = CreateActiveCard(lotId: 1, overnight: 20_000m);
 
@@ -339,7 +339,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -347,7 +347,7 @@ public class RateCardPriceControlTests
         // Kiểm chứng (Assert)
         Assert.True(result.RequiresAdminApproval);
         Assert.False(result.IsActive);
-        Assert.Equal(49.21m, result.MaxPriceIncreasePercentage);
+        Assert.Equal(33.33m, result.MaxPriceIncreasePercentage);
     }
 
     [Fact]
@@ -373,7 +373,7 @@ public class RateCardPriceControlTests
             1.5m,
             2.0m, // 2.0 vs 1.5 -> tăng 33.33%
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -406,7 +406,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -440,7 +440,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 12_000m, 1)],
+            [new(VehicleType.Sedan, 0, null, 60, 12_000m, 1)],
             ChangedByUserId: 100);
 
         // Hành động (Act)
@@ -482,7 +482,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 11_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 11_000m, 1)]);
 
         // Hành động (Act)
         await useCase.ExecuteAsync(command);
