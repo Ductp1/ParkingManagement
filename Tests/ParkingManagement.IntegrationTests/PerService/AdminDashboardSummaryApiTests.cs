@@ -328,12 +328,20 @@ public class SupportAdminDashboardApiTests(SupportAdminDashboardFixture fixture)
 
     [Theory]
     [InlineData("/api/v1/faqs")]
-    [InlineData("/api/v1/complaints/my?userId=5")]
-    [InlineData("/api/v1/complaints?ownerProfileId=1")]
     public async Task ExistingEndpoints_StillAnonymous(string path)
     {
         using var response = await SendAsync(path);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    // US-088: khiếu nại của tài xế / hộp tranh chấp của chủ bãi phải đăng nhập; userId / ownerProfileId trên query bị bỏ qua.
+    [Theory]
+    [InlineData("/api/v1/complaints/my?userId=5")]
+    [InlineData("/api/v1/complaints?ownerProfileId=1")]
+    public async Task ComplaintEndpoints_NoToken_Get401(string path)
+    {
+        using var response = await SendAsync(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]

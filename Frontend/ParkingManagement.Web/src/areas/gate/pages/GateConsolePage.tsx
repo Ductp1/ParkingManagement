@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { gateApi, type CheckOutResultDto, type ExitFeeQuoteDto, type ShiftBookingItemDto } from '@/api/gateApi';
+import { gateApi, type CheckOutResultDto, type ExitFeeQuoteDto, type GateNoShowCandidateDto, type ShiftBookingItemDto } from '@/api/gateApi';
 import { ownerStaffApi } from '@/api/ownerStaffApi';
 import { parkingApi } from '@/api/parkingApi';
 import { shiftApi } from '@/api/shiftApi';
 import { CheckoutModal } from '@/areas/gate/components/CheckoutModal';
 import { EndShiftModal } from '@/areas/gate/components/EndShiftModal';
+import { ExceptionPanel } from '@/areas/gate/components/ExceptionPanel';
 import { HandoverBanner } from '@/areas/gate/components/HandoverBanner';
 import { LaneCameraIdle, LaneCameraScanner } from '@/areas/gate/components/LaneCameraScanner';
 import { MyShiftsPanel, type LotInfo } from '@/areas/gate/components/MyShiftsPanel';
+import { NoShowModal } from '@/areas/gate/components/NoShowModal';
+import { SlotOverridePanel } from '@/areas/gate/components/SlotOverridePanel';
 import { dayLabel, errorCode, errorText, ictDate, ictTime, money, staffName, timeRange, tokenLotIds } from '@/features/shifts/format';
 import { Banner, Button, LoadError, Page, Placeholder, cardClass, inputClass, useLoad } from '@/features/shifts/ui';
 import { useAppSelector } from '@/store';
@@ -16,8 +19,8 @@ import { useAppSelector } from '@/store';
 interface GateEvent {
   id: string;
   plate: string;
-  lane: 'Làn vào #1' | 'Làn ra #2';
-  type: 'Check-in' | 'Check-out';
+  lane: string;
+  type: string;
   time: string;
   status: string;
   statusColor: string;
@@ -89,6 +92,8 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [scanner, setScanner] = useState<{ mode: 'qr' | 'plate'; target: 'inbound' | 'outbound' } | null>(null);
+  const [noShows, setNoShows] = useState<GateNoShowCandidateDto[]>([]);
+  const [noShowTarget, setNoShowTarget] = useState<ShiftBookingItemDto | null>(null);
 
   const handleScanResult = (value: string) => {
     if (!scanner) return;
@@ -128,6 +133,20 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
   useEffect(() => {
     void loadBookings();
   }, [loadBookings]);
+
+  // UI-32 (US-039): booking quá mốc ân hạn 30 phút. Không tải được thì chỉ ẩn nút hủy.
+  const loadNoShows = useCallback(async () => {
+    if (!lotId) return;
+    try {
+      setNoShows(await gateApi.noShowCandidates(lotId));
+    } catch {
+      setNoShows([]);
+    }
+  }, [lotId]);
+
+  useEffect(() => {
+    void loadNoShows();
+  }, [loadNoShows]);
 
   const pushEvent = (plate: string, lane: GateEvent['lane'], type: GateEvent['type'], status: string, statusColor: string) => {
     const ev: GateEvent = {
@@ -362,6 +381,16 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
                     </td>
                     <td className="px-4 py-3 text-right font-mono font-semibold text-slate-700">{formatVnd(b.totalAmount)}</td>
                     <td className="px-4 py-3 text-right">
+                      {b.status === 'Confirmed' && noShows.some((c) => c.code === b.code) && (
+                        <button
+                          disabled={!canOperate}
+                          onClick={() => setNoShowTarget(b)}
+                          title="Quá mốc ân hạn check-in 30 phút – được phép hủy No-show"
+                          className="mr-1.5 px-3 py-1.5 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          HỦY NO-SHOW
+                        </button>
+                      )}
                       {b.status !== 'NoShow' && (
                         <button
                           disabled={!canOperate}
@@ -520,6 +549,21 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
         </div>
       </fieldset>
 
+      {lotId > 0 && (
+        <fieldset disabled={!canOperate} aria-label="Ngoại lệ và slot" className="grid min-w-0 grid-cols-1 lg:grid-cols-2 gap-6 disabled:opacity-55">
+          <ExceptionPanel key={`exception-${lotId}`} lotId={lotId} onError={fail}
+            onRecorded={(r, plate) => {
+              pushEvent(r.plateDisplay ?? (plate || '—'), 'Cổng trực', 'Ngoại lệ', `${r.action} · ${r.status}`,
+                'bg-purple-50 text-purple-700 border-purple-200');
+              void loadBookings();
+              duty.reload();
+            }} />
+          <SlotOverridePanel key={`slot-${lotId}`} lotId={lotId} onError={fail}
+            onOverridden={(r) => pushEvent(`Slot ${r.slotCode}`, 'Sơ đồ bãi', 'Ghi đè slot', `${r.fromState} → ${r.toState}`,
+              'bg-indigo-50 text-indigo-700 border-indigo-200')} />
+        </fieldset>
+      )}
+
       {/* Live Event Passage Feed */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs space-y-4">
         <div className="flex items-center justify-between">
@@ -557,7 +601,7 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
                   <td className="px-4 py-3 text-slate-700 font-medium">{ev.lane}</td>
                   <td className="px-4 py-3">
                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      ev.type === 'Check-in' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                      ev.type === 'Check-in' ? 'bg-emerald-100 text-emerald-800' : ev.type === 'Check-out' ? 'bg-amber-100 text-amber-800' : 'bg-purple-100 text-purple-800'
                     }`}>
                       {ev.type}
                     </span>
@@ -574,6 +618,21 @@ export const GateConsolePage: React.FC<{ view?: 'console' | 'shifts' }> = ({ vie
           </table>
         </div>
       </div>
+
+      {noShowTarget && active && (
+        <NoShowModal lotId={lotId} booking={noShowTarget}
+          minutesOverdue={noShows.find((c) => c.code === noShowTarget.code)?.minutesOverdue}
+          onClose={() => setNoShowTarget(null)} onError={fail}
+          onDone={(r) => {
+            pushEvent(noShowTarget.plateDisplay, 'Cổng trực', 'Hủy No-show',
+              r.slotReleased ? `Đã nhả slot ${r.slotCode ?? '—'}` : 'Không có slot giữ', 'bg-rose-50 text-rose-700 border-rose-200');
+            showAlert(`Đã hủy No-show ${r.bookingCode} (quá hạn ${r.minutesOverdue} phút).`);
+            setNoShowTarget(null);
+            void loadBookings();
+            void loadNoShows();
+            duty.reload();
+          }} />
+      )}
 
       {quote && active && (
         <CheckoutModal quote={quote} plate={outboundPlate.trim()} shift={active} operator={user?.fullName ?? ''}

@@ -16,7 +16,7 @@ public sealed class BookingQueries(BookingDbContext db) : IBookingQueries, INoSh
                 b.PriceSnapshot == null ? null : new PriceSnapshotDto(
                     b.PriceSnapshot.RateCardId, b.PriceSnapshot.BaseAmount, b.PriceSnapshot.SurchargeAmount,
                     b.PriceSnapshot.DiscountAmount, b.PriceSnapshot.FinalAmount, b.PriceSnapshot.BillingGracePeriodMinutes,
-                    b.PriceSnapshot.RateCardJson),
+                    b.PriceSnapshot.RateCardJson, b.PriceSnapshot.OverstayMultiplier),
                 b.StatusLogs.OrderBy(l => l.CreatedAtUtc)
                     .Select(l => new StatusLogDto(l.FromStatus.ToString(), l.ToStatus.ToString(), l.ChangedByUserId, l.Reason, l.CreatedAtUtc))
                     .ToList(),

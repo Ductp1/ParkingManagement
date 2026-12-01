@@ -35,15 +35,19 @@ public sealed class BookingsController(
         var result = await getByCode.ExecuteAsync(code, cancellationToken);
         // GET này vẫn nhận request ẩn danh (SupportService đang gọi không token – việc khóa là task riêng).
         // Người đã đăng nhập (trừ Admin) có vai trò nào cho phép thì được xem: đúng chủ bãi, nhân viên đúng bãi, hoặc chính tài xế.
-        if (!FromGate && currentUser.IsAuthenticated && !currentUser.Roles.Contains("Admin"))
+        if (!FromInternalService && currentUser.IsAuthenticated && !currentUser.Roles.Contains("Admin"))
         {
             var isOwner = currentUser.Roles.Contains("LotOwner");
             var isStaff = currentUser.Roles.Contains("Staff");
             var isDriver = currentUser.Roles.Contains("Driver");
-            var allowed = (isOwner && currentUser.OwnerProfileId == result.OwnerProfileId)
+            var allowed = (isOwner && currentUser.OwnerProfileId.HasValue && currentUser.OwnerProfileId.Value == result.OwnerProfileId)
                 || (isStaff && currentUser.ParkingLotIds.Contains(result.ParkingLotId))
-                || (isDriver && (!currentUser.UserId.HasValue || result.UserId == currentUser.UserId.Value));
-            if ((isOwner || isStaff || isDriver) && !allowed) return Forbid();
+                || (isDriver && currentUser.UserId.HasValue && result.UserId == currentUser.UserId.Value);
+            if (!allowed) return Forbid();
+        }
+        if (!FromInternalService && !currentUser.IsAuthenticated)
+        {
+            return Ok(result with { QrToken = null });
         }
         return Ok(result);
     }
@@ -218,6 +222,10 @@ public sealed class BookingsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<BookingDetailDto>> Modify(string code, [FromBody] ModifyBookingCommand command, CancellationToken cancellationToken)
     {
+        if (currentUser.UserId.HasValue && !currentUser.Roles.Contains("Admin"))
+        {
+            command = command with { UserId = currentUser.UserId.Value };
+        }
         var detail = await getByCode.ExecuteAsync(code, cancellationToken);
         if (!currentUser.Roles.Contains("Admin"))
         {
@@ -239,6 +247,10 @@ public sealed class BookingsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<BookingDetailDto>> Extend(string code, [FromBody] ExtendBookingCommand command, CancellationToken cancellationToken)
     {
+        if (currentUser.UserId.HasValue && !currentUser.Roles.Contains("Admin"))
+        {
+            command = command with { UserId = currentUser.UserId.Value };
+        }
         var detail = await getByCode.ExecuteAsync(code, cancellationToken);
         if (!currentUser.Roles.Contains("Admin"))
         {
@@ -316,6 +328,8 @@ public sealed class BookingsController(
     /// <summary>POST /api/v1/bookings/{code}/check-in – Cổng xác nhận xe vào (Nội bộ cho TV7 - GateService).</summary>
     [HttpPost("{code}/check-in")]
     [ProducesResponseType<BookingDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<BookingDetailDto>> CheckIn(string code, [FromBody] GateActionCommand command, CancellationToken cancellationToken)
     {
@@ -326,6 +340,8 @@ public sealed class BookingsController(
     /// <summary>POST /api/v1/bookings/{code}/check-out – Cổng xác nhận xe ra (Nội bộ cho TV7 - GateService).</summary>
     [HttpPost("{code}/check-out")]
     [ProducesResponseType<BookingDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<BookingDetailDto>> CheckOut(string code, [FromBody] GateActionCommand command, CancellationToken cancellationToken)
     {
@@ -336,6 +352,8 @@ public sealed class BookingsController(
     /// <summary>POST /api/v1/bookings/{code}/no-show – Cổng đánh dấu No-show sau 30 phút (Nội bộ cho TV7 - GateService).</summary>
     [HttpPost("{code}/no-show")]
     [ProducesResponseType<BookingDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<BookingDetailDto>> NoShow(string code, [FromBody] GateActionCommand command, CancellationToken cancellationToken)
     {
@@ -350,6 +368,8 @@ public sealed class BookingsController(
     /// </summary>
     [HttpGet("no-show-candidates")]
     [ProducesResponseType<IReadOnlyList<NoShowCandidateDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IReadOnlyList<NoShowCandidateDto>>> NoShowCandidates(
         [FromQuery] int parkingLotId, [FromQuery] int graceMinutes = 30, CancellationToken cancellationToken = default)
     {
@@ -358,7 +378,9 @@ public sealed class BookingsController(
     }
 
     private const string GateCaller = "GateService";
+    private const string SupportCaller = "SupportService";
     private InternalApiKeyAuthenticator Keys => HttpContext.RequestServices.GetRequiredService<InternalApiKeyAuthenticator>();
     private bool FromGate => Keys.IsFrom(Request.Headers.Authorization, GateCaller);
+    private bool FromInternalService => Keys.IsFrom(Request.Headers.Authorization, GateCaller, SupportCaller);
     private void RequireGate() => Keys.Require(Request.Headers.Authorization, GateCaller);
 }

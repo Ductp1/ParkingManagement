@@ -1,3 +1,4 @@
+using BookingService.Application.Features.Bookings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -79,6 +80,22 @@ public sealed class HoldExpiryWorker(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+
+        var slotSync = scope.ServiceProvider.GetService<IParkingSlotSyncClient>();
+        if (slotSync is not null)
+        {
+            foreach (var b in overdue.Where(x => x.SlotId is > 0))
+            {
+                await slotSync.SyncSlotStateAsync(
+                    b.ParkingLotId, b.SlotId!.Value, "Available", "HoldExpired", b.Id, cancellationToken);
+            }
+            foreach (var b in overdueApprovals.Where(x => x.SlotId is > 0))
+            {
+                await slotSync.SyncSlotStateAsync(
+                    b.ParkingLotId, b.SlotId!.Value, "Available", "OwnerApprovalTimeout", b.Id, cancellationToken);
+            }
+        }
+
         var total = overdue.Count + overdueApprovals.Count;
         logger.LogInformation("Đã tự động xử lý {Count} đơn đặt chỗ quá hạn (PendingPayment: {PendingCount}, PendingOwnerApproval: {ApprovalCount}).",
             total, overdue.Count, overdueApprovals.Count);

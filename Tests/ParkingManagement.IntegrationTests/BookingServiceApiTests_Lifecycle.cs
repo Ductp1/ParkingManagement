@@ -266,7 +266,7 @@ public sealed record BookingDetailJson(int Id, string Code, string Status, int U
     PriceSnapshotJson? PriceSnapshot, IReadOnlyList<StatusLogJson> History, string? QrToken);
 
 public sealed record PriceSnapshotJson(int RateCardId, decimal BaseAmount, decimal SurchargeAmount, decimal DiscountAmount,
-    decimal FinalAmount, int BillingGracePeriodMinutes, string RateCardJson);
+    decimal FinalAmount, int BillingGracePeriodMinutes, string RateCardJson, decimal OverstayMultiplier);
 
 public sealed record StatusLogJson(string? FromStatus, string ToStatus, int? ChangedByUserId, string? Reason, DateTime AtUtc);
 
@@ -329,8 +329,10 @@ public class BookingServiceApiTests_Lifecycle(BookingLifecycleFixture fixture)
         // ----- Tìm kiếm: bán kính + lọc chiều cao xe + chỉ trả bãi Active -----
         var nearby = await fixture.ParkingClient.GetFromJsonAsync<List<LotSearchItemJson>>(
             "/api/v1/parking-lots/search?lat=10.777&lng=106.701&radiusKm=5");
-        var vincom = Assert.Single(nearby!); // TSN cách ~5,9km; Landmark chờ duyệt; Bến Thành bị treo
-        Assert.Equal(DemoIds.LotVincom, vincom.Id);
+        var vincom = Assert.Single(nearby!, x => x.Id == DemoIds.LotVincom); // TSN cách ~5,9km; Landmark chờ duyệt; Bến Thành bị treo
+        Assert.DoesNotContain(nearby!, x => x.Id == DemoIds.LotTsn);
+        Assert.DoesNotContain(nearby!, x => x.Id == DemoIds.LotLandmark);
+        Assert.DoesNotContain(nearby!, x => x.Id == DemoIds.LotBenThanh);
         Assert.True(vincom.DistanceKm < 0.5, $"Vincom phải cách Quận 1 dưới 0,5km, thực tế {vincom.DistanceKm}km");
 
         var tallVehicle = await fixture.ParkingClient.GetFromJsonAsync<List<LotSearchItemJson>>(
@@ -348,7 +350,15 @@ public class BookingServiceApiTests_Lifecycle(BookingLifecycleFixture fixture)
         Assert.Equal(70000m, booking.TotalAmount);
         Assert.Equal(7000m, booking.DiscountAmount);
         Assert.Equal(63000m, booking.PaidAmount);
-        Assert.Equal("demo-qr-BK-0002", booking.QrToken);
+        var seededQr = fixture.BookingServices.GetRequiredService<IQrTokenService>();
+        Assert.True(seededQr.ValidateToken(booking.QrToken!, out var seededCode, out var seededPlate, out var seededLotId));
+        Assert.Equal("BK-0002", seededCode);
+        Assert.Equal("51F12345", seededPlate);
+        Assert.Equal(DemoIds.LotVincom, seededLotId);
+        using var anonClient = fixture.BookingFactory.CreateClient();
+        var anonBooking = await anonClient.GetFromJsonAsync<BookingDetailJson>("/api/v1/bookings/BK-0002");
+        Assert.NotNull(anonBooking);
+        Assert.Null(anonBooking!.QrToken);
         Assert.Equal(DemoIds.RateCardVincom, booking.PriceSnapshot!.RateCardId);
         Assert.Equal(7000m, booking.PriceSnapshot.DiscountAmount);
         Assert.Equal(63000m, booking.PriceSnapshot.FinalAmount);
@@ -419,6 +429,7 @@ public class BookingServiceApiTests_Lifecycle(BookingLifecycleFixture fixture)
         // Snapshot không được echo trong response tạo (use case trả null) nhưng đọc lại qua GET phải có.
         var stored = await fixture.BookingClient.GetFromJsonAsync<BookingDetailJson>($"/api/v1/bookings/{booking.Code}");
         Assert.Equal(40000m, stored!.PriceSnapshot!.FinalAmount);
+        Assert.Equal(1.5m, stored.PriceSnapshot.OverstayMultiplier);
     }
 
     [Theory] // Cửa sổ đặt chỗ [now + 15 phút ; now + 30 ngày]: mỗi ràng buộc một dòng InlineData (TC-BOOK-02/03).
@@ -835,8 +846,7 @@ public class BookingServiceApiTests_Lifecycle(BookingLifecycleFixture fixture)
             parkingLotName: lotName,
             zoneId: null,
             slotId: null,
-            slotCode: null,
-            startAtUtc: BookingLifecycleFixture.RoundToMinute(DateTime.UtcNow.AddHours(26)));
+            slotCode: null);
         Assert.Equal(lotId, booking.ParkingLotId);
         Assert.Equal(lotName, booking.ParkingLotName);
         Assert.Equal("51A88888", booking.PlateNumber); // plate được trim + upper tại biên API

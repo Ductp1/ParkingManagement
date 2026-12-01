@@ -1,5 +1,7 @@
 using BookingService.Application.Features.MonthlyPasses;
 using BookingService.Domain.Entities;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using ParkingManagement.SharedKernel.Enums;
 using ParkingManagement.SharedKernel.Exceptions;
 
@@ -75,6 +77,36 @@ public class MonthlyPassRegistrationTests
 
         await Assert.ThrowsAsync<ValidationException>(
             () => useCase.ExecuteAsync(new RegisterMonthlyPassCommand(3, 7, 11, "51F-123.45", Months: months)));
+    }
+
+    [Fact]
+    public void Infrastructure_DI_wires_typed_http_client_with_base_address_for_quota_provider()
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:ServiceDb"] = "Host=localhost;Port=5432;Database=pm_booking_test;Username=postgres;Password=postgres",
+                ["Services:GateService:BaseUrl"] = "http://gate-internal:5107",
+                ["QrToken:Secret"] = "test-secret-key-for-di-verification-32chars"
+            })
+            .Build();
+
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(TimeProvider.System);
+        BookingService.Application.DependencyInjection.AddBookingApplication(services);
+        BookingService.Infrastructure.DependencyInjection.AddBookingInfrastructure(services, config);
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var quotaProvider = scope.ServiceProvider.GetRequiredService<ILotSubscriberQuotaProvider>();
+        var httpField = quotaProvider.GetType()
+            .GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            .Single(f => f.FieldType == typeof(HttpClient));
+        var httpClient = (HttpClient)httpField.GetValue(quotaProvider)!;
+
+        Assert.NotNull(httpClient.BaseAddress);
+        Assert.Equal("http://gate-internal:5107/", httpClient.BaseAddress!.ToString());
     }
 
     private sealed class FakeStore(int activeCount, bool addResult) : IMonthlyPassRegistrationStore
