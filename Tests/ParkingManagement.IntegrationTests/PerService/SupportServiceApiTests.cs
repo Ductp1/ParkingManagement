@@ -267,18 +267,30 @@ public sealed class SupportApiCollection : ICollectionFixture<SupportApiFixture>
 [Collection("Support API")]
 public class SupportServiceApiTests(SupportApiFixture fixture)
 {
+    /// <summary>US-088: khiếu nại của tài xế lấy userId từ JWT – client của tài xế demo (userId 5, role Driver).</summary>
+    private HttpClient Driver() => fixture.CreateAuthenticatedClient(DemoIds.Driver1User, "Driver");
+
     [Fact] // US-088 AC1: tạo khiếu nại cho booking đã hoàn thành → 201, mã CP-*, trạng thái Open, có tin nhắn hệ thống.
     public async Task Create_complaint_for_a_completed_booking()
     {
-        var create = await fixture.SupportClient.PostAsJsonAsync("/api/v1/complaints", new
+        var driver = Driver();
+        var body = new
         {
-            userId = DemoIds.Driver1User,
+            userId = 999, // bị bỏ qua: server lấy userId từ token
             bookingCode = "BK-IT-DONE",
             category = "Overcharge",
             description = "Bị tính thừa 10 phút cuối, xin đối soát giờ ra bãi (integration test).",
             requestedAmount = 10000m,
             evidenceUrls = new[] { "https://photos.it.test/complaints/man-hinh.jpg" },
-        });
+        };
+
+        // Không token → 401; token chỉ có role LotOwner (không có Driver) → 403.
+        // (Chủ bãi thật vẫn giữ role Driver sau khi được duyệt đối tác – US-053 – nên vẫn gửi khiếu nại được.)
+        Assert.Equal(HttpStatusCode.Unauthorized, (await fixture.SupportClient.PostAsJsonAsync("/api/v1/complaints", body)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await fixture.CreateOwnerClient(DemoIds.OwnerVincomUser, DemoIds.OwnerVincom).PostAsJsonAsync("/api/v1/complaints", body)).StatusCode);
+
+        var create = await driver.PostAsJsonAsync("/api/v1/complaints", body);
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
         var detail = await create.Content.ReadFromJsonAsync<ComplaintDetailJson>();
         Assert.StartsWith("CP-", detail!.Code);
@@ -290,22 +302,25 @@ public class SupportServiceApiTests(SupportApiFixture fixture)
         Assert.NotEmpty(detail.Messages);
 
         // Xuất hiện trong "khiếu nại của tôi"
-        var mine = await fixture.SupportClient.GetFromJsonAsync<List<ComplaintSummaryJson>>("/api/v1/complaints/my?userId=5");
+        var mine = await driver.GetFromJsonAsync<List<ComplaintSummaryJson>>("/api/v1/complaints/my");
         Assert.Contains(mine!, c => c.Code == detail.Code);
 
         // Tra theo mã đúng user
-        var byCode = await fixture.SupportClient.GetFromJsonAsync<ComplaintDetailJson>(
-            $"/api/v1/complaints/{detail.Code}?userId=5");
+        var byCode = await driver.GetFromJsonAsync<ComplaintDetailJson>($"/api/v1/complaints/{detail.Code}");
         Assert.Equal(detail.Code, byCode!.Code);
 
-        // User khác không xem được khiếu nại không thuộc về mình → 404
-        await Asserts.NotFoundAsync(await fixture.SupportClient.GetAsync($"/api/v1/complaints/{detail.Code}?userId=6"));
+        // Không token → 401; tài xế khác (kể cả gửi ?userId=5) không xem được khiếu nại không thuộc về mình → 404
+        Assert.Equal(HttpStatusCode.Unauthorized, (await fixture.SupportClient.GetAsync("/api/v1/complaints/my?userId=5")).StatusCode);
+        var otherDriver = fixture.CreateAuthenticatedClient(6, "Driver");
+        await Asserts.NotFoundAsync(await otherDriver.GetAsync($"/api/v1/complaints/{detail.Code}?userId=5"));
+        Assert.DoesNotContain((await otherDriver.GetFromJsonAsync<List<ComplaintSummaryJson>>("/api/v1/complaints/my?userId=5"))!,
+            c => c.Code == detail.Code);
     }
 
     [Fact] // Mỗi booking chỉ có 1 khiếu nại đang xử lý: tạo lần 2 → 409; BK-0001 đã có CP-0001 → 409.
     public async Task Duplicate_open_complaint_for_a_booking_conflicts()
     {
-        await Asserts.ConflictAsync(await fixture.SupportClient.PostAsJsonAsync("/api/v1/complaints", new
+        await Asserts.ConflictAsync(await Driver().PostAsJsonAsync("/api/v1/complaints", new
         {
             userId = DemoIds.Driver1User,
             bookingCode = "BK-IT-DONE",
@@ -313,7 +328,7 @@ public class SupportServiceApiTests(SupportApiFixture fixture)
             description = "Khiếu nại thứ hai cho cùng một booking phải bị chặn.",
         }), "đã có khiếu nại đang được xử lý");
 
-        await Asserts.ConflictAsync(await fixture.SupportClient.PostAsJsonAsync("/api/v1/complaints", new
+        await Asserts.ConflictAsync(await Driver().PostAsJsonAsync("/api/v1/complaints", new
         {
             userId = DemoIds.Driver1User,
             bookingCode = "BK-0001",
@@ -326,7 +341,7 @@ public class SupportServiceApiTests(SupportApiFixture fixture)
     public async Task Complaint_rules_reject_invalid_requests()
     {
         // BK-0002 chưa diễn ra (bắt đầu ngày mai) → 400
-        await Asserts.BadRequestAsync(await fixture.SupportClient.PostAsJsonAsync("/api/v1/complaints", new
+        await Asserts.BadRequestAsync(await Driver().PostAsJsonAsync("/api/v1/complaints", new
         {
             userId = DemoIds.Driver1User,
             bookingCode = "BK-0002",
@@ -335,7 +350,7 @@ public class SupportServiceApiTests(SupportApiFixture fixture)
         }), "chưa diễn ra");
 
         // Booking lạ → 404
-        await Asserts.NotFoundAsync(await fixture.SupportClient.PostAsJsonAsync("/api/v1/complaints", new
+        await Asserts.NotFoundAsync(await Driver().PostAsJsonAsync("/api/v1/complaints", new
         {
             userId = DemoIds.Driver1User,
             bookingCode = "BK-9999",
@@ -344,7 +359,7 @@ public class SupportServiceApiTests(SupportApiFixture fixture)
         }));
 
         // Số tiền yêu cầu vượt số tiền đã trả (50.000đ) → 400
-        await Asserts.BadRequestAsync(await fixture.SupportClient.PostAsJsonAsync("/api/v1/complaints", new
+        await Asserts.BadRequestAsync(await Driver().PostAsJsonAsync("/api/v1/complaints", new
         {
             userId = DemoIds.Driver1User,
             bookingCode = "BK-0001",
@@ -354,7 +369,7 @@ public class SupportServiceApiTests(SupportApiFixture fixture)
         }), "vượt quá số tiền đã thanh toán");
 
         // Mô tả quá ngắn → 400
-        await Asserts.BadRequestAsync(await fixture.SupportClient.PostAsJsonAsync("/api/v1/complaints", new
+        await Asserts.BadRequestAsync(await Driver().PostAsJsonAsync("/api/v1/complaints", new
         {
             userId = DemoIds.Driver1User,
             bookingCode = "BK-0001",
@@ -376,12 +391,17 @@ public class SupportServiceApiTests(SupportApiFixture fixture)
         Assert.All(help.Categories, c => Assert.NotEmpty(c.Items));
 
         // Khiếu nại của chủ bãi Vincom từ seed: CP-0001 đang chờ phản hồi
-        var ownerBox = await fixture.SupportClient.GetFromJsonAsync<List<ComplaintSummaryJson>>(
-            "/api/v1/complaints?ownerProfileId=1&status=AwaitingOwner");
+        // ownerProfileId lấy từ token: chủ bãi TSN gửi ?ownerProfileId=1 cũng không xem được hộp của Vincom
+        var ownerBox = await fixture.CreateOwnerClient(DemoIds.OwnerVincomUser, DemoIds.OwnerVincom)
+            .GetFromJsonAsync<List<ComplaintSummaryJson>>("/api/v1/complaints?status=AwaitingOwner");
         Assert.Contains(ownerBox!, c => c.Code == "CP-0001");
+        var otherOwnerBox = await fixture.CreateOwnerClient(DemoIds.OwnerTsnUser, DemoIds.OwnerTsn)
+            .GetFromJsonAsync<List<ComplaintSummaryJson>>("/api/v1/complaints?ownerProfileId=1&status=AwaitingOwner");
+        Assert.DoesNotContain(otherOwnerBox!, c => c.Code == "CP-0001");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await fixture.SupportClient.GetAsync("/api/v1/complaints?ownerProfileId=1")).StatusCode);
 
         // Chi tiết CP-0001: hội thoại ẩn ghi chú nội bộ của Admin
-        var thread = await fixture.SupportClient.GetFromJsonAsync<ComplaintDetailJson>("/api/v1/complaints/CP-0001?userId=5");
+        var thread = await Driver().GetFromJsonAsync<ComplaintDetailJson>("/api/v1/complaints/CP-0001");
         Assert.Equal("CP-0001", thread!.Code);
         Assert.DoesNotContain(thread.Messages, m => m.Message.Contains("Log camera")); // tin nhắn IsInternal=true bị ẩn
     }
@@ -470,7 +490,7 @@ public class SupportServiceApiTests(SupportApiFixture fixture)
         await Asserts.ConflictAsync(await owner.PostAsJsonAsync($"{url}/owner-response", reply), "đã phản hồi");
 
         // Tài xế thấy phản hồi của chủ bãi trong ticket của mình
-        var driverView = await fixture.SupportClient.GetFromJsonAsync<ComplaintDetailJson>($"{url}?userId={DemoIds.Driver1User}");
+        var driverView = await Driver().GetFromJsonAsync<ComplaintDetailJson>(url);
         Assert.Equal("OwnerResponded", driverView!.Status);
 
         // AC2: quá hạn 48h → phản hồi bị từ chối; lượt escalate chuyển Escalated, giao Supervisor
@@ -804,7 +824,7 @@ public class SupportServiceApiTests(SupportApiFixture fixture)
         // AC3: chủ bãi nhắn cho tài xế → tính là phản hồi đầu tiên; tài xế thấy tin nhắn trong ticket của mình
         await owner.PostAsJsonAsync($"{url}/dispute-messages", new { message = "Nhân viên đang kiểm tra chỗ của anh." });
         Assert.NotNull((await owner.GetFromJsonAsync<CaseFileJson>($"{url}/case-file"))!.Sla.FirstRespondedAtUtc);
-        var driverView = await fixture.SupportClient.GetFromJsonAsync<ComplaintDetailJson>($"{url}?userId={DemoIds.Driver1User}");
+        var driverView = await Driver().GetFromJsonAsync<ComplaintDetailJson>(url);
         Assert.Contains(driverView!.Messages, m => m.SenderParty == "LotOwner");
 
         // AC2: hoàn vượt số đã trả → 400; chuyển chỗ + lập biên bản phạt 200.000đ → Resolved, giải phóng khoản giữ; quyết lần 2 → 409
