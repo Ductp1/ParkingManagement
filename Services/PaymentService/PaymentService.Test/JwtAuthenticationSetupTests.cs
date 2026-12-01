@@ -53,10 +53,10 @@ public class JwtAuthenticationSetupTests
             .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract && t != typeof(OwnerRevenueReportsController)
                         && t != typeof(AdminCommissionController) && t != typeof(AdminSettlementsController)
                         && t != typeof(AdminFinancialAdjustmentsController) && t != typeof(OwnerSettlementsController)
-                        && t != typeof(HolidaysController) && t != typeof(RateCardsController))
+                        && t != typeof(HolidaysController) && t != typeof(RateCardsController)
+                        && t != typeof(PaymentsController) && t != typeof(RefundsController))
             .ToList();
 
-        Assert.Contains(typeof(PaymentsController), controllers);
         Assert.Contains(typeof(PricingController), controllers);
         foreach (var controller in controllers)
         {
@@ -66,6 +66,28 @@ public class JwtAuthenticationSetupTests
                 .Select(m => m.Name);
             Assert.Empty(protectedActions);
         }
+    }
+
+    [Fact]
+    public void PaymentsController_OnlyVnpayCallbacksAreAllowAnonymous_OthersRequireAuthentication()
+    {
+        var controller = typeof(PaymentsController);
+        Assert.NotNull(controller.GetMethod(nameof(PaymentsController.ProcessVnpayReturn))!.GetCustomAttribute<AllowAnonymousAttribute>());
+        Assert.NotNull(controller.GetMethod(nameof(PaymentsController.ProcessVnpayIpn))!.GetCustomAttribute<AllowAnonymousAttribute>());
+
+        Assert.NotNull(controller.GetMethod(nameof(PaymentsController.CreateVnpayPayment))!.GetCustomAttribute<AuthorizeAttribute>());
+        Assert.NotNull(controller.GetMethod(nameof(PaymentsController.CreateVietQrPayment))!.GetCustomAttribute<AuthorizeAttribute>());
+        Assert.NotNull(controller.GetMethod(nameof(PaymentsController.ListByBooking))!.GetCustomAttribute<AuthorizeAttribute>());
+    }
+
+    [Fact]
+    public void RefundsController_RequiresAuthenticationAndRolePolicies()
+    {
+        var controller = typeof(RefundsController);
+        Assert.NotNull(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        Assert.DoesNotContain(controller.GetMethods(), m => m.GetCustomAttribute<AllowAnonymousAttribute>() is not null);
+        Assert.Equal("RequireAdmin", controller.GetMethod(nameof(RefundsController.ProcessAutoRefund))!.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+        Assert.Equal("RequireOwner", controller.GetMethod(nameof(RefundsController.ProcessOwnerRefund))!.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
     }
 
     [Fact]

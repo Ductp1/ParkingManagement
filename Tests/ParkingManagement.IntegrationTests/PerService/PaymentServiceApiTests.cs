@@ -1,14 +1,47 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Tokens;
+using ParkingManagement.SharedKernel.Contracts;
 using PaymentService.API.Controllers;
 using PaymentService.Infrastructure.Persistence;
 
 namespace ParkingManagement.IntegrationTests.PerService;
 
+/// <summary>Host test PaymentService với RSA JWT key dùng chung cho IntegrationTests.</summary>
+public sealed class PaymentHostFixture : ServiceHostFixture<PricingController, PaymentDbContext>, IDisposable
+{
+    public RsaTestKeys Keys { get; } = RsaTestKeys.Create();
+
+    public PaymentHostFixture()
+    {
+        ExtraServices = services =>
+        {
+            services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+            {
+                using var rsa = RSA.Create();
+                rsa.ImportFromPem(File.ReadAllText(Keys.PublicKeyPath));
+                options.TokenValidationParameters.IssuerSigningKey = new RsaSecurityKey(rsa.ExportParameters(false));
+            });
+        };
+    }
+
+    public HttpClient CreateAuthenticatedClient(int userId, string role)
+    {
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", Keys.MintToken(userId, $"u{userId}@it.test", null, role));
+        return client;
+    }
+
+    public void Dispose() => Keys.Dispose();
+}
+
 /// <summary>Collection: PaymentService chạy host thật trên database pm_it_payment_* riêng của từng lần chạy.</summary>
 [CollectionDefinition("Payment API")]
-public sealed class PaymentApiCollection : ICollectionFixture<ServiceHostFixture<PricingController, PaymentDbContext>>;
+public sealed class PaymentApiCollection : ICollectionFixture<PaymentHostFixture>;
 
 /// <summary>
 /// Integration test PaymentService (TV4): công cụ tính giá UC-11 (US-070/071 – ân hạn 15 phút, bậc giá lũy tiến,
@@ -16,7 +49,7 @@ public sealed class PaymentApiCollection : ICollectionFixture<ServiceHostFixture
 /// Ngày dùng để tính giá cố tình chọn ở năm kế tiếp, rơi vào ngày thường → hệ số nhân = 1, không dính lễ/weekend seed 2026.
 /// </summary>
 [Collection("Payment API")]
-public class PaymentServiceApiTests(ServiceHostFixture<PricingController, PaymentDbContext> fixture)
+public class PaymentServiceApiTests(PaymentHostFixture fixture)
 {
     /// <summary>Khung giờ 2 tiếng bắt đầu 09:00 giờ VN của một ngày thường (Thứ 2–6) trong năm kế tiếp.</summary>
     private static (DateTime Start, DateTime End) WeekdayWindow(int hours = 2)
@@ -114,10 +147,16 @@ public class PaymentServiceApiTests(ServiceHostFixture<PricingController, Paymen
             $"/api/v1/pricing/quote?parkingLotId=99&vehicleType=Sedan&startAtUtc={start:O}&endAtUtc={end:O}"));
     }
 
-    [Fact] // UC-19: lịch sử giao dịch của booking – PM-0001 đã thành công 50.000đ qua VNPAY cho BK-0001.
+    [Fact] // UC-19: lịch sử giao dịch của booking – yêu cầu đăng nhập; PM-0001 đã thành công 50.000đ qua VNPAY cho BK-0001.
     public async Task Payments_by_booking_return_the_seed_transactions()
     {
-        var forBk1 = await fixture.Client.GetFromJsonAsync<List<PaymentJson>>("/api/v1/payments?bookingId=1");
+        // Chưa đăng nhập → 401 Unauthorized
+        var unauth = await fixture.Client.GetAsync("/api/v1/payments?bookingId=1");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauth.StatusCode);
+
+        using var driverClient = fixture.CreateAuthenticatedClient(DemoIds.Driver1User, "Driver");
+
+        var forBk1 = await driverClient.GetFromJsonAsync<List<PaymentJson>>("/api/v1/payments?bookingId=1");
         var paid = Assert.Single(forBk1!);
         Assert.Equal("PM-0001", paid.Code);
         Assert.Equal("BK-0001", paid.BookingCode);
@@ -125,16 +164,16 @@ public class PaymentServiceApiTests(ServiceHostFixture<PricingController, Paymen
         Assert.Equal("Succeeded", paid.Status);
         Assert.Equal(50000m, paid.Amount);
 
-        var forBk2 = await fixture.Client.GetFromJsonAsync<List<PaymentJson>>("/api/v1/payments?bookingId=2");
+        var forBk2 = await driverClient.GetFromJsonAsync<List<PaymentJson>>("/api/v1/payments?bookingId=2");
         var confirmed = Assert.Single(forBk2!);
         Assert.Equal("BK-0002", confirmed.BookingCode);
         Assert.Equal(63000m, confirmed.Amount);
 
         // Booking không tồn tại → danh sách rỗng (không lỗi)
-        var none = await fixture.Client.GetFromJsonAsync<List<PaymentJson>>("/api/v1/payments?bookingId=999");
+        var none = await driverClient.GetFromJsonAsync<List<PaymentJson>>("/api/v1/payments?bookingId=999");
         Assert.Empty(none!);
 
-        await Asserts.BadRequestAsync(await fixture.Client.GetAsync("/api/v1/payments?bookingId=0"),
+        await Asserts.BadRequestAsync(await driverClient.GetAsync("/api/v1/payments?bookingId=0"),
             "bookingId phải là số nguyên dương");
     }
 

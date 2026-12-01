@@ -19,6 +19,7 @@ using PaymentService.API.Controllers;
 using PaymentService.Application;
 using PaymentService.Application.Features;
 using PaymentService.Application.Features.Commission;
+using PaymentService.Application.Features.Refunds;
 using PaymentService.Application.Features.Reports;
 using PaymentService.Application.Interfaces;
 using PaymentService.Domain.Entities;
@@ -96,9 +97,103 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
     private const string OtherKey = "support-service-test-key-0123456789-ab";
 
     [Fact]
-    public async Task ListPaymentsByBooking_WithoutToken_Returns200()
+    public async Task ListPaymentsByBooking_WithoutToken_Returns401()
     {
         var response = await host.Client.GetAsync("/api/v1/payments?bookingId=1");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListPaymentsByBooking_OtherDriver_Returns403()
+    {
+        var response = await host.GetAsync("/api/v1/payments?bookingId=1", host.MintToken("Driver", null, userId: 999));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListPaymentsByBooking_OwningDriver_Returns200()
+    {
+        var response = await host.GetAsync("/api/v1/payments?bookingId=1", host.MintToken("Driver", null, userId: 100));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateVnpayPayment_WithoutToken_Returns401()
+    {
+        var response = await host.Client.PostAsJsonAsync("/api/v1/payments/vnpay", new
+        {
+            bookingId = 1, bookingCode = "BK-0001", parkingLotId = LotA1, ownerProfileId = OwnerA, userId = 100, amount = 50_000m
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateVnpayPayment_ClientTamperedAmount_Returns400()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, "/api/v1/payments/vnpay",
+            host.MintToken("Driver", null, userId: 100),
+            new { bookingId = 1, bookingCode = "BK-0001", parkingLotId = LotA1, ownerProfileId = OwnerA, userId = 100, amount = 1_000m });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateVnpayPayment_OtherDriversBooking_Returns403()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, "/api/v1/payments/vnpay",
+            host.MintToken("Driver", null, userId: 999),
+            new { bookingId = 1, bookingCode = "BK-0001", parkingLotId = LotA1, ownerProfileId = OwnerA, userId = 999, amount = 50_000m });
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Refunds_WithoutToken_Returns401()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await host.Client.PostAsJsonAsync("/api/v1/refunds/auto-refund", new { paymentId = 1, isLotFull = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await host.Client.PostAsJsonAsync("/api/v1/refunds/owner-refund", new { paymentId = 1, ownerProfileId = OwnerA, amount = 10_000m, reasonDescription = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await host.Client.GetAsync("/api/v1/refunds/1")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AutoRefund_NonAdmin_Returns403()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, "/api/v1/refunds/auto-refund",
+            host.MintToken("Driver", null, userId: 100), new { paymentId = 1, isLotFull = true });
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnerRefund_Driver_Returns403()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, "/api/v1/refunds/owner-refund",
+            host.MintToken("Driver", null, userId: 100),
+            new { paymentId = 1, ownerProfileId = OwnerA, amount = 10_000m, reasonDescription = "Su co" });
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnerRefund_UsesOwnerFromToken_IgnoresClaimedOwnerInBody()
+    {
+        // Payment Id = 1 thuộc về OwnerA; OwnerB cố tình gửi ownerProfileId = OwnerA trong body vẫn phải bị chặn (400)
+        var response = await host.SendAsync(HttpMethod.Post, "/api/v1/refunds/owner-refund",
+            host.MintToken("LotOwner", OwnerB, userId: 200),
+            new { paymentId = 1, ownerProfileId = OwnerA, amount = 10_000m, reasonDescription = "Su co" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetRefundById_OtherUser_Returns403()
+    {
+        var response = await host.GetAsync("/api/v1/refunds/1", host.MintToken("Driver", null, userId: 999));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetRefundById_OwningDriver_Returns200()
+    {
+        var response = await host.GetAsync("/api/v1/refunds/1", host.MintToken("Driver", null, userId: 100));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
@@ -520,6 +615,10 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
             builder.Services.AddSingleton<IOwnerLotLookup>(new FixedOwnerLots((OwnerA, LotA1), (OwnerB, LotB1)));
             builder.Services.AddSingleton<IHolidayManagementRepository>(Holidays);
             builder.Services.AddSingleton<IPaymentQueries, FakePaymentQueries>();
+            builder.Services.AddSingleton<IPaymentAccessQueries, FakePaymentAccessQueries>();
+            builder.Services.AddSingleton<IBookingPaymentLookup, FakeBookingPaymentLookup>();
+            builder.Services.AddSingleton<IRefundRepository, FakeRefundRepository>();
+            builder.Services.AddSingleton<IBookingCancelledRefundRepository, FakeBookingCancelledRefundRepository>();
             builder.Services.AddSingleton<IPaymentWriter, FakePaymentWriter>();
             builder.Services.AddSingleton<IPaymentRepository, FakePaymentRepository>();
             builder.Services.AddSingleton<IVnpayGateway, RejectingVnpayGateway>();
@@ -543,9 +642,9 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
         }
 
         /// <summary>JWT RS256 đúng hợp đồng UserService (issuer/audience của AuthExtensions, claim "role", "OwnerProfileId").</summary>
-        public string MintToken(string role, int? ownerProfileId)
+        public string MintToken(string role, int? ownerProfileId, int userId = 100)
         {
-            var claims = new List<Claim> { new("sub", "100"), new("role", role) };
+            var claims = new List<Claim> { new("sub", userId.ToString()), new("role", role) };
             if (ownerProfileId is { } owner) claims.Add(new Claim("OwnerProfileId", owner.ToString()));
             var now = DateTime.UtcNow;
             return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
@@ -657,6 +756,49 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
     {
         public Task<IReadOnlyList<PaymentDto>> ListByBookingAsync(int bookingId, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<PaymentDto>>([]);
+    }
+
+    private sealed class FakePaymentAccessQueries : IPaymentAccessQueries
+    {
+        public Task<IReadOnlyList<(int? UserId, int OwnerProfileId)>> GetOwnershipByBookingAsync(int bookingId, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<(int? UserId, int OwnerProfileId)>>([(100, OwnerA)]);
+    }
+
+    private sealed class FakeBookingPaymentLookup : IBookingPaymentLookup
+    {
+        public Task<BookingPaymentInfo?> GetByCodeAsync(string bookingCode, CancellationToken cancellationToken)
+            => Task.FromResult<BookingPaymentInfo?>(new BookingPaymentInfo(1, "BK-0001", "PendingPayment", 100, LotA1, OwnerA, 50_000m, 0m));
+    }
+
+    private sealed class FakeRefundRepository : IRefundRepository
+    {
+        public Task<Payment?> GetPaymentByIdAsync(int paymentId, CancellationToken cancellationToken)
+        {
+            var payment = Paid(OwnerA, LotA1, 50_000m, Utc(2026, 10, 5, 2));
+            payment.UserId = 100;
+            return Task.FromResult<Payment?>(payment.WithId(paymentId));
+        }
+
+        public Task<Refund?> GetRefundByIdAsync(int refundId, CancellationToken cancellationToken)
+        {
+            var refund = new Refund { PaymentId = 1, Amount = 10_000m, Reason = RefundReason.LotFault, Status = RefundStatus.Completed };
+            return Task.FromResult<Refund?>(refund.WithId(refundId));
+        }
+
+        public Task SaveAutoRefundTransactionAsync(Payment payment, Refund refund, OutboxMessage? outboxMessage, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+    }
+
+    private sealed class FakeBookingCancelledRefundRepository : IBookingCancelledRefundRepository
+    {
+        public Task<IReadOnlyList<Payment>> GetRefundablePaymentsByBookingAsync(int bookingId, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<Payment>>([]);
+
+        public Task SaveRefundsAsync(IReadOnlyList<Payment> updatedPayments, IReadOnlyList<Refund> createdRefunds, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public Task AddOutboxMessagesAsync(IReadOnlyList<OutboxMessage> outboxMessages, CancellationToken cancellationToken)
+            => Task.CompletedTask;
     }
 
     private sealed class FakePaymentWriter : IPaymentWriter

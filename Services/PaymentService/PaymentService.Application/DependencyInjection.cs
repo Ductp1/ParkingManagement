@@ -29,6 +29,8 @@ public static class DependencyInjection
         services.AddScoped<IProcessAutoRefundUseCase, ProcessAutoRefundUseCase>();
         // US-041: Chủ bãi chủ động hoàn tiền khi lỗi tại bãi
         services.AddScoped<IProcessOwnerRefundUseCase, ProcessOwnerRefundUseCase>();
+        // Consumer RabbitMQ: Tự động hoàn tiền khi nhận sự kiện BookingCancelled từ BookingService
+        services.AddScoped<IProcessBookingCancelledRefundUseCase, ProcessBookingCancelledRefundUseCase>();
         // US-070 & US-071: Quản lý biểu giá và phụ thu
         services.AddScoped<ICreateRateCardUseCase, CreateRateCardUseCase>();
         services.AddScoped<IGetRateCardsByLotUseCase, GetRateCardsByLotUseCase>();

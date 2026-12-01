@@ -15,6 +15,7 @@ namespace PaymentService.Application.Features.Payments;
 /// <param name="UserId">Mã định danh tài xế đặt chỗ (null nếu là khách vãng lai).</param>
 /// <param name="Amount">Số tiền thực tế cần thanh toán (VNĐ).</param>
 /// <param name="IpAddress">Địa chỉ IP của thiết bị khách hàng thực hiện giao dịch.</param>
+/// <param name="IsAdminCaller">Đánh dấu người gọi có phải Admin hay không (Admin được phép khởi tạo giúp đơn hợp lệ).</param>
 public sealed record CreateVnpayPaymentCommand(
     int BookingId,
     string BookingCode,
@@ -22,7 +23,8 @@ public sealed record CreateVnpayPaymentCommand(
     int OwnerProfileId,
     int? UserId,
     decimal Amount,
-    string IpAddress);
+    string IpAddress,
+    bool IsAdminCaller = false);
 
 /// <summary>
 /// Dữ liệu trả về cho Client sau khi khởi tạo giao dịch thanh toán VNPAY thành công (US-032).
@@ -54,7 +56,8 @@ public interface ICreateVnpayPaymentUseCase
 /// </summary>
 public sealed class CreateVnpayPaymentUseCase(
     IPaymentRepository paymentRepository,
-    IVnpayGateway vnpayGateway) : ICreateVnpayPaymentUseCase
+    IVnpayGateway vnpayGateway,
+    IBookingPaymentLookup bookingLookup) : ICreateVnpayPaymentUseCase
 {
     /// <summary>
     /// Thực hiện quy trình nghiệp vụ tạo thanh toán VNPAY.
@@ -73,6 +76,42 @@ public sealed class CreateVnpayPaymentUseCase(
             throw new ValidationException("Mã đặt chỗ (bookingId) không hợp lệ.");
         }
 
+        if (string.IsNullOrWhiteSpace(command.BookingCode))
+        {
+            throw new ValidationException("Mã đặt chỗ (bookingCode) không được để trống.");
+        }
+
+        // Đối chiếu trực tiếp với BookingService để chặn client tự gửi số tiền thấp hơn hoặc trả hộ chiếm đơn người khác
+        var booking = await bookingLookup.GetByCodeAsync(command.BookingCode, cancellationToken)
+            ?? throw new NotFoundException("Đơn đặt chỗ", command.BookingCode);
+
+        if (booking.Id != command.BookingId)
+        {
+            throw new ValidationException("Mã định danh đơn đặt chỗ (BookingId) không khớp với mã đơn (BookingCode).");
+        }
+
+        if (!string.Equals(booking.Status, "PendingPayment", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ConflictException($"Đơn đặt chỗ đang ở trạng thái '{booking.Status}', không thể tạo giao dịch thanh toán mới.");
+        }
+
+        if (!command.IsAdminCaller && (!command.UserId.HasValue || booking.UserId != command.UserId.Value))
+        {
+            throw new ForbiddenException("Bạn không có quyền tạo thanh toán cho đơn đặt chỗ của người khác.");
+        }
+
+        var expectedAmount = booking.TotalAmount - booking.PaidAmount;
+        if (expectedAmount <= 0)
+        {
+            throw new ConflictException("Đơn đặt chỗ này đã được thanh toán đủ số tiền.");
+        }
+
+        if (command.Amount != expectedAmount)
+        {
+            throw new ValidationException(
+                $"Số tiền thanh toán gửi lên ({command.Amount:N0} VNĐ) không khớp với số tiền cần thanh toán của đơn ({expectedAmount:N0} VNĐ).");
+        }
+
         // Tạo mã định danh duy nhất trong ngày theo chuẩn độ dài của VNPAY
         var paymentCode = $"PAY_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid().ToString("N")[..6]}";
 
@@ -80,19 +119,19 @@ public sealed class CreateVnpayPaymentUseCase(
         // Đồng bộ thời gian hết hạn của phiên thanh toán với thời gian giữ chỗ 15 phút của hệ thống
         var expiresAtUtc = createdAtUtc.AddMinutes(15);
 
-        // Khởi tạo thực thể Payment với trạng thái ban đầu là Pending
+        // Khởi tạo thực thể Payment với dữ liệu chuẩn đã đối chiếu từ BookingService
         var payment = new Payment
         {
             Code = paymentCode,
-            BookingId = command.BookingId,
-            BookingCode = command.BookingCode,
-            ParkingLotId = command.ParkingLotId,
-            OwnerProfileId = command.OwnerProfileId,
-            UserId = command.UserId,
+            BookingId = booking.Id,
+            BookingCode = booking.Code,
+            ParkingLotId = booking.ParkingLotId,
+            OwnerProfileId = booking.OwnerProfileId ?? command.OwnerProfileId,
+            UserId = booking.UserId,
             Purpose = PaymentPurpose.Booking,
             Method = PaymentMethod.Vnpay,
             Status = PaymentStatus.Pending,
-            Amount = command.Amount,
+            Amount = expectedAmount,
             RefundedAmount = 0,
             Currency = "VND",
             // Khóa chống xử lý trùng lặp khi callback gọi nhiều lần
@@ -104,12 +143,12 @@ public sealed class CreateVnpayPaymentUseCase(
         // Lưu đơn hàng vào cơ sở dữ liệu trước để có dữ liệu đối soát khi VNPAY gọi IPN báo kết quả ở US-033
         await paymentRepository.AddAsync(payment, cancellationToken);
 
-        var orderDescription = $"Thanh toan don dat cho {command.BookingCode}";
+        var orderDescription = $"Thanh toan don dat cho {booking.Code}";
 
         // Tách biệt việc băm mã hóa và lắp ráp URL cho tầng hạ tầng phụ trách
         var paymentUrl = vnpayGateway.GeneratePaymentUrl(
             paymentCode,
-            command.Amount,
+            expectedAmount,
             orderDescription,
             command.IpAddress,
             createdAtUtc,

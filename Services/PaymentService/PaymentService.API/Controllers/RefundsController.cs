@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ParkingManagement.SharedKernel.Contracts;
 using ParkingManagement.SharedKernel.Exceptions;
 using PaymentService.Application.Features.Refunds;
 using PaymentService.Application.Interfaces;
@@ -11,15 +13,17 @@ namespace PaymentService.API.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/v1/refunds")]
+[Authorize]
 public sealed class RefundsController(
     IProcessAutoRefundUseCase autoRefundUseCase,
     IProcessOwnerRefundUseCase ownerRefundUseCase,
-    IRefundRepository refundRepository) : ControllerBase
+    IRefundRepository refundRepository,
+    ICurrentUser currentUser) : ControllerBase
 {
     /// <summary>
-    /// POST /api/v1/refunds/auto-refund – Xử lý tự động hoàn tiền 100% khi đã trừ tiền nhưng kích hoạt booking thất bại (US-034).
+    /// POST /api/v1/refunds/auto-refund – Admin kích hoạt xử lý tự động hoàn tiền 100% khi đã trừ tiền nhưng kích hoạt booking thất bại (US-034).
     /// </summary>
-    /// <param name="command">{ProcessAutoRefundCommand} - FE hoặc BookingService truyền qua Request Body - Dữ liệu yêu cầu hoàn tiền tự động gồm PaymentId, IsLotFull và lý do lỗi.</param>
+    /// <param name="command">{ProcessAutoRefundCommand} - Admin Portal truyền qua Request Body - Dữ liệu yêu cầu hoàn tiền tự động gồm PaymentId, IsLotFull và lý do lỗi.</param>
     /// <param name="cancellationToken">{CancellationToken} - Hệ thống tự động truyền - Token hủy tác vụ bất đồng bộ khi client ngắt kết nối.</param>
     /// <returns>
     /// Đối tượng AutoRefundResultDto chứa:
@@ -33,12 +37,19 @@ public sealed class RefundsController(
     /// Các mã HTTP Status trả về:
     /// - 200 OK: Xử lý hoàn tất thành công (hoàn tiền hoặc kích hoạt tạo booking mới).
     /// - 400 BadRequest: Dữ liệu đầu vào không hợp lệ hoặc giao dịch chưa thành công / đã hoàn đủ tiền.
+    /// - 401 Unauthorized: Thiếu hoặc sai JWT token.
+    /// - 403 Forbidden: Không có quyền Admin.
     /// - 404 NotFound: Không tìm thấy giao dịch thanh toán tương ứng với PaymentId.
+    /// - 409 Conflict: Giao dịch vừa được hoàn tiền bởi một luồng khác.
     /// </returns>
     [HttpPost("auto-refund")]
+    [Authorize(Policy = "RequireAdmin")]
     [ProducesResponseType<AutoRefundResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AutoRefundResultDto>> ProcessAutoRefund(
         [FromBody] ProcessAutoRefundCommand command,
         CancellationToken cancellationToken)
@@ -64,17 +75,31 @@ public sealed class RefundsController(
     /// Các mã HTTP Status trả về:
     /// - 200 OK: Chủ bãi hoàn tiền bồi thường thành công.
     /// - 400 BadRequest: Dữ liệu không hợp lệ (sai chủ bãi, số tiền vượt quá hạn mức còn lại, đơn chưa hoàn tất).
+    /// - 401 Unauthorized: Thiếu hoặc sai JWT token.
+    /// - 403 Forbidden: Không phải chủ bãi hoặc thiếu claim OwnerProfileId.
     /// - 404 NotFound: Không tìm thấy giao dịch thanh toán với PaymentId tương ứng.
+    /// - 409 Conflict: Giao dịch vừa được hoàn tiền bởi một luồng khác.
     /// </returns>
     [HttpPost("owner-refund")]
+    [Authorize(Policy = "RequireOwner")]
     [ProducesResponseType<OwnerRefundResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<OwnerRefundResultDto>> ProcessOwnerRefund(
         [FromBody] ProcessOwnerRefundCommand command,
         CancellationToken cancellationToken)
     {
-        var result = await ownerRefundUseCase.ExecuteAsync(command, cancellationToken);
+        // Luôn lấy OwnerProfileId từ JWT token để chống giả mạo chủ bãi qua Request Body
+        if (currentUser.OwnerProfileId is not { } ownerProfileId || ownerProfileId <= 0)
+        {
+            return Forbid();
+        }
+
+        var safeCommand = command with { OwnerProfileId = ownerProfileId };
+        var result = await ownerRefundUseCase.ExecuteAsync(safeCommand, cancellationToken);
         return Ok(result);
     }
 
@@ -84,15 +109,19 @@ public sealed class RefundsController(
     /// <param name="id">{int} - FE truyền qua Route - Mã định danh duy nhất của bản ghi hoàn tiền.</param>
     /// <param name="cancellationToken">{CancellationToken} - Hệ thống tự động truyền - Token hủy tác vụ bất đồng bộ khi client ngắt kết nối.</param>
     /// <returns>
-    /// Bản ghi Refund chi tiết hoặc lỗi nếu không tìm thấy.
+    /// Bản ghi Refund chi tiết hoặc lỗi nếu không tìm thấy / không có quyền xem.
     /// Các mã HTTP Status trả về:
     /// - 200 OK: Tìm thấy thông tin bản ghi hoàn tiền.
     /// - 400 BadRequest: Mã ID không hợp lệ (nhỏ hơn hoặc bằng 0).
+    /// - 401 Unauthorized: Thiếu hoặc sai JWT token.
+    /// - 403 Forbidden: Không có quyền xem bản ghi hoàn tiền của người khác.
     /// - 404 NotFound: Không tìm thấy bản ghi hoàn tiền tương ứng.
     /// </returns>
     [HttpGet("{id:int}")]
     [ProducesResponseType<Refund>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<Refund>> GetById(
         [FromRoute] int id,
@@ -103,6 +132,25 @@ public sealed class RefundsController(
 
         var refund = await refundRepository.GetRefundByIdAsync(id, cancellationToken)
             ?? throw new NotFoundException("Bản ghi hoàn tiền", id);
+
+        if (!currentUser.Roles.Contains("Admin"))
+        {
+            var payment = await refundRepository.GetPaymentByIdAsync(refund.PaymentId, cancellationToken)
+                ?? throw new NotFoundException("Giao dịch thanh toán", refund.PaymentId);
+
+            var isOwner = currentUser.Roles.Contains("LotOwner")
+                          && currentUser.OwnerProfileId is { } ownerId
+                          && payment.OwnerProfileId == ownerId;
+
+            var isDriver = currentUser.Roles.Contains("Driver")
+                           && currentUser.UserId is { } userId
+                           && payment.UserId == userId;
+
+            if (!isOwner && !isDriver)
+            {
+                return Forbid();
+            }
+        }
 
         return Ok(refund);
     }

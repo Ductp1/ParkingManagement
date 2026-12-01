@@ -45,6 +45,8 @@ public class Payment : BaseEntity
     public int? ShiftId { get; set; }
     public int RetryCount { get; set; }
 
+    /// <summary>Token kiểm soát đồng thời lạc quan (ServiceDefaults tự đóng dấu mới mỗi lần lưu).</summary>
+    public byte[] RowVersion { get; set; } = [];
 
     public ICollection<Refund> Refunds { get; set; } = new List<Refund>();
     public ICollection<PaymentCallbackLog> CallbackLogs { get; set; } = new List<PaymentCallbackLog>();
