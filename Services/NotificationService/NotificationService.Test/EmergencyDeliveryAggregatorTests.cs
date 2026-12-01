@@ -46,7 +46,7 @@ public class EmergencyDeliveryAggregatorTests
     {
         var report = EmergencyDeliveryAggregator.Summarize("evt:1", [
             Row(5, NotificationChannel.Push, NotificationStatus.Sent),
-            Row(6, NotificationChannel.Sms, NotificationStatus.Pending),
+            Row(6, NotificationChannel.Email, NotificationStatus.Pending),
         ]);
 
         Assert.Equal("InProgress", report.OverallStatus);
@@ -57,7 +57,7 @@ public class EmergencyDeliveryAggregatorTests
     {
         var report = EmergencyDeliveryAggregator.Summarize("evt:1", [
             Row(5, NotificationChannel.Push, NotificationStatus.Failed),
-            Row(5, NotificationChannel.Sms, NotificationStatus.Failed),
+            Row(5, NotificationChannel.Email, NotificationStatus.Failed),
         ]);
 
         Assert.Equal("Failed", report.OverallStatus);

@@ -113,7 +113,7 @@ export const RiskFlagStatus = { Open: 'Open', Investigating: 'Investigating', Re
 export type RiskFlagStatus = ValueOf<typeof RiskFlagStatus>;
 
 // OperationEnums.cs
-export const NotificationChannel = { InApp: 'InApp', Email: 'Email', Sms: 'Sms', Push: 'Push' } as const;
+export const NotificationChannel = { InApp: 'InApp', Email: 'Email', Push: 'Push' } as const;
 export type NotificationChannel = ValueOf<typeof NotificationChannel>;
 
 export const NotificationStatus = { Pending: 'Pending', Sent: 'Sent', Failed: 'Failed' } as const;

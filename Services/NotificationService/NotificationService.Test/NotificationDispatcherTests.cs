@@ -24,14 +24,13 @@ public class NotificationDispatcherTests
 
     private readonly INotificationRepository _repository = Substitute.For<INotificationRepository>();
     private readonly IEmailNotificationSender _emailSender = Substitute.For<IEmailNotificationSender>();
-    private readonly ISmsNotificationSender _smsSender = Substitute.For<ISmsNotificationSender>();
     private readonly IFcmNotificationSender _fcmSender = Substitute.For<IFcmNotificationSender>();
     private readonly IInAppNotificationSender _inAppSender = Substitute.For<IInAppNotificationSender>();
     private readonly FakeTimeProvider _clock = new();
 
     private NotificationDispatcher CreateDispatcher() => new(
         _repository, NullLogger<NotificationDispatcher>.Instance, _clock,
-        _emailSender, _smsSender, _fcmSender, _inAppSender);
+        _emailSender, _fcmSender, _inAppSender);
 
     private static SendNotificationRequest EmailRequest() => new(
         UserId: 5,
@@ -167,7 +166,7 @@ public class NotificationDispatcherTests
     [Fact]
     public async Task SendAsync_unsupported_channel_fails_without_calling_any_sender()
     {
-        // Arrange: channel ngoài 4 kênh đã đăng ký (InApp/Email/Sms/Push)
+        // Arrange: channel ngoài 3 kênh đã đăng ký (InApp/Email/Push)
         var dispatcher = CreateDispatcher();
 
         // Act
@@ -177,7 +176,6 @@ public class NotificationDispatcherTests
         Assert.Equal(NotificationStatus.Failed, response.Status);
         Assert.Contains("không được hỗ trợ", response.Message);
         await _emailSender.DidNotReceiveWithAnyArgs().SendAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>());
-        await _smsSender.DidNotReceiveWithAnyArgs().SendAsync(Arg.Any<Notification>(), Arg.Any<CancellationToken>());
     }
 
     // ===== SendAsync – validation ở tầng dispatcher =====

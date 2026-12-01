@@ -83,10 +83,17 @@ public sealed class NotificationsController(
             // Người dùng thường chỉ tự tạo thông báo trong app cho mình (màn đặt chỗ).
             var selfInApp = request.UserId == currentUser.UserId && request.Channel == NotificationChannel.InApp;
             if (!currentUser.Roles.Contains("Admin") && !selfInApp)
-                throw new ForbiddenException("Chỉ Admin được gửi thông báo cho người khác hoặc qua email/SMS/push.");
+                throw new ForbiddenException("Chỉ Admin được gửi thông báo cho người khác hoặc qua email/push.");
         }
         return Ok(await dispatcher.SendAsync(request, cancellationToken));
     }
+
+    /// <summary>GET /api/v1/notifications/templates – mẫu đang bật để Admin chọn khi soạn thông báo.</summary>
+    [HttpGet("templates")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<IReadOnlyList<Application.Features.Templates.NotificationTemplateDto>>> Templates(
+        [FromServices] Application.Features.Templates.ITemplateCatalog catalog, CancellationToken cancellationToken)
+        => Ok(await catalog.ListActiveAsync(cancellationToken));
 
     /// <summary>GET /api/v1/notifications/preferences?userId=5 – cài đặt thông báo (persist thật).</summary>
     [HttpGet("preferences")]

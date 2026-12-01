@@ -243,6 +243,6 @@ public class NotificationServiceApiTests(NotificationApiFixture fixture)
 
     public sealed record SendJson(int NotificationId, string Status, string Message);
 
-    public sealed record PreferencesJson(int UserId, bool EmailEnabled, bool SmsEnabled, bool PushEnabled,
+    public sealed record PreferencesJson(int UserId, bool EmailEnabled, bool PushEnabled,
         bool TransactionalNotifications, bool MarketingNotifications, bool UrgentNotifications);
 }

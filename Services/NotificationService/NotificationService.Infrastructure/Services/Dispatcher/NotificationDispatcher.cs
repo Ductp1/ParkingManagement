@@ -27,7 +27,6 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         ILogger<NotificationDispatcher> logger,
         TimeProvider timeProvider,
         IEmailNotificationSender emailSender,
-        ISmsNotificationSender smsSender,
         IFcmNotificationSender fcmSender,
         IInAppNotificationSender inAppSender
     )
@@ -39,7 +38,6 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         _senders = new Dictionary<NotificationChannel, INotificationChannelSender>
         {
             { NotificationChannel.Email, emailSender ?? throw new ArgumentNullException(nameof(emailSender)) },
-            { NotificationChannel.Sms, smsSender ?? throw new ArgumentNullException(nameof(smsSender)) },
             { NotificationChannel.Push, fcmSender ?? throw new ArgumentNullException(nameof(fcmSender)) },
             { NotificationChannel.InApp, inAppSender ?? throw new ArgumentNullException(nameof(inAppSender)) }
         };

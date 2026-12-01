@@ -7,7 +7,7 @@ namespace NotificationService.Application.Features.Ingestion;
 /// <summary>
 /// US-085: thông báo cho CHỦ BÃI khi có booking mới/hủy/đổi tại bãi của họ.
 /// Scope: event payload luôn gắn OwnerProfileId → chỉ chủ bãi đó nhận (không broadcast).
-/// Kênh: InApp (real-time qua /hubs/notify) — phát triển thêm Email/SMS chỉ cần thêm SendAsync.
+/// Kênh: InApp (real-time qua /hubs/notify) — phát triển thêm Email chỉ cần thêm SendAsync.
 /// </summary>
 public interface IOwnerBookingNotifications
 {

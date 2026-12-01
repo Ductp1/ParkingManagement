@@ -1,6 +1,6 @@
 namespace ParkingManagement.SharedKernel.Enums;
 
-public enum NotificationChannel { InApp = 1, Email = 2, Sms = 3, Push = 4 }
+public enum NotificationChannel { InApp = 1, Email = 2, Push = 4 }
 
 public enum NotificationStatus { Pending = 0, Sent = 1, Failed = 2 }
 

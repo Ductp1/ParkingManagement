@@ -9,7 +9,7 @@ namespace NotificationService.Test;
 /// Unit Tests cho Dispatcher use cases (S1-T602) – theo Test Plan v3 (TESTING_GUIDE.md).
 /// SendNotificationUseCase / RetryNotificationUseCase là Application layer: chúng ủy thác cho
 /// port INotificationDispatcher. Implementation thật (NotificationDispatcher ở Infrastructure,
-/// route qua Email/Sms/Fcm/InApp senders, retry tối đa MaxRetryAttempts với exponential backoff)
+/// route qua Email/Fcm/InApp senders, retry tối đa MaxRetryAttempts với exponential backoff)
 /// được thay bằng NSubstitute substitute – unit test chỉ verify hợp đồng ủy thác + lan truyền lỗi.
 /// </summary>
 public class DispatcherTests

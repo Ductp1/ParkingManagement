@@ -34,14 +34,6 @@ public interface IEmailNotificationSender : INotificationChannelSender
 }
 
 /// <summary>
-/// Xử lý sending SMS (mock hoặc thực). Module: TV6 (S1-T602).
-/// </summary>
-public interface ISmsNotificationSender : INotificationChannelSender
-{
-    // Marker interface
-}
-
-/// <summary>
 /// Xử lý sending Firebase Cloud Messaging (FCM). Module: TV6 (S1-T602).
 /// </summary>
 public interface IFcmNotificationSender : INotificationChannelSender

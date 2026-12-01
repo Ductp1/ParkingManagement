@@ -8,7 +8,7 @@ using UserService.Application.Features.Users;
 
 namespace ParkingManagement.IntegrationTests.PerService;
 
-/// <summary>Liên hệ người nhận cho kênh Email/SMS: chỉ NotificationService (khóa nội bộ) đọc được, và chỉ phần liên hệ.</summary>
+/// <summary>Liên hệ người nhận cho kênh Email: chỉ NotificationService (khóa nội bộ) đọc được, và chỉ phần liên hệ.</summary>
 public class InternalContactsTests
 {
     private const string NotificationKey = "it-notification-key-0123456789abcdef";

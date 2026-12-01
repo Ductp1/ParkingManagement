@@ -24,7 +24,6 @@ public sealed class GetNotificationPreferencesUseCase(INotificationPreferenceRep
         return new GetPreferencesResponse(
             UserId: userId,
             EmailEnabled: Value(NotificationPreferenceKeys.AllTemplates, NotificationChannel.Email, true),
-            SmsEnabled: Value(NotificationPreferenceKeys.AllTemplates, NotificationChannel.Sms, true),
             PushEnabled: Value(NotificationPreferenceKeys.AllTemplates, NotificationChannel.Push, true),
             TransactionalNotifications: Value(NotificationPreferenceKeys.Transactional, NotificationChannel.InApp, true),
             MarketingNotifications: Value(NotificationPreferenceKeys.Marketing, NotificationChannel.InApp, false),
@@ -45,7 +44,6 @@ public sealed class UpdateNotificationPreferencesUseCase(INotificationPreference
         ArgumentNullException.ThrowIfNull(request);
 
         await UpsertAsync(userId, NotificationPreferenceKeys.AllTemplates, NotificationChannel.Email, request.EmailEnabled, cancellationToken);
-        await UpsertAsync(userId, NotificationPreferenceKeys.AllTemplates, NotificationChannel.Sms, request.SmsEnabled, cancellationToken);
         await UpsertAsync(userId, NotificationPreferenceKeys.AllTemplates, NotificationChannel.Push, request.PushEnabled, cancellationToken);
         await UpsertAsync(userId, NotificationPreferenceKeys.Transactional, NotificationChannel.InApp, request.TransactionalNotifications, cancellationToken);
         await UpsertAsync(userId, NotificationPreferenceKeys.Marketing, NotificationChannel.InApp, request.MarketingNotifications, cancellationToken);

@@ -68,7 +68,7 @@
 
 ### US-086 — Thông báo khẩn cấp đa kênh & theo dõi trạng thái gửi
 - `EmergencyNotifications` consume `LotEmergencyStopped/Lifted/MarkedStale/Recovered`:
-  - **Khách bị ảnh hưởng**: broadcast **Push + SMS + Email** đồng thời (template `EMERGENCY_CLOSURE`),
+  - **Khách bị ảnh hưởng**: broadcast **Push + Email** đồng thời (template `EMERGENCY_CLOSURE`),
     1 row/kênh, DedupeKey `evt:{EventId}:u{UserId}:{Channel}` (replay idempotent).
   - **Chủ bãi**: InApp + Email (`EMERGENCY_CLOSURE_OWNER`, `LOT_REOPENED`, `LOT_DATA_STALE`, `LOT_DATA_RECOVERED`).
   - **Fallback**: cả đợt kênh chính FAILED vĩnh viễn (sau khi dispatcher retry 3 lần exponential backoff) →
@@ -114,7 +114,7 @@
 | `ParkingService:BookingService:BaseUrl` | http://localhost:5104 | Lookup booking cho dashboard/emergency |
 | `BookingService:ParkingService:BaseUrl` | http://localhost:5103 | Check lot status trước khi tạo booking |
 | `GateService:EventBus:Subscription.RoutingKeys` | `LotEmergencyStopped, LotEmergencyLifted` | Consumer cache GateService |
-| `NotificationService:EmergencyNotifications:CustomerChannels` | `Push, Sms, Email` | Broadcast cho khách bị ảnh hưởng |
+| `NotificationService:EmergencyNotifications:CustomerChannels` | `Push, Email` | Broadcast cho khách bị ảnh hưởng |
 | `NotificationService:EmergencyNotifications:FallbackChannels` | `InApp` | Fallback khi cả đợt chính FAILED |
 | `NotificationService:EmergencyNotifications:OwnerChannels` | `InApp, Email` | Kênh cho chủ bãi khi stop/lift |
 | `NotificationService:EmergencyNotifications:StaleOwnerChannels` | `InApp, Email` | Kênh cảnh báo stale (US-068) |
@@ -161,7 +161,8 @@
 2. Payment đang in-flight cho booking bị ảnh hưởng không bị hủy — refund/đổi bãi xử lý thủ công
    (hoặc follow-up auto-cancel workflow).
 3. Delivery-status API là **pull**; chưa push cập nhật tiến độ fan-out real-time cho người gửi.
-4. SMS/FCM sender ở môi trường dev là **mock** (`UseMock: true`) — tracking trạng thái vẫn đúng luồng.
+4. FCM sender ở môi trường dev là **mock** (`UseMock: true`) — tracking trạng thái vẫn đúng luồng. Email gửi thật khi
+   `SmtpConfiguration:UseMock=false` (local: `scripts/configure-notification-smtp.sh`). Kênh SMS đã bỏ.
 5. Baseline SQL cũ (T-SQL) chưa đồng bộ tên cột mới (xem §2) — cần đợt dọn docs sau.
 
 ## 7. Follow-up đề xuất
