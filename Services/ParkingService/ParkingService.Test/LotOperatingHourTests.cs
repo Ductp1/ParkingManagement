@@ -516,7 +516,7 @@ public class LotOperatingHourTests
     }
 
     [Fact]
-    public async Task Controller_Get_WhenOwnerProfileIdSpecifiedInQuery_OverridesCurrentUser()
+    public async Task Controller_Get_WhenLotOwnerSpecifiesOtherOwnerProfileIdInQuery_IgnoresQueryAndRejects()
     {
         var lotRepo = new FakeParkingLotRepo();
         var hourRepo = new FakeOperatingHourRepo();
@@ -525,15 +525,34 @@ public class LotOperatingHourTests
 
         var getUseCase = new GetLotOperatingHoursUseCase(lotRepo, hourRepo, NullLogger<GetLotOperatingHoursUseCase>.Instance);
         var updateUseCase = new UpdateLotOperatingHoursUseCase(lotRepo, hourRepo, getUseCase, NullLogger<UpdateLotOperatingHoursUseCase>.Instance);
-        var currentUser = new FakeCurrentUser { OwnerProfileId = 999 };
+        var currentUser = new FakeCurrentUser { Roles = ["LotOwner"], OwnerProfileId = 999 };
 
         var controller = new LotOperatingHoursController(getUseCase, updateUseCase, currentUser);
 
-        var actionResult = await controller.Get(lotId: 1, ownerProfileId: 25, cancellationToken: CancellationToken.None);
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            controller.Get(lotId: 1, ownerProfileId: 25, cancellationToken: CancellationToken.None));
+    }
 
-        var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
-        var dto = Assert.IsType<LotOperatingHoursWeeklyDto>(okResult.Value);
-        Assert.Equal(1, dto.ParkingLotId);
+    [Fact]
+    public async Task Controller_Update_WhenLotOwnerSpoofsOwnerProfileIdInBody_IgnoresBodyAndRejects()
+    {
+        var lotRepo = new FakeParkingLotRepo();
+        var hourRepo = new FakeOperatingHourRepo();
+        var lot = CreateTestLot(id: 1, ownerProfileId: 25);
+        await lotRepo.AddAsync(lot);
+
+        var getUseCase = new GetLotOperatingHoursUseCase(lotRepo, hourRepo, NullLogger<GetLotOperatingHoursUseCase>.Instance);
+        var updateUseCase = new UpdateLotOperatingHoursUseCase(lotRepo, hourRepo, getUseCase, NullLogger<UpdateLotOperatingHoursUseCase>.Instance);
+        var currentUser = new FakeCurrentUser { Roles = ["LotOwner"], OwnerProfileId = 999 };
+
+        var controller = new LotOperatingHoursController(getUseCase, updateUseCase, currentUser);
+
+        var request = new UpdateLotOperatingHoursRequest(
+            OwnerProfileId: 25,
+            Schedule: [new UpdateLotOperatingHourItemRequest(DayOfWeek.Monday, new TimeOnly(8, 0), new TimeOnly(20, 0))]);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            controller.Update(lotId: 1, request, CancellationToken.None));
     }
 
     [Fact]

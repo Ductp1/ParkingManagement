@@ -51,14 +51,26 @@ public class JwtAuthenticationSetupTests
     [Fact]
     public void ExistingPublicControllers_DoNotRequireAuthentication()
     {
+        Type[] ownerProtectedControllers =
+        [
+            typeof(FloorLayoutsController),
+            typeof(ParkingLotStructureController),
+            typeof(KybApplicationsController),
+            typeof(ParkingLotsController),
+            typeof(LotCapacityController),
+            typeof(LotOperationsController),
+            typeof(LotDetailsController),
+            typeof(LotOperatingHoursController),
+            typeof(LotPhysicalChangesController),
+            typeof(LotClosuresController),
+            typeof(LotHeartbeatController),
+        ];
+
         var controllers = typeof(ParkingLotsController).Assembly.GetTypes()
             .Where(t => typeof(ControllerBase).IsAssignableFrom(t)
                      && !t.IsAbstract
                      && !t.Name.StartsWith("Admin", StringComparison.Ordinal)
-                     && t != typeof(FloorLayoutsController)
-                     && t != typeof(ParkingLotStructureController)
-                     && t != typeof(KybApplicationsController)
-                     && t != typeof(ParkingLotsController))
+                     && !ownerProtectedControllers.Contains(t))
             .ToList();
 
         foreach (var controller in controllers)
@@ -155,6 +167,56 @@ public class JwtAuthenticationSetupTests
             var method = controller.GetMethod(actionName);
             Assert.NotNull(method);
             Assert.NotNull(method.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        }
+    }
+
+    [Fact]
+    public void OwnerLotManagementControllers_RequireOwnerOrAdminAndOwnershipCheck()
+    {
+        (Type Controller, string[] PublicActions, string[] AdminOnlyActions)[] specs =
+        [
+            (typeof(LotCapacityController), [], []),
+            (typeof(LotOperationsController), [nameof(LotOperationsController.OperationalStatus)], []),
+            (typeof(LotHeartbeatController), [nameof(LotHeartbeatController.GetStatus)], []),
+            (typeof(LotDetailsController), [
+                nameof(LotDetailsController.GetCatalog),
+                nameof(LotDetailsController.GetAmenities),
+                nameof(LotDetailsController.GetPhotos),
+                nameof(LotDetailsController.GetAttributes),
+            ], []),
+            (typeof(LotOperatingHoursController), [nameof(LotOperatingHoursController.Get)], []),
+            (typeof(LotPhysicalChangesController), [], [nameof(LotPhysicalChangesController.ReportBookingError)]),
+            (typeof(LotClosuresController), [], []),
+        ];
+
+        foreach (var (controller, publicActions, adminOnlyActions) in specs)
+        {
+            var actions = controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                .Where(m => m.GetCustomAttribute<HttpMethodAttribute>() is not null)
+                .ToList();
+
+            foreach (var action in actions)
+            {
+                var authorize = action.GetCustomAttribute<AuthorizeAttribute>(inherit: true);
+                var allowAnonymous = action.GetCustomAttribute<AllowAnonymousAttribute>(inherit: true);
+                var ownerCheck = action.GetCustomAttribute<RequireLotOwnerAttribute>(inherit: true);
+
+                if (publicActions.Contains(action.Name))
+                {
+                    Assert.Null(authorize);
+                    Assert.NotNull(allowAnonymous);
+                    Assert.Null(ownerCheck);
+                }
+                else if (adminOnlyActions.Contains(action.Name))
+                {
+                    Assert.Equal("Admin", authorize?.Roles);
+                }
+                else
+                {
+                    Assert.Equal("LotOwner,Admin", authorize?.Roles);
+                    Assert.NotNull(ownerCheck);
+                }
+            }
         }
     }
 }

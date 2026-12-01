@@ -10,7 +10,8 @@ public interface IAddLotAmenityUseCase
         int lotId,
         LotAmenityInputDto request,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false);
 }
 
 public sealed class AddLotAmenityUseCase(ILotDetailsRepository repository) : IAddLotAmenityUseCase
@@ -19,14 +20,14 @@ public sealed class AddLotAmenityUseCase(ILotDetailsRepository repository) : IAd
         int lotId,
         LotAmenityInputDto request,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false)
     {
         var lot = await repository.GetLotByIdAsync(lotId, cancellationToken);
         if (lot == null)
             throw new NotFoundException("Bãi đỗ xe", lotId);
 
-        if (ownerProfileId.HasValue && ownerProfileId.Value > 0 && lot.OwnerProfileId != ownerProfileId.Value)
-            throw new ForbiddenException("Bạn không có quyền thao tác trên bãi xe này.");
+        OwnerAccessGuard.EnsureOwner(lot.OwnerProfileId, ownerProfileId, isAdmin);
 
         if (string.IsNullOrWhiteSpace(request.Code))
             throw new ValidationException("Mã tiện ích không được để trống.");

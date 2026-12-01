@@ -39,4 +39,5 @@ public sealed record UpdateLotCapacityConfigCommand(
     int OnlineQuota,
     int WalkInBufferPercent,
     int OnlineLockThreshold,
-    bool InstantBookingPaused = false);
+    bool InstantBookingPaused = false,
+    bool IsAdmin = false);

@@ -1,6 +1,9 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ParkingManagement.ServiceDefaults;
 using ParkingManagement.SharedKernel.Contracts;
+using ParkingService.API.Authorization;
+using ParkingService.Application.Abstractions;
 using ParkingService.Application.Features.LotOperations;
 
 namespace ParkingService.API.Controllers;
@@ -28,7 +31,11 @@ public sealed class LotOperationsController(
 {
     /// <summary>GET /api/v1/parking-lots/{lotId}/dashboard – tổng quan vận hành (US-067).</summary>
     [HttpGet("dashboard")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "lotId")]
     [ProducesResponseType<OperationsOverviewDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<OperationsOverviewDto>> Dashboard(int lotId, CancellationToken cancellationToken)
         => Ok(await getOverview.ExecuteAsync(lotId, cancellationToken));
@@ -38,7 +45,11 @@ public sealed class LotOperationsController(
     /// 200 kèm recoveredFromStale=true khi bãi vừa phục hồi (đã phát LotDataRecovered).
     /// </summary>
     [HttpPost("heartbeat")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "lotId")]
     [ProducesResponseType<HeartbeatResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<HeartbeatResult>> Heartbeat(int lotId, CancellationToken cancellationToken)
         => Ok(await recordHeartbeat.ExecuteAsync(lotId, cancellationToken));
@@ -49,8 +60,12 @@ public sealed class LotOperationsController(
     /// sự kiện LotEmergencyStopped → NotificationService fan-out đa kênh (US-086).
     /// </summary>
     [HttpPost("emergency-stop")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "lotId")]
     [ProducesResponseType<EmergencyStopResult>(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<EmergencyStopResult>> EmergencyStop(
         int lotId, [FromBody] EmergencyStopRequest request, CancellationToken cancellationToken)
@@ -59,8 +74,12 @@ public sealed class LotOperationsController(
 
     /// <summary>POST /api/v1/parking-lots/{lotId}/emergency-resume – gỡ đóng bãi khẩn cấp (US-069).</summary>
     [HttpPost("emergency-resume")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "lotId")]
     [ProducesResponseType<LiftEmergencyStopResult>(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<LiftEmergencyStopResult>> EmergencyResume(
         int lotId, [FromBody] EmergencyResumeRequest request, CancellationToken cancellationToken)
@@ -69,7 +88,11 @@ public sealed class LotOperationsController(
 
     /// <summary>GET /api/v1/parking-lots/{lotId}/emergency-logs?take=20 – lịch sử audit Emergency Stop.</summary>
     [HttpGet("emergency-logs")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "lotId")]
     [ProducesResponseType<IReadOnlyList<EmergencyStopLogDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IReadOnlyList<EmergencyStopLogDto>>> EmergencyLogs(
         int lotId, [FromQuery] int take = 20, CancellationToken cancellationToken = default)
         => Ok(await emergencyLogs.ExecuteAsync(lotId, take, cancellationToken));
@@ -80,6 +103,7 @@ public sealed class LotOperationsController(
     /// xe vào khi bãi đang TẠM ĐÓNG KHẨN CẤP. Pull real-time (không qua event → luôn tươi).
     /// </summary>
     [HttpGet("operations-status")]
+    [AllowAnonymous]
     [ProducesResponseType<LotOperationalStatusDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<LotOperationalStatusDto>> OperationalStatus(

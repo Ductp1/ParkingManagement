@@ -11,7 +11,8 @@ public interface IDeclarePhysicalChangeUseCase
         int lotId,
         DeclarePhysicalChangeRequest request,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false);
 }
 
 /// <summary>
@@ -27,14 +28,14 @@ public sealed class DeclarePhysicalChangeUseCase(ILotPhysicalChangeRepository re
         int lotId,
         DeclarePhysicalChangeRequest request,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false)
     {
         var lot = await repository.GetLotByIdAsync(lotId, cancellationToken);
         if (lot == null)
             throw new NotFoundException("Bãi đỗ xe", lotId);
 
-        if (ownerProfileId.HasValue && ownerProfileId.Value > 0 && lot.OwnerProfileId != ownerProfileId.Value)
-            throw new ForbiddenException("Bạn không có quyền thao tác trên bãi xe này.");
+        OwnerAccessGuard.EnsureOwner(lot.OwnerProfileId, ownerProfileId, isAdmin);
 
         if (string.IsNullOrWhiteSpace(request.Title))
             throw new ValidationException("Tiêu đề đợt thay đổi vật lý không được để trống.");

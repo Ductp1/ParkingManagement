@@ -59,4 +59,5 @@ public sealed record UpdateLotOperatingHoursCommand(
     List<UpdateLotOperatingHourItemRequest> Schedule,
     int? Year = null,
     int? WeekOfYear = null,
-    string? Reason = null);
+    string? Reason = null,
+    bool IsAdmin = false);

@@ -9,7 +9,8 @@ public interface IUpdateLotAttributesUseCase
         int lotId,
         UpdateLotAttributesRequest request,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false);
 }
 
 public sealed class UpdateLotAttributesUseCase(ILotDetailsRepository repository) : IUpdateLotAttributesUseCase
@@ -18,14 +19,14 @@ public sealed class UpdateLotAttributesUseCase(ILotDetailsRepository repository)
         int lotId,
         UpdateLotAttributesRequest request,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false)
     {
         var lot = await repository.GetLotWithDetailsAsync(lotId, cancellationToken);
         if (lot == null)
             throw new NotFoundException("Bãi đỗ xe", lotId);
 
-        if (ownerProfileId.HasValue && ownerProfileId.Value > 0 && lot.OwnerProfileId != ownerProfileId.Value)
-            throw new ForbiddenException("Bạn không có quyền thao tác trên bãi xe này.");
+        OwnerAccessGuard.EnsureOwner(lot.OwnerProfileId, ownerProfileId, isAdmin);
 
         if (request.MaxHeightCm.HasValue && request.MaxHeightCm.Value <= 0)
             throw new ValidationException("Chiều cao tĩnh không tối đa phải lớn hơn 0.");
