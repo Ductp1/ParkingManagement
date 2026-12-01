@@ -10,8 +10,10 @@ namespace BookingService.Infrastructure.Integrations;
 /// </summary>
 public sealed class ParkingSlotSyncClient(
     IHttpClientFactory httpClientFactory,
-    ILogger<ParkingSlotSyncClient> logger) : IParkingSlotSyncClient
+    ILogger<ParkingSlotSyncClient> logger,
+    TimeProvider? timeProvider = null) : IParkingSlotSyncClient
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     public const string ParkingClientName = "ParkingSlotSync_Parking";
     public const string NotifyClientName = "ParkingSlotSync_Notify";
 
@@ -54,7 +56,7 @@ public sealed class ParkingSlotSyncClient(
                     slotId, newState, (int)res.StatusCode);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Không đồng bộ được trạng thái slot {SlotId} sang ParkingService.", slotId);
         }
@@ -71,11 +73,11 @@ public sealed class ParkingSlotSyncClient(
                     newState,
                     previousState,
                     reason,
-                    changedAtUtc = DateTime.UtcNow,
+                    changedAtUtc = _timeProvider.GetUtcNow().UtcDateTime,
                 },
                 cancellationToken);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Không broadcast được SlotStateChanged cho slot {SlotId} qua NotificationService.", slotId);
         }
