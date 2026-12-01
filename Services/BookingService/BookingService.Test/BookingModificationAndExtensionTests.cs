@@ -377,7 +377,37 @@ public class BookingModificationAndExtensionTests
 
         Assert.Equal(FixedNow.AddHours(3), booking.EndAtUtc);
         Assert.Equal(60000, booking.TotalAmount); // 40k + 20k
+        Assert.Equal(20000, booking.Modifications.Single().PriceDifference);
         Assert.NotNull(booking.QrToken);
+    }
+
+    [Fact]
+    public async Task ModifyBooking_empty_payload_or_partial_time_throws_validation_exception()
+    {
+        var booking = new Booking
+        {
+            Code = "BK-20261103-0099",
+            UserId = 10,
+            VehicleId = 1,
+            PlateNumber = "51F-123.45",
+            Status = BookingStatus.Confirmed,
+            StartAtUtc = FixedNow.AddHours(2),
+            EndAtUtc = FixedNow.AddHours(4)
+        };
+
+        var repo = new FakeBookingRepo();
+        repo.SavedBookings.Add(booking);
+        var queries = new FakeQueries(booking);
+        var clock = new FixedClock(FixedNow);
+        var useCase = new ModifyBookingUseCase(repo, queries, new FakeBookingEventPublisher(), QrService, clock);
+
+        // Không truyền giờ mới cũng không truyền xe mới -> 400
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            useCase.ExecuteAsync(booking.Code, new ModifyBookingCommand(10, null, null, null, null)));
+
+        // Chỉ truyền NewStartAtUtc mà thiếu NewEndAtUtc -> 400
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            useCase.ExecuteAsync(booking.Code, new ModifyBookingCommand(10, null, null, FixedNow.AddHours(3), null)));
     }
 
     // ==========================================

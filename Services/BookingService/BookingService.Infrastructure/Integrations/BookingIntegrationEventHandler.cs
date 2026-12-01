@@ -10,15 +10,17 @@ using ParkingManagement.SharedKernel.Enums;
 namespace BookingService.Infrastructure.Integrations;
 
 /// <summary>US-083: outbox publisher — event ghi vào bảng OutboxMessages của BookingDbContext.</summary>
-public sealed class BookingEventOutbox(BookingDbContext db) : IBookingEventPublisher
+public sealed class BookingEventOutbox(BookingDbContext db, TimeProvider? timeProvider = null) : IBookingEventPublisher
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     public void Enqueue(IntegrationEvent integrationEvent)
         => db.OutboxMessages.Add(new OutboxMessage
         {
             EventType = integrationEvent.GetType().Name,
             // Serialize theo RUNTIME type (không phải base IntegrationEvent) để đủ toàn bộ trường của event.
             PayloadJson = JsonSerializer.Serialize(integrationEvent, integrationEvent.GetType()),
-            OccurredAtUtc = DateTime.UtcNow
+            OccurredAtUtc = _timeProvider.GetUtcNow().UtcDateTime
         });
 }
 
@@ -116,7 +118,7 @@ public sealed class BookingIntegrationEventHandler(
         // US-083: vẫn phát event thông báo thất bại cho NotificationService (dù booking đã Cancelled).
         events.Enqueue(new BookingPaymentCompleted(
             payload.PaymentId, booking.Id, booking.Code, booking.UserId,
-            booking.TotalAmount, "VNPAY", Succeeded: false, FailureReason: payload.Reason));
+            booking.TotalAmount, string.Empty, Succeeded: false, FailureReason: payload.Reason));
         await repository.SaveChangesAsync(cancellationToken);
         logger.LogInformation("Booking {Code}: thanh toán {PaymentId} THẤT BẠI → saga {Before} → {After}.",
             booking.Code, payload.PaymentId, statusBefore, booking.Status);

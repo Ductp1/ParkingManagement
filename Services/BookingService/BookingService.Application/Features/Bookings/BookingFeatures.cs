@@ -19,7 +19,7 @@ public sealed record BookingDetailDto(int Id, string Code, string Status, int Us
     PriceSnapshotDto? PriceSnapshot, IReadOnlyList<StatusLogDto> History, string? QrToken = null, int? OwnerProfileId = null);
 
 public sealed record PriceSnapshotDto(int RateCardId, decimal BaseAmount, decimal SurchargeAmount, decimal DiscountAmount,
-    decimal FinalAmount, int BillingGracePeriodMinutes, string RateCardJson);
+    decimal FinalAmount, int BillingGracePeriodMinutes, string RateCardJson, decimal OverstayMultiplier = 1.5m);
 
 public sealed record StatusLogDto(string? FromStatus, string ToStatus, int? ChangedByUserId, string? Reason, DateTime AtUtc);
 
@@ -457,7 +457,7 @@ public sealed class CreateBookingUseCase(
                 logger?.LogInformation("Bãi {ParkingLotId} chưa cấu hình PMS hoặc đẩy webhook thất bại – booking {Code} vẫn hợp lệ.",
                     booking.ParkingLotId, booking.Code);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger?.LogWarning(ex, "Không đẩy được booking {Code} về PMS của bãi {ParkingLotId}.",
                 booking.Code, booking.ParkingLotId);
@@ -468,7 +468,16 @@ public sealed class CreateBookingUseCase(
             booking.PlateNumber, booking.VehicleType.ToString(), booking.ParkingLotId, booking.ParkingLotName,
             booking.ZoneId, booking.SlotId, booking.SlotCode, booking.StartAtUtc, booking.EndAtUtc,
             booking.HoldExpiresAtUtc, booking.TotalAmount, booking.DiscountAmount, booking.PaidAmount,
-            booking.PromotionCode, null,
+            booking.PromotionCode,
+            new PriceSnapshotDto(
+                booking.PriceSnapshot.RateCardId,
+                booking.PriceSnapshot.BaseAmount,
+                booking.PriceSnapshot.SurchargeAmount,
+                booking.PriceSnapshot.DiscountAmount,
+                booking.PriceSnapshot.FinalAmount,
+                booking.PriceSnapshot.BillingGracePeriodMinutes,
+                booking.PriceSnapshot.RateCardJson,
+                booking.PriceSnapshot.OverstayMultiplier),
             booking.StatusLogs.Select(l => new StatusLogDto(l.FromStatus?.ToString(), l.ToStatus.ToString(), l.ChangedByUserId, l.Reason, l.CreatedAtUtc)).ToList(),
             booking.QrToken,
             booking.OwnerProfileId);
@@ -571,67 +580,99 @@ public sealed class ModifyBookingUseCase(
             throw new ValidationException("Không thể sửa booking khi đã đến hoặc quá giờ bắt đầu.");
 
         // Quy tắc chống lách luật: Đổi giờ phải trước giờ hẹn cũ ít nhất 60 phút
-        if (command.NewStartAtUtc.HasValue && booking.StartAtUtc - now < TimeSpan.FromMinutes(60))
+        if ((command.NewStartAtUtc.HasValue || command.NewEndAtUtc.HasValue) && booking.StartAtUtc - now < TimeSpan.FromMinutes(60))
         {
             throw new ValidationException("Chỉ được phép đổi giờ đặt chỗ trước giờ hẹn cũ ít nhất 60 phút. Do thời gian còn lại dưới 60 phút, bạn không thể thay đổi giờ hẹn.");
         }
 
-        if (command.NewStartAtUtc.HasValue && command.NewEndAtUtc.HasValue)
+        if (command.NewStartAtUtc.HasValue != command.NewEndAtUtc.HasValue)
         {
-            if (command.NewEndAtUtc <= command.NewStartAtUtc)
+            throw new ValidationException("Phải cung cấp đồng thời cả thời gian bắt đầu mới và thời gian kết thúc mới.");
+        }
+
+        var hasTimeChange = command.NewStartAtUtc.HasValue && command.NewEndAtUtc.HasValue;
+        var hasVehicleChange = command.NewVehicleId.HasValue && !string.IsNullOrWhiteSpace(command.NewPlateNumber);
+        if (!hasTimeChange && !hasVehicleChange)
+        {
+            throw new ValidationException("Cần cung cấp thông tin giờ đỗ mới hoặc xe mới để cập nhật.");
+        }
+
+        var targetStartUtc = hasTimeChange ? command.NewStartAtUtc!.Value : booking.StartAtUtc;
+        var targetEndUtc = hasTimeChange ? command.NewEndAtUtc!.Value : booking.EndAtUtc;
+        var targetVehicleId = hasVehicleChange ? command.NewVehicleId!.Value : booking.VehicleId;
+        var targetPlate = hasVehicleChange ? command.NewPlateNumber!.Trim().ToUpperInvariant() : booking.PlateNumber;
+
+        if (hasTimeChange)
+        {
+            if (targetEndUtc <= targetStartUtc)
                 throw new ValidationException("Thời gian kết thúc mới phải sau thời gian bắt đầu mới.");
+            if (targetStartUtc <= now)
+                throw new ValidationException("Thời gian bắt đầu mới phải ở tương lai.");
+            if (targetStartUtc > now.AddDays(30))
+                throw new ValidationException("Chỉ được đặt chỗ trước tối đa 30 ngày.");
 
             // Kiểm tra trùng chỗ cho khung giờ mới (US-024)
             if (booking.SlotId.HasValue && booking.SlotId.Value > 0)
             {
                 var isSlotOccupied = await repository.HasOverlappingBookingForSlotAsync(
-                    booking.SlotId.Value, command.NewStartAtUtc.Value, command.NewEndAtUtc.Value, booking.Id, cancellationToken);
+                    booking.SlotId.Value, targetStartUtc, targetEndUtc, booking.Id, cancellationToken);
                 if (isSlotOccupied)
                     throw new ConflictException($"Vị trí đỗ {booking.SlotCode ?? booking.SlotId.Value.ToString()} đã có người đặt trước trong khung giờ mới này. Vui lòng chọn khung giờ khác.");
             }
+        }
 
+        if (hasVehicleChange && targetVehicleId <= 0)
+        {
+            throw new ValidationException("VehicleId mới không hợp lệ.");
+        }
 
+        if (hasTimeChange)
+        {
             booking.Modifications.Add(new BookingModification
             {
                 BookingId = booking.Id,
                 ModificationType = BookingModificationType.ChangeTime,
                 OldStartAtUtc = booking.StartAtUtc,
                 OldEndAtUtc = booking.EndAtUtc,
-                NewStartAtUtc = command.NewStartAtUtc.Value,
-                NewEndAtUtc = command.NewEndAtUtc.Value,
+                NewStartAtUtc = targetStartUtc,
+                NewEndAtUtc = targetEndUtc,
                 RequestedByUserId = command.UserId
             });
 
-            booking.StartAtUtc = command.NewStartAtUtc.Value;
-            booking.EndAtUtc = command.NewEndAtUtc.Value;
+            booking.StartAtUtc = targetStartUtc;
+            booking.EndAtUtc = targetEndUtc;
 
             // Cập nhật lại thời hạn của QrToken
             booking.QrToken = qrService.GenerateToken(booking.Code, booking.PlateNumber, booking.ParkingLotId, booking.EndAtUtc.AddHours(2));
         }
 
-        if (command.NewVehicleId.HasValue && !string.IsNullOrWhiteSpace(command.NewPlateNumber))
+        if (hasVehicleChange)
         {
             booking.Modifications.Add(new BookingModification
             {
                 BookingId = booking.Id,
                 ModificationType = BookingModificationType.ChangeVehicle,
                 OldVehicleId = booking.VehicleId,
-                NewVehicleId = command.NewVehicleId.Value,
+                NewVehicleId = targetVehicleId,
                 RequestedByUserId = command.UserId
             });
 
-            booking.VehicleId = command.NewVehicleId.Value;
-            booking.PlateNumber = command.NewPlateNumber.Trim().ToUpperInvariant();
+            booking.VehicleId = targetVehicleId;
+            booking.PlateNumber = targetPlate;
 
             // Sửa bug mục 4: Đổi xe phải cập nhật lại chữ ký số QR Token theo biển số mới
             booking.QrToken = qrService.GenerateToken(booking.Code, booking.PlateNumber, booking.ParkingLotId, booking.EndAtUtc.AddHours(2));
         }
 
+        var changedNote = hasTimeChange && hasVehicleChange
+            ? "Đổi giờ đỗ và đổi xe"
+            : hasTimeChange ? "Đổi giờ đỗ" : "Đổi xe";
+
         // US-084/085: đổi giờ/đổi xe → reschedule nhắc lịch + báo chủ bãi (outbox cùng transaction).
         events.Enqueue(new BookingModified(
             booking.Id, booking.Code, booking.UserId, booking.ParkingLotId, booking.OwnerProfileId,
             booking.ParkingLotName, booking.StartAtUtc, booking.EndAtUtc,
-            command.NewStartAtUtc.HasValue ? "Đổi giờ đỗ" : "Đổi xe"));
+            changedNote));
 
         await repository.SaveChangesAsync(cancellationToken);
         return await queries.GetByCodeAsync(code, cancellationToken)
@@ -685,11 +726,17 @@ public sealed class ExtendBookingUseCase(
             OldEndAtUtc = booking.EndAtUtc,
             NewStartAtUtc = booking.StartAtUtc,
             NewEndAtUtc = command.NewEndAtUtc,
+            PriceDifference = additionalFee,
             RequestedByUserId = command.UserId
         });
 
         booking.EndAtUtc = command.NewEndAtUtc;
         booking.TotalAmount += additionalFee;
+        if (booking.PriceSnapshot is not null)
+        {
+            booking.PriceSnapshot.BaseAmount += additionalFee;
+            booking.PriceSnapshot.FinalAmount = Math.Max(0, booking.TotalAmount - booking.DiscountAmount);
+        }
 
         // Cập nhật lại thời hạn QrToken tương ứng với giờ kết thúc mới
         booking.QrToken = qrService.GenerateToken(booking.Code, booking.PlateNumber, booking.ParkingLotId, booking.EndAtUtc.AddHours(2));
@@ -717,7 +764,8 @@ public sealed class ReviewBookingUseCase(
     IBookingRepository repository,
     IBookingQueries queries,
     IBookingEventPublisher events,
-    TimeProvider timeProvider) : IReviewBookingUseCase
+    TimeProvider timeProvider,
+    IParkingSlotSyncClient? slotSync = null) : IReviewBookingUseCase
 {
     public async Task<BookingDetailDto> ApproveAsync(string code, ReviewBookingCommand command, CancellationToken cancellationToken = default)
     {
@@ -758,6 +806,13 @@ public sealed class ReviewBookingUseCase(
             booking.ParkingLotName, booking.StartAtUtc, booking.PaidAmount, reason));
 
         await repository.SaveChangesAsync(cancellationToken);
+
+        if (slotSync is not null && booking.SlotId is > 0)
+        {
+            await slotSync.SyncSlotStateAsync(
+                booking.ParkingLotId, booking.SlotId.Value, "Available", "RejectedByOwner", booking.Id, cancellationToken);
+        }
+
         return await queries.GetByCodeAsync(code, cancellationToken)
             ?? throw new NotFoundException("Booking", code);
     }
@@ -773,7 +828,8 @@ public sealed class LotCancelBookingUseCase(
     IBookingRepository repository,
     IBookingQueries queries,
     IBookingEventPublisher events,
-    TimeProvider timeProvider) : ILotCancelBookingUseCase
+    TimeProvider timeProvider,
+    IParkingSlotSyncClient? slotSync = null) : ILotCancelBookingUseCase
 {
     public async Task<BookingDetailDto> ExecuteAsync(string code, LotCancelBookingCommand command, CancellationToken cancellationToken = default)
     {
@@ -791,6 +847,13 @@ public sealed class LotCancelBookingUseCase(
             booking.ParkingLotName, booking.StartAtUtc, booking.PaidAmount, $"Chủ bãi hủy sự cố: {command.Reason}"));
 
         await repository.SaveChangesAsync(cancellationToken);
+
+        if (slotSync is not null && booking.SlotId is > 0)
+        {
+            await slotSync.SyncSlotStateAsync(
+                booking.ParkingLotId, booking.SlotId.Value, "Available", "LotCancelled", booking.Id, cancellationToken);
+        }
+
         return await queries.GetByCodeAsync(code, cancellationToken)
             ?? throw new NotFoundException("Booking", code);
     }
@@ -807,7 +870,8 @@ public interface IGateBookingActionsUseCase
 public sealed class GateBookingActionsUseCase(
     IBookingRepository repository,
     IBookingQueries queries,
-    TimeProvider timeProvider) : IGateBookingActionsUseCase
+    TimeProvider timeProvider,
+    IParkingSlotSyncClient? slotSync = null) : IGateBookingActionsUseCase
 {
     public async Task<BookingDetailDto> CheckInAsync(string code, GateActionCommand command, CancellationToken cancellationToken = default)
     {
@@ -838,6 +902,13 @@ public sealed class GateBookingActionsUseCase(
         booking.CheckOut(now, command.StaffUserId, command.GateDeviceId);
 
         await repository.SaveChangesAsync(cancellationToken);
+
+        if (slotSync is not null && booking.SlotId is > 0)
+        {
+            await slotSync.SyncSlotStateAsync(
+                booking.ParkingLotId, booking.SlotId.Value, "Available", "CheckedOut", booking.Id, cancellationToken);
+        }
+
         return await queries.GetByCodeAsync(code, cancellationToken)
             ?? throw new NotFoundException("Booking", code);
     }
@@ -851,6 +922,13 @@ public sealed class GateBookingActionsUseCase(
         booking.MarkAsNoShow(now, command.StaffUserId);
 
         await repository.SaveChangesAsync(cancellationToken);
+
+        if (slotSync is not null && booking.SlotId is > 0)
+        {
+            await slotSync.SyncSlotStateAsync(
+                booking.ParkingLotId, booking.SlotId.Value, "Available", "NoShow", booking.Id, cancellationToken);
+        }
+
         return await queries.GetByCodeAsync(code, cancellationToken)
             ?? throw new NotFoundException("Booking", code);
     }
@@ -902,7 +980,8 @@ public interface IProcessPaymentResultUseCase
 public sealed class ProcessPaymentResultUseCase(
     IBookingRepository repository,
     IBookingQueries queries,
-    TimeProvider timeProvider) : IProcessPaymentResultUseCase
+    TimeProvider timeProvider,
+    IParkingSlotSyncClient? slotSync = null) : IProcessPaymentResultUseCase
 {
     public async Task<BookingDetailDto> ProcessPaymentSucceededAsync(PaymentSucceeded @event, CancellationToken cancellationToken = default)
     {
@@ -935,6 +1014,13 @@ public sealed class ProcessPaymentResultUseCase(
             await repository.AddOutboxMessageAsync(nameof(BookingCancelled), System.Text.Json.JsonSerializer.Serialize(cancelEvent), cancellationToken);
 
             await repository.SaveChangesAsync(cancellationToken);
+
+            if (slotSync is not null && booking.SlotId is > 0)
+            {
+                await slotSync.SyncSlotStateAsync(
+                    booking.ParkingLotId, booking.SlotId.Value, "Available", "HoldExpired", booking.Id, cancellationToken);
+            }
+
             return await queries.GetByCodeAsync(booking.Code, cancellationToken)
                 ?? throw new NotFoundException("Booking", booking.Code);
         }
@@ -965,7 +1051,8 @@ public sealed class ProcessPaymentResultUseCase(
         var booking = await repository.GetEntityByIdAsync(@event.BookingId.Value, cancellationToken)
             ?? throw new NotFoundException("Booking", @event.BookingId.Value.ToString());
 
-        if (booking.Status == BookingStatus.Cancelled)
+        // Idempotency & chống ghi đè ngược: chỉ đơn đang chờ thanh toán (PendingPayment) mới chuyển sang Cancelled khi giao dịch lỗi
+        if (booking.Status != BookingStatus.PendingPayment)
         {
             return await queries.GetByCodeAsync(booking.Code, cancellationToken)
                 ?? throw new NotFoundException("Booking", booking.Code);
@@ -975,6 +1062,13 @@ public sealed class ProcessPaymentResultUseCase(
         booking.FailPayment(@event.Reason, now);
 
         await repository.SaveChangesAsync(cancellationToken);
+
+        if (slotSync is not null && booking.SlotId is > 0)
+        {
+            await slotSync.SyncSlotStateAsync(
+                booking.ParkingLotId, booking.SlotId.Value, "Available", "PaymentFailed", booking.Id, cancellationToken);
+        }
+
         return await queries.GetByCodeAsync(booking.Code, cancellationToken)
             ?? throw new NotFoundException("Booking", booking.Code);
     }

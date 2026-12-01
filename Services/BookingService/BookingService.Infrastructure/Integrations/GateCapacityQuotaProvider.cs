@@ -1,4 +1,4 @@
-﻿using System.Net.Http.Json;
+using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
 using BookingService.Application.Features.MonthlyPasses;
 
@@ -19,7 +19,7 @@ public sealed class GateCapacityQuotaProvider(HttpClient http, ILogger<GateCapac
     {
         try
         {
-            using var response = await http.GetAsync($"/api/v1/internal/lot-capacity/{parkingLotId}", cancellationToken);
+            using var response = await http.GetAsync($"api/v1/internal/lot-capacity/{parkingLotId}", cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("US-066: đọc Q lot {LotId} → HTTP {Status} (coi như không giới hạn).",
@@ -30,7 +30,7 @@ public sealed class GateCapacityQuotaProvider(HttpClient http, ILogger<GateCapac
             var snapshot = await response.Content.ReadFromJsonAsync<GateCapacitySnapshot>(cancellationToken: cancellationToken);
             return snapshot is { Configured: true } ? snapshot.SubscriberQuota : null;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(ex, "US-066: đọc Q lot {LotId} lỗi — coi như không giới hạn.", parkingLotId);
             return null;

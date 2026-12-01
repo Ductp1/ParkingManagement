@@ -171,6 +171,9 @@ public class Booking : BaseEntity
     /// <summary>Thanh toán thất bại trong quy trình Saga (T-302).</summary>
     public void FailPayment(string reason, DateTime failedAtUtc)
     {
+        if (Status != BookingStatus.PendingPayment)
+            throw new ConflictException($"Đơn đặt chỗ ở trạng thái {Status}, không thể đánh dấu thanh toán thất bại (Cần PendingPayment).");
+
         var oldStatus = Status;
         Status = BookingStatus.Cancelled;
         CancelledAtUtc = failedAtUtc;
