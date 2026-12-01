@@ -1,3 +1,4 @@
+using BookingService.Application.Features.Bookings;
 using BookingService.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -126,7 +127,24 @@ public sealed class SessionCompletionWorker(
             logger.LogInformation("US-040: Tự động chốt No-show {Count} booking thiếu toàn bộ dữ liệu check-in/out.", toNoShow.Count);
 
         if (processed > 0)
+        {
             await db.SaveChangesAsync(cancellationToken);
+
+            var slotSync = scope.ServiceProvider.GetService<IParkingSlotSyncClient>();
+            if (slotSync is not null)
+            {
+                foreach (var booking in autoComplete.Where(x => x.SlotId is > 0))
+                {
+                    await slotSync.SyncSlotStateAsync(
+                        booking.ParkingLotId, booking.SlotId!.Value, "Available", "AutoCompleted", booking.Id, cancellationToken);
+                }
+                foreach (var booking in toNoShow.Where(x => x.SlotId is > 0))
+                {
+                    await slotSync.SyncSlotStateAsync(
+                        booking.ParkingLotId, booking.SlotId!.Value, "Available", "AutoNoShow", booking.Id, cancellationToken);
+                }
+            }
+        }
 
         return processed;
     }
