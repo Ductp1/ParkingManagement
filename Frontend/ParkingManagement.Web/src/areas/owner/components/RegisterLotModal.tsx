@@ -62,7 +62,6 @@ export const RegisterLotModal: React.FC<RegisterLotModalProps> = ({
   }, [isOpen, isFirstLot]);
 
   if (!isOpen) return null;
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;

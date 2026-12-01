@@ -271,7 +271,7 @@ public class KybApplicationTests
         var kybRepo = new FakeKybRepo();
         var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
-        // Ảnh chụp cách xa ~10km (10.8500, 106.7800)
+        // Ảnh chụp cách xa ~10km (10.8500, 106.7800) nhưng không bị chặn khoảng cách
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
             OwnerProfileId: 10,

@@ -93,9 +93,10 @@ export interface OwnerParkingLotItemDto {
   lastHeartbeatAtUtc?: string | null;
   /** US-068: quá hạn heartbeat → dữ liệu số chỗ trống có thể không chính xác. */
   isDataStale?: boolean;
+  ownerProfileId?: number;
   /** US-054: tọa độ đã đăng ký của bãi – mốc kiểm tra GPS ảnh hiện trường KYB (≤ 500 m), giống BE khi nộp hồ sơ. */
-  latitude: number;
-  longitude: number;
+  latitude?: number;
+  longitude?: number;
 }
 
 /**
@@ -135,4 +136,5 @@ export interface OwnerLotDetailDto {
   closeTime?: string;
   description?: string | null;
   hotlinePhone?: string | null;
+  ownerProfileId?: number;
 }

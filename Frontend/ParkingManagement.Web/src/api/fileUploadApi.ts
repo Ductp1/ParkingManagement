@@ -13,6 +13,8 @@ export interface UploadedDocumentInfo {
   photoLongitude: number | null;
 }
 
+export type KybDocumentKind = 'BusinessLicense' | 'FireSafetyCertificate' | 'SitePhoto';
+
 /**
  * Định dạng dung lượng byte sang KB / MB dễ đọc
  */
@@ -24,17 +26,16 @@ export function formatFileSize(bytes: number): string {
 
 /**
  * Service xử lý tải tệp tài liệu thực tế từ máy tính (US-054).
- * Áp dụng cơ chế Hybrid:
- * 1. Cố gắng gửi multipart/form-data lên Gateway/Backend.
- * 2. Nếu Backend chưa mở endpoint upload file vật lý, tự động đọc file thành DataURL
- *    và định danh đường dẫn chuẩn /uploads/kyb/{timestamp}_{filename} để đảm bảo
- *    giao diện hoạt động trơn tru không bị gián đoạn.
+ * Gửi multipart/form-data kèm documentType và ownerProfileId đến Backend ParkingService.
+ * Nếu offline/dev không kết nối được server, sinh đường dẫn URL ngắn an toàn (< 512 ký tự)
+ * để không làm lỗi database PostgreSQL.
  */
 export const fileUploadApi = {
   uploadKybDocument: async (
     file: File,
     lotId: number,
-    documentType: KybDocumentType
+    documentType: KybDocumentType,
+    ownerProfileId?: number
   ): Promise<UploadedDocumentInfo> => {
     // 1. Kiểm tra kích thước tệp: ảnh hiện trường 5 MB, giấy tờ 10 MB (cùng giới hạn UploadKybDocumentUseCase)
     const maxSizeBytes = (documentType === 'SitePhoto' ? 5 : 10) * 1024 * 1024;
@@ -49,6 +50,9 @@ export const fileUploadApi = {
     formData.append('file', file);
     formData.append('lotId', lotId.toString());
 
+    const params: Record<string, string | number> = { documentType };
+    if (ownerProfileId) params.ownerProfileId = ownerProfileId;
+
     const res = await apiClient.post<{
       documentUrl?: string;
       url?: string;
@@ -59,7 +63,7 @@ export const fileUploadApi = {
       `/api/v1/parking-lots/${lotId}/kyb/documents/upload`,
       formData,
       {
-        params: { documentType },
+        params,
         headers: {
           'Content-Type': 'multipart/form-data',
         },

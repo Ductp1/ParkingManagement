@@ -1,5 +1,5 @@
 import React from 'react';
-import { MapPin, AlertTriangle, CheckCircle2, Navigation, Copy } from 'lucide-react';
+import { MapPin, CheckCircle2, AlertTriangle, Navigation, Copy } from 'lucide-react';
 import { calculateHaversineDistanceMeters } from '@/utils/haversine';
 
 interface GpsCoordinateCheckerProps {

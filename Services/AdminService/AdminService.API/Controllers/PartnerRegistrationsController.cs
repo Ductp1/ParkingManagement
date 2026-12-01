@@ -30,6 +30,7 @@ public sealed class PartnerRegistrationsController(
     /// POST /api/v1/admin/partner-registrations – multipart/form-data: thông tin người đăng ký, pháp nhân, bãi dự kiến
     /// + businessLicenseFiles, lotLegalProofFiles (bắt buộc, PDF / JPG / PNG), idCardFrontFiles, idCardBackFiles (bắt buộc, đúng 1 ảnh
     /// JPG / PNG mỗi mặt), otherFiles (tùy chọn). Mỗi file ≤ 10 MB.
+    /// Cho phép khách vãng lai (Guest - không có JWT token) hoặc người dùng đã đăng nhập nộp hồ sơ.
     /// Trả mã hồ sơ; hồ sơ ở trạng thái Submitted chờ Admin thẩm định.
     /// </summary>
     [HttpPost]
