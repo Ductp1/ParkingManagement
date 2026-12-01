@@ -42,12 +42,28 @@ public class CreateVietQrPaymentUseCaseTests
         }
     }
 
+    private sealed class FakeBookingPaymentLookup : IBookingPaymentLookup
+    {
+        public readonly Dictionary<string, BookingPaymentInfo> Bookings = new(StringComparer.OrdinalIgnoreCase);
+
+        public FakeBookingPaymentLookup()
+        {
+            Bookings["BK-0010"] = new BookingPaymentInfo(10, "BK-0010", "PendingPayment", 5, 1, 2, 50000m, 0m);
+        }
+
+        public Task<BookingPaymentInfo?> GetByCodeAsync(string bookingCode, CancellationToken cancellationToken)
+        {
+            Bookings.TryGetValue(bookingCode, out var info);
+            return Task.FromResult(info);
+        }
+    }
+
     [Fact]
     public async Task ExecuteAsync_DuLieuHopLeChoBooking_TaoThanhToanVietQrThanhCong()
     {
         // Arrange
         var fakeRepo = new FakePaymentRepository();
-        var useCase = new CreateVietQrPaymentUseCase(fakeRepo);
+        var useCase = new CreateVietQrPaymentUseCase(fakeRepo, new FakeBookingPaymentLookup());
         var command = new CreateVietQrPaymentCommand(
             BookingId: 10,
             BookingCode: "BK-0010",
@@ -91,7 +107,7 @@ public class CreateVietQrPaymentUseCaseTests
     {
         // Arrange
         var fakeRepo = new FakePaymentRepository();
-        var useCase = new CreateVietQrPaymentUseCase(fakeRepo);
+        var useCase = new CreateVietQrPaymentUseCase(fakeRepo, new FakeBookingPaymentLookup());
         var command = new CreateVietQrPaymentCommand(
             BookingId: null,
             BookingCode: null,
@@ -126,7 +142,7 @@ public class CreateVietQrPaymentUseCaseTests
     {
         // Arrange
         var fakeRepo = new FakePaymentRepository();
-        var useCase = new CreateVietQrPaymentUseCase(fakeRepo);
+        var useCase = new CreateVietQrPaymentUseCase(fakeRepo, new FakeBookingPaymentLookup());
         var command = new CreateVietQrPaymentCommand(
             BookingId: 10,
             BookingCode: "BK-0010",
@@ -150,7 +166,7 @@ public class CreateVietQrPaymentUseCaseTests
     {
         // Arrange
         var fakeRepo = new FakePaymentRepository();
-        var useCase = new CreateVietQrPaymentUseCase(fakeRepo);
+        var useCase = new CreateVietQrPaymentUseCase(fakeRepo, new FakeBookingPaymentLookup());
         var command = new CreateVietQrPaymentCommand(
             BookingId: 10,
             BookingCode: "BK-0010",
@@ -174,7 +190,7 @@ public class CreateVietQrPaymentUseCaseTests
     {
         // Arrange
         var fakeRepo = new FakePaymentRepository();
-        var useCase = new CreateVietQrPaymentUseCase(fakeRepo);
+        var useCase = new CreateVietQrPaymentUseCase(fakeRepo, new FakeBookingPaymentLookup());
         var command = new CreateVietQrPaymentCommand(
             BookingId: 10,
             BookingCode: "BK-0010",
@@ -198,7 +214,7 @@ public class CreateVietQrPaymentUseCaseTests
     {
         // Arrange
         var fakeRepo = new FakePaymentRepository();
-        var useCase = new CreateVietQrPaymentUseCase(fakeRepo);
+        var useCase = new CreateVietQrPaymentUseCase(fakeRepo, new FakeBookingPaymentLookup());
         var command = new CreateVietQrPaymentCommand(
             BookingId: 10,
             BookingCode: "BK-0010",
@@ -222,7 +238,7 @@ public class CreateVietQrPaymentUseCaseTests
     {
         // Arrange
         var fakeRepo = new FakePaymentRepository();
-        var useCase = new CreateVietQrPaymentUseCase(fakeRepo);
+        var useCase = new CreateVietQrPaymentUseCase(fakeRepo, new FakeBookingPaymentLookup());
         var command = new CreateVietQrPaymentCommand(
             BookingId: 10,
             BookingCode: "BK-0010",
@@ -246,7 +262,7 @@ public class CreateVietQrPaymentUseCaseTests
     {
         // Arrange
         var fakeRepo = new FakePaymentRepository();
-        var useCase = new CreateVietQrPaymentUseCase(fakeRepo);
+        var useCase = new CreateVietQrPaymentUseCase(fakeRepo, new FakeBookingPaymentLookup());
         var command = new CreateVietQrPaymentCommand(
             BookingId: null,
             BookingCode: null,
@@ -270,7 +286,9 @@ public class CreateVietQrPaymentUseCaseTests
     {
         // Arrange
         var fakeRepo = new FakePaymentRepository();
-        var useCase = new CreateVietQrPaymentUseCase(fakeRepo);
+        var fakeLookup = new FakeBookingPaymentLookup();
+        fakeLookup.Bookings["BK-0010"] = new BookingPaymentInfo(10, "BK-0010", "PendingPayment", 5, 1, 2, 70000m, 0m);
+        var useCase = new CreateVietQrPaymentUseCase(fakeRepo, fakeLookup);
         var command = new CreateVietQrPaymentCommand(
             BookingId: 10,
             BookingCode: "BK-0010",

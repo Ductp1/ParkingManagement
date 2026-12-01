@@ -2,6 +2,7 @@ using System.Text.Json;
 using ParkingManagement.SharedKernel.Contracts;
 using ParkingManagement.SharedKernel.Domain;
 using ParkingManagement.SharedKernel.Enums;
+using ParkingManagement.SharedKernel.Exceptions;
 using PaymentService.Application.Interfaces;
 using PaymentService.Domain.Entities;
 
@@ -143,7 +144,34 @@ public sealed class ProcessVnpayReturnUseCase(
                 PaymentStatus.Succeeded);
         }
 
-        // 4. Đọc mã phản hồi của VNPAY (00 là thành công)
+        // 4. Đối chiếu số tiền VNPAY trả về phải khớp với Payment.Amount * 100 (chống sai lệch/giả mạo tham số)
+        if (!long.TryParse(queryParams.GetValueOrDefault("vnp_Amount"), out var vnpAmount)
+            || vnpAmount != (long)(payment.Amount * 100))
+        {
+            var invalidAmountLog = new PaymentCallbackLog
+            {
+                PaymentId = payment.Id,
+                Provider = PaymentMethod.Vnpay,
+                ProviderTransactionId = transactionNo,
+                RawPayload = rawPayload,
+                SignatureValid = true,
+                IsDuplicate = false,
+                ResultCode = responseCode,
+                ProcessingError = $"Số tiền ở Return URL không khớp. Thực tế: {queryParams.GetValueOrDefault("vnp_Amount")}, Kỳ vọng: {(long)(payment.Amount * 100)}.",
+                SourceIp = sourceIp
+            };
+            await paymentRepository.SaveCallbackResultAsync(null, invalidAmountLog, null, cancellationToken);
+
+            return new VnpayReturnResultDto(
+                false,
+                "Số tiền giao dịch không khớp với đơn thanh toán.",
+                payment.Code,
+                payment.BookingCode,
+                payment.Amount,
+                payment.Status);
+        }
+
+        // 5. Đọc mã phản hồi của VNPAY (00 là thành công)
         var isSuccess = responseCode == "00";
         payment.ProviderResponseCode = responseCode;
         payment.ProviderTransactionId = transactionNo;
@@ -183,7 +211,7 @@ public sealed class ProcessVnpayReturnUseCase(
             };
         }
 
-        // 5. Ghi nhật ký callback vào database
+        // 6. Ghi nhật ký callback vào database
         var callbackLog = new PaymentCallbackLog
         {
             PaymentId = payment.Id,
@@ -196,7 +224,27 @@ public sealed class ProcessVnpayReturnUseCase(
             SourceIp = sourceIp
         };
 
-        await paymentRepository.SaveCallbackResultAsync(payment, callbackLog, outboxMessage, cancellationToken);
+        try
+        {
+            await paymentRepository.SaveCallbackResultAsync(payment, callbackLog, outboxMessage, cancellationToken);
+        }
+        catch (ConflictException)
+        {
+            // Nếu IPN vừa kịp chốt đơn ở cùng mili-giây, đọc lại trạng thái mới nhất để trả về UI chính xác
+            var latest = await paymentRepository.GetByCodeAsync(paymentCode, cancellationToken);
+            if (latest?.Status == PaymentStatus.Succeeded)
+            {
+                return new VnpayReturnResultDto(
+                    true,
+                    "Thanh toán thành công.",
+                    latest.Code,
+                    latest.BookingCode,
+                    latest.Amount,
+                    PaymentStatus.Succeeded);
+            }
+
+            throw;
+        }
 
         var message = isSuccess ? "Thanh toán thành công." : $"Giao dịch không thành công (Mã lỗi VNPAY: {responseCode}).";
         return new VnpayReturnResultDto(

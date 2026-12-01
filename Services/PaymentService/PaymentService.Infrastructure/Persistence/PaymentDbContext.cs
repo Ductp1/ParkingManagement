@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ParkingManagement.ServiceDefaults.Messaging;
 using ParkingManagement.ServiceDefaults.Persistence;
 using PaymentService.Domain.Entities;
 
@@ -27,7 +28,9 @@ public sealed class PaymentDbContext(DbContextOptions<PaymentDbContext> options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        // OutboxDispatcher (PaymentSucceeded/Failed…) cần cột hẹn giờ thử lại, thiếu thì không gửi được sự kiện nào.
+        // Lưu EventId đã xử lý vào bảng InboxReceipts để chống hoàn tiền trùng khi RabbitMQ gửi lặp message.
+        modelBuilder.ConfigureInbox();
+        // OutboxDispatcher (PaymentSucceeded/Failed/RefundIssued…) cần cột hẹn giờ thử lại, thiếu thì không gửi được sự kiện nào.
         modelBuilder.Entity<ParkingManagement.SharedKernel.Domain.OutboxMessage>().Property(x => x.NextAttemptAtUtc);
     }
 }

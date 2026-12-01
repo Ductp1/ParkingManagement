@@ -88,15 +88,25 @@ public sealed class VnpayGateway(IOptions<VnpayOptions> options) : IVnpayGateway
     }
 
     /// <summary>
-    /// Lấy khóa bí mật ưu tiên từ User Secrets, Biến môi trường CI/CD, hoặc Khóa Sandbox mặc định.
+    /// Lấy khóa bí mật cấu hình từ appsettings.Local.json, User Secrets hoặc biến môi trường; từ chối chạy nếu chưa cấu hình.
     /// </summary>
     private string GetSecretKey()
     {
-        return !string.IsNullOrWhiteSpace(_vnpOptions.HashSecret)
-            ? _vnpOptions.HashSecret
-            : Environment.GetEnvironmentVariable("Vnpay__HashSecret")
-              ?? Environment.GetEnvironmentVariable("VNPAY__HASHSECRET")
-              ?? "XXPMWWQHGMCWVPKGQAHMVOZJWEKMLFDM";
+        if (!string.IsNullOrWhiteSpace(_vnpOptions.HashSecret))
+        {
+            return _vnpOptions.HashSecret.Trim();
+        }
+
+        var envSecret = Environment.GetEnvironmentVariable("Vnpay__HashSecret")
+                        ?? Environment.GetEnvironmentVariable("VNPAY__HASHSECRET");
+
+        if (!string.IsNullOrWhiteSpace(envSecret))
+        {
+            return envSecret.Trim();
+        }
+
+        // Chặn chạy với khóa mặc định công khai trong mã nguồn khi chưa cấu hình môi trường
+        throw new InvalidOperationException("Chưa cấu hình Vnpay:HashSecret trong appsettings.Local.json hoặc biến môi trường.");
     }
 }
 

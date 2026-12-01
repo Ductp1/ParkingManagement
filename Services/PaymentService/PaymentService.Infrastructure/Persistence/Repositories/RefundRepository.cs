@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ParkingManagement.SharedKernel.Domain;
+using ParkingManagement.SharedKernel.Exceptions;
 using PaymentService.Application.Interfaces;
 using PaymentService.Domain.Entities;
 using PaymentService.Infrastructure.Persistence;
@@ -51,8 +52,18 @@ public sealed class RefundRepository(PaymentDbContext db) : IRefundRepository
             await db.OutboxMessages.AddAsync(outboxMessage, cancellationToken);
         }
 
-        // Lưu tất cả thay đổi xuống PostgreSQL trong một lần Commit duy nhất
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            // Lưu tất cả thay đổi xuống PostgreSQL trong một lần Commit duy nhất
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Chặn tình huống 2 luồng hoàn tiền chạy song song cùng đọc 1 RowVersion cũ và cộng trùng RefundedAmount
+            throw new ConflictException(
+                "Giao dịch thanh toán vừa được xử lý hoàn tiền hoặc cập nhật bởi một thao tác khác. Vui lòng kiểm tra lại.",
+                "PAYMENT_CONCURRENCY_CONFLICT");
+        }
     }
 }
 

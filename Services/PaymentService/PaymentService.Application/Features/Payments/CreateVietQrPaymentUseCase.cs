@@ -55,6 +55,7 @@ public static class VietQrGenerator
 /// <param name="BankBin">Mã BIN ngân hàng nhận tiền (6 chữ số chuẩn NAPAS).</param>
 /// <param name="BankAccountNumber">Số tài khoản ngân hàng của chủ bãi xe.</param>
 /// <param name="BankAccountName">Tên chủ tài khoản ngân hàng.</param>
+/// <param name="IsAdminCaller">Đánh dấu người gọi có phải Admin hay không.</param>
 public sealed record CreateVietQrPaymentCommand(
     int? BookingId,
     string? BookingCode,
@@ -65,7 +66,8 @@ public sealed record CreateVietQrPaymentCommand(
     decimal Amount,
     string BankBin,
     string BankAccountNumber,
-    string BankAccountName);
+    string BankAccountName,
+    bool IsAdminCaller = false);
 
 /// <summary>
 /// Kết quả trả về sau khi khởi tạo thành công mã thanh toán VietQR động (Task T-402).
@@ -102,7 +104,9 @@ public interface ICreateVietQrPaymentUseCase
 /// <summary>
 /// Lớp cài đặt quy trình nghiệp vụ tạo mã thanh toán VietQR động chuẩn NAPAS247 (Task T-402).
 /// </summary>
-public sealed class CreateVietQrPaymentUseCase(IPaymentRepository paymentRepository) : ICreateVietQrPaymentUseCase
+public sealed class CreateVietQrPaymentUseCase(
+    IPaymentRepository paymentRepository,
+    IBookingPaymentLookup bookingLookup) : ICreateVietQrPaymentUseCase
 {
     public async Task<VietQrPaymentDto> ExecuteAsync(CreateVietQrPaymentCommand command, CancellationToken cancellationToken = default)
     {
@@ -137,19 +141,72 @@ public sealed class CreateVietQrPaymentUseCase(IPaymentRepository paymentReposit
             throw new ValidationException("Giao dịch VietQR phải gắn với BookingId hoặc ParkingSessionId.");
         }
 
+        var effectiveBookingId = command.BookingId;
+        var effectiveBookingCode = command.BookingCode;
+        var effectiveLotId = command.ParkingLotId;
+        var effectiveOwnerId = command.OwnerProfileId;
+        var effectiveUserId = command.UserId;
+        var effectiveAmount = command.Amount;
+
+        // Khi thanh toán cho lượt đặt chỗ, bắt buộc đối chiếu chủ đơn và số tiền thật từ BookingService
+        if (command.BookingId is > 0)
+        {
+            if (string.IsNullOrWhiteSpace(command.BookingCode))
+            {
+                throw new ValidationException("Mã đặt chỗ (BookingCode) không được để trống khi thanh toán VietQR cho booking.");
+            }
+
+            var booking = await bookingLookup.GetByCodeAsync(command.BookingCode, cancellationToken)
+                ?? throw new NotFoundException("Đơn đặt chỗ", command.BookingCode);
+
+            if (booking.Id != command.BookingId.Value)
+            {
+                throw new ValidationException("Mã định danh đơn đặt chỗ (BookingId) không khớp với mã đơn (BookingCode).");
+            }
+
+            if (!string.Equals(booking.Status, "PendingPayment", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ConflictException($"Đơn đặt chỗ đang ở trạng thái '{booking.Status}', không thể tạo mã VietQR mới.");
+            }
+
+            if (!command.IsAdminCaller && (!command.UserId.HasValue || booking.UserId != command.UserId.Value))
+            {
+                throw new ForbiddenException("Bạn không có quyền tạo mã thanh toán cho đơn đặt chỗ của người khác.");
+            }
+
+            var expectedAmount = booking.TotalAmount - booking.PaidAmount;
+            if (expectedAmount <= 0)
+            {
+                throw new ConflictException("Đơn đặt chỗ này đã được thanh toán đủ số tiền.");
+            }
+
+            if (command.Amount != expectedAmount)
+            {
+                throw new ValidationException(
+                    $"Số tiền thanh toán gửi lên ({command.Amount:N0} VNĐ) không khớp với số tiền cần thanh toán của đơn ({expectedAmount:N0} VNĐ).");
+            }
+
+            effectiveBookingId = booking.Id;
+            effectiveBookingCode = booking.Code;
+            effectiveLotId = booking.ParkingLotId;
+            effectiveOwnerId = booking.OwnerProfileId ?? command.OwnerProfileId;
+            effectiveUserId = booking.UserId;
+            effectiveAmount = expectedAmount;
+        }
+
         // Tạo mã định danh duy nhất trong ngày theo định dạng PAY_yyyyMMddHHmmss_{guid6}
         var paymentCode = $"PAY_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid().ToString("N")[..6]}";
 
         // Xác định nội dung chuyển khoản: ưu tiên dùng mã đặt chỗ BookingCode, nếu không có thì dùng mã lượt đỗ SES_{id}
-        var transferContent = !string.IsNullOrWhiteSpace(command.BookingCode)
-            ? command.BookingCode
+        var transferContent = !string.IsNullOrWhiteSpace(effectiveBookingCode)
+            ? effectiveBookingCode
             : $"SES_{command.ParkingSessionId}";
 
         // Tính toán đường dẫn ảnh QR chuẩn VietQR NAPAS247 QuickLink
         var qrImageUrl = VietQrGenerator.GenerateQuickLink(
             command.BankBin,
             command.BankAccountNumber,
-            command.Amount,
+            effectiveAmount,
             transferContent,
             command.BankAccountName);
 
@@ -160,16 +217,16 @@ public sealed class CreateVietQrPaymentUseCase(IPaymentRepository paymentReposit
         var payment = new Payment
         {
             Code = paymentCode,
-            BookingId = command.BookingId,
-            BookingCode = command.BookingCode,
+            BookingId = effectiveBookingId,
+            BookingCode = effectiveBookingCode,
             ParkingSessionId = command.ParkingSessionId,
-            ParkingLotId = command.ParkingLotId,
-            OwnerProfileId = command.OwnerProfileId,
-            UserId = command.UserId,
+            ParkingLotId = effectiveLotId,
+            OwnerProfileId = effectiveOwnerId,
+            UserId = effectiveUserId,
             Purpose = command.ParkingSessionId.HasValue ? PaymentPurpose.WalkIn : PaymentPurpose.Booking,
             Method = PaymentMethod.VietQr,
             Status = PaymentStatus.Pending,
-            Amount = command.Amount,
+            Amount = effectiveAmount,
             Currency = "VND",
             IdempotencyKey = $"VIETQR_{paymentCode}",
             TransferContent = transferContent,
@@ -187,7 +244,7 @@ public sealed class CreateVietQrPaymentUseCase(IPaymentRepository paymentReposit
             BankBin: command.BankBin.Trim(),
             BankAccountNumber: command.BankAccountNumber.Trim(),
             BankAccountName: command.BankAccountName.Trim().ToUpperInvariant(),
-            Amount: command.Amount,
+            Amount: effectiveAmount,
             TransferContent: transferContent,
             ExpiresAtUtc: expiresAtUtc);
     }

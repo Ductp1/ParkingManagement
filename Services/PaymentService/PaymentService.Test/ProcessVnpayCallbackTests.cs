@@ -173,6 +173,7 @@ public class ProcessVnpayCallbackTests
         var queryParams = new Dictionary<string, string>
         {
             ["vnp_TxnRef"] = payment.Code,
+            ["vnp_Amount"] = "7000000",
             ["vnp_ResponseCode"] = "00",
             ["vnp_SecureHash"] = "valid_hash"
         };
@@ -201,6 +202,7 @@ public class ProcessVnpayCallbackTests
         var queryParams = new Dictionary<string, string>
         {
             ["vnp_TxnRef"] = payment.Code,
+            ["vnp_Amount"] = "7000000",
             ["vnp_ResponseCode"] = "00",
             ["vnp_TransactionNo"] = "15714079",
             ["vnp_SecureHash"] = "valid_hash"
@@ -237,6 +239,7 @@ public class ProcessVnpayCallbackTests
         var queryParams = new Dictionary<string, string>
         {
             ["vnp_TxnRef"] = payment.Code,
+            ["vnp_Amount"] = "7000000",
             ["vnp_ResponseCode"] = "24",
             ["vnp_TransactionNo"] = "0",
             ["vnp_SecureHash"] = "valid_hash"
@@ -256,6 +259,32 @@ public class ProcessVnpayCallbackTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ReturnAmountMismatch_ReturnsFailedResultAndDoesNotEmitOutbox()
+    {
+        var repo = new FakePaymentRepository();
+        var payment = CreatePendingPayment(amount: 70000m);
+        await repo.AddAsync(payment);
+
+        var gateway = new FakeVnpayGateway { ShouldSignatureBeValid = true };
+        var useCase = new ProcessVnpayReturnUseCase(repo, gateway);
+
+        var queryParams = new Dictionary<string, string>
+        {
+            ["vnp_TxnRef"] = payment.Code,
+            ["vnp_Amount"] = "100000",
+            ["vnp_ResponseCode"] = "00",
+            ["vnp_SecureHash"] = "valid_hash"
+        };
+
+        var result = await useCase.ExecuteAsync(queryParams, "127.0.0.1");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(PaymentStatus.Pending, payment.Status);
+        Assert.Empty(repo.OutboxMessages);
+        Assert.Single(repo.CallbackLogs);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ValidReturn_LogsCallbackWithSourceIp()
     {
         // Arrange
@@ -269,6 +298,7 @@ public class ProcessVnpayCallbackTests
         var queryParams = new Dictionary<string, string>
         {
             ["vnp_TxnRef"] = payment.Code,
+            ["vnp_Amount"] = "7000000",
             ["vnp_ResponseCode"] = "00",
             ["vnp_SecureHash"] = "valid_hash"
         };
