@@ -1,6 +1,8 @@
 using System.Text.Json;
+using BookingService.Application.Features.Bookings;
 using BookingService.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ParkingManagement.ServiceDefaults.Persistence;
 using ParkingManagement.SharedKernel.Contracts;
@@ -12,8 +14,13 @@ namespace BookingService.Infrastructure.Persistence.Seeding;
 /// 3 booking demo: BK-0001 Completed (hôm qua), BK-0002 Confirmed (ngày mai, dùng mã WELCOME10), BK-0003 PendingPayment (đang giữ chỗ).
 /// Các ID User/Vehicle/Lot/Slot lấy từ DemoIds để khớp với database của service khác.
 /// </summary>
-public sealed class BookingDataSeeder(ILogger<BookingDataSeeder> logger) : IDataSeeder<BookingDbContext>
+public sealed class BookingDataSeeder(
+    ILogger<BookingDataSeeder> logger,
+    IServiceProvider? services = null,
+    TimeProvider? timeProvider = null) : IDataSeeder<BookingDbContext>
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     private static readonly string VincomRules = JsonSerializer.Serialize(new[]
     {
         new { FromMinute = 0, ToMinute = (int?)60, BlockMinutes = 60, PricePerBlock = 30000 },
@@ -27,16 +34,29 @@ public sealed class BookingDataSeeder(ILogger<BookingDataSeeder> logger) : IData
         await SeedExtrasAsync(db, cancellationToken);
     }
 
+    private IQrTokenService? TryResolveQrTokenService()
+    {
+        try
+        {
+            return services?.GetService<IQrTokenService>();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Dữ liệu demo ban đầu (migration InitialCreate).</summary>
     private async Task SeedCoreAsync(BookingDbContext db, CancellationToken cancellationToken)
     {
         if (await db.Bookings.AnyAsync(cancellationToken)) return;
-        var now = DateTime.UtcNow;
-        var day = now.Date;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var day = DateTime.SpecifyKind(now.Date, DateTimeKind.Utc);
+        var qrService = TryResolveQrTokenService();
 
         var completed = New("BK-0001", DemoIds.Driver1User, DemoIds.Driver1Car, "51F12345", VehicleType.Sedan,
             DemoIds.LotVincom, DemoIds.OwnerVincom, "Bãi xe Vincom Đồng Khởi", DemoIds.ZoneVincomB, DemoIds.SlotVincomB1A01, "B1-A01",
-            day.AddDays(-1).AddHours(1), 120, BookingStatus.Completed, 50000, DemoIds.RateCardVincom, VincomRules);
+            day.AddDays(-1).AddHours(1), 120, BookingStatus.Completed, 50000, DemoIds.RateCardVincom, VincomRules, qrService);
         completed.CheckedInAtUtc = completed.StartAtUtc.AddMinutes(5);
         completed.CheckedOutAtUtc = completed.EndAtUtc.AddMinutes(-10);
         completed.CompletedAtUtc = completed.CheckedOutAtUtc;
@@ -44,7 +64,7 @@ public sealed class BookingDataSeeder(ILogger<BookingDataSeeder> logger) : IData
 
         var upcoming = New("BK-0002", DemoIds.Driver1User, DemoIds.Driver1Car, "51F12345", VehicleType.Sedan,
             DemoIds.LotVincom, DemoIds.OwnerVincom, "Bãi xe Vincom Đồng Khởi", DemoIds.ZoneVincomB, DemoIds.SlotVincomB1A02, "B1-A02",
-            day.AddDays(1).AddHours(2), 180, BookingStatus.Confirmed, 70000, DemoIds.RateCardVincom, VincomRules);
+            day.AddDays(1).AddHours(2), 180, BookingStatus.Confirmed, 70000, DemoIds.RateCardVincom, VincomRules, qrService);
         upcoming.PromotionId = DemoIds.PromotionWelcome10;
         upcoming.PromotionCode = "WELCOME10";
         upcoming.DiscountAmount = 7000;
@@ -54,7 +74,7 @@ public sealed class BookingDataSeeder(ILogger<BookingDataSeeder> logger) : IData
 
         var pending = New("BK-0003", DemoIds.Driver2User, DemoIds.Driver2Ev, "51H91991", VehicleType.Sedan,
             DemoIds.LotTsn, DemoIds.OwnerTsn, "Bãi xe Sân bay Tân Sơn Nhất (P2)", DemoIds.ZoneTsnP2, DemoIds.SlotTsnMdA03, "MD-A03",
-            now.AddHours(2), 120, BookingStatus.PendingPayment, 40000, DemoIds.RateCardTsn, "[]");
+            now.AddHours(2), 120, BookingStatus.PendingPayment, 40000, DemoIds.RateCardTsn, "[]", qrService);
         pending.HoldExpiresAtUtc = now.AddMinutes(15);
         pending.ConfirmedAtUtc = null;
         pending.PaidAmount = 0;
@@ -71,14 +91,17 @@ public sealed class BookingDataSeeder(ILogger<BookingDataSeeder> logger) : IData
 
     private static Booking New(string code, int userId, int vehicleId, string plate, VehicleType vehicleType,
         int lotId, int ownerId, string lotName, int zoneId, int slotId, string slotCode,
-        DateTime start, int minutes, BookingStatus status, decimal amount, int rateCardId, string rulesJson)
+        DateTime start, int minutes, BookingStatus status, decimal amount, int rateCardId, string rulesJson,
+        IQrTokenService? qrService)
     {
+        var endAtUtc = start.AddMinutes(minutes);
+        var qrToken = qrService?.GenerateToken(code, plate, lotId, endAtUtc.AddHours(2));
         var b = new Booking
         {
             Code = code, UserId = userId, VehicleId = vehicleId, PlateNumber = plate, VehicleType = vehicleType,
             ParkingLotId = lotId, OwnerProfileId = ownerId, ParkingLotName = lotName, ZoneId = zoneId, SlotId = slotId, SlotCode = slotCode,
-            StartAtUtc = start, EndAtUtc = start.AddMinutes(minutes), Status = status, ConfirmedAtUtc = start.AddDays(-1),
-            TotalAmount = amount, PaidAmount = amount, QrToken = $"demo-qr-{code}",
+            StartAtUtc = start, EndAtUtc = endAtUtc, Status = status, ConfirmedAtUtc = start.AddDays(-1),
+            TotalAmount = amount, PaidAmount = amount, QrToken = qrToken,
             PriceSnapshot = new PriceSnapshot
             {
                 RateCardId = rateCardId, RateCardJson = rulesJson, BaseAmount = amount, FinalAmount = amount, OverstayMultiplier = 1.5m
@@ -91,7 +114,7 @@ public sealed class BookingDataSeeder(ILogger<BookingDataSeeder> logger) : IData
     }
 
     /// <summary>Dữ liệu demo cho các bảng thêm ở migration AddDocumentCoverage – mỗi bảng kiểm tra riêng nên chạy được trên DB cũ.</summary>
-    private static async Task SeedExtrasAsync(BookingDbContext db, CancellationToken cancellationToken)
+    private async Task SeedExtrasAsync(BookingDbContext db, CancellationToken cancellationToken)
     {
         if (!await db.BookingModifications.AnyAsync(cancellationToken))
         {
@@ -111,8 +134,8 @@ public sealed class BookingDataSeeder(ILogger<BookingDataSeeder> logger) : IData
 
         if (!await db.MonthlyPasses.AnyAsync(cancellationToken))
         {
-            // Phase 2 – vé tháng cho chiếc SUV của driver1 tại Vincom (chưa gán Dedicated Slot).
-            var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+            // Phase 2 – vé tháng cho chiếc SUV của driver1 tại Vincom (chưa gán Dedicated Slot), chuẩn hóa theo UTC.
+            var today = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
             db.MonthlyPasses.Add(new MonthlyPass
             {
                 Code = "MP-0001", UserId = DemoIds.Driver1User, VehicleId = DemoIds.Driver1Suv, PlateNumber = "30A67890",
