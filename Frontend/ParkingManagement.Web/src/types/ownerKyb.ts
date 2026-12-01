@@ -33,9 +33,14 @@ export interface KybApplicationDto {
   fieldSurveyRequired: boolean;
   fieldSurveyAtUtc: string | null;
   fieldSurveyNote: string | null;
+  fieldSurveyCompletedAtUtc?: string | null;
+  fieldSurveyPassed?: boolean | null;
+  fieldSurveyorName?: string | null;
   submittedAtUtc: string | null;
   reviewedAtUtc: string | null;
   rejectReason: string | null;
+  /** Q7: ĐKKD dùng bản đã nộp khi đăng ký đối tác (businessLicenseUrl bỏ trống). */
+  businessLicenseFromPartner?: boolean;
 }
 
 /**
@@ -50,6 +55,7 @@ export interface SaveKybDraftRequest {
   fireSafetyCertificateUrl?: string | null;
   fieldSurveyAtUtc?: string | null;
   fieldSurveyNote?: string | null;
+  usePartnerBusinessLicense?: boolean | null;
 }
 
 /**
@@ -57,13 +63,15 @@ export interface SaveKybDraftRequest {
  */
 export interface SubmitKybApplicationRequest {
   ownerProfileId: number;
-  businessLicenseUrl: string;
+  /** Bỏ trống khi usePartnerBusinessLicense = true. */
+  businessLicenseUrl: string | null;
   sitePhotoUrls: string[];
   photoLatitude?: number | null;
   photoLongitude?: number | null;
   fireSafetyCertificateUrl: string;
   fieldSurveyAtUtc?: string | null;
   fieldSurveyNote?: string | null;
+  usePartnerBusinessLicense?: boolean;
 }
 
 /**
@@ -85,6 +93,10 @@ export interface OwnerParkingLotItemDto {
   lastHeartbeatAtUtc?: string | null;
   /** US-068: quá hạn heartbeat → dữ liệu số chỗ trống có thể không chính xác. */
   isDataStale?: boolean;
+  ownerProfileId?: number;
+  /** US-054: tọa độ đã đăng ký của bãi – mốc kiểm tra GPS ảnh hiện trường KYB (≤ 500 m), giống BE khi nộp hồ sơ. */
+  latitude?: number;
+  longitude?: number;
 }
 
 /**
@@ -124,4 +136,5 @@ export interface OwnerLotDetailDto {
   closeTime?: string;
   description?: string | null;
   hotlinePhone?: string | null;
+  ownerProfileId?: number;
 }

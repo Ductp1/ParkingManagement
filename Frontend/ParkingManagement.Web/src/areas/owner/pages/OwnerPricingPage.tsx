@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Layers,
   Eye,
-  RotateCcw,
   X,
 } from 'lucide-react';
 import { useAppSelector } from '@/store';
@@ -17,10 +16,20 @@ import {
 } from '@/api/ownerPricingApi';
 import type { OwnerParkingLotItemDto } from '@/types/ownerKyb';
 import { RateCardModal } from '../components/pricing/RateCardModal';
+import { neverPriced, rateCardPhase, type RateCardPhase } from '@/utils/rateCardPhase';
+import { findRateRuleGap } from '../utils/rateRuleGap';
+
+const PHASE_BADGE: Record<RateCardPhase, { label: string; className: string }> = {
+  current: { label: '✓ Đang hiệu lực', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  scheduled: { label: 'Sắp áp dụng', className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  ended: { label: 'Đã hết hạn', className: 'bg-slate-100 text-slate-600 border-slate-200' },
+  inactive: { label: 'Lưu trữ (Đã thay thế)', className: 'bg-slate-100 text-slate-600 border-slate-200' },
+};
 
 export const OwnerPricingPage: React.FC = () => {
   const { user } = useAppSelector((s) => s.auth);
-  const ownerProfileId = user?.id || 2;
+  // OwnerProfile.Id của chủ bãi đang đăng nhập (KHÔNG phải User.Id); 0 = tài khoản không có hồ sơ chủ bãi → API trả lỗi thay vì đọc nhầm tenant khác.
+  const ownerProfileId = user?.ownerProfileId ?? 0;
 
   // Danh sách bãi đỗ
   const [lots, setLots] = useState<OwnerParkingLotItemDto[]>([]);
@@ -34,44 +43,7 @@ export const OwnerPricingPage: React.FC = () => {
   // Modals state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [viewingRateCard, setViewingRateCard] = useState<RateCardDetailDto | null>(null);
-  const [activatingVersionId, setActivatingVersionId] = useState<number | null>(null);
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const handleReactivateRateCard = async (rc: RateCardDetailDto) => {
-    if (
-      !confirm(
-        `Bạn có chắc chắn muốn kích hoạt lại phiên bản bảng giá "${rc.name}" (RC-#${rc.id}) không? Phiên bản này sẽ trở thành bảng giá áp dụng chính thức cho bãi đỗ.`
-      )
-    ) {
-      return;
-    }
-    setActivatingVersionId(rc.id);
-    try {
-      await ownerPricingApi.updateRateCard(rc.id, {
-        id: rc.id,
-        name: rc.name,
-        overnightSurcharge: rc.overnightSurcharge,
-        weekendMultiplier: rc.weekendMultiplier,
-        holidayMultiplier: rc.holidayMultiplier,
-        oversizedMultiplier: rc.oversizedMultiplier,
-        overstayMultiplier: rc.overstayMultiplier,
-        maxDailyAmount: rc.maxDailyAmount,
-        isActive: true,
-      });
-      setToastMessage({
-        type: 'success',
-        text: `Đã khôi phục và kích hoạt thành công phiên bản bảng giá "${rc.name}"!`,
-      });
-      void loadRateCards();
-    } catch {
-      setToastMessage({
-        type: 'error',
-        text: 'Không thể kích hoạt lại phiên bản này. Vui lòng thử lại sau.',
-      });
-    } finally {
-      setActivatingVersionId(null);
-    }
-  };
 
   // 1. Tải danh sách bãi
   useEffect(() => {
@@ -116,10 +88,21 @@ export const OwnerPricingPage: React.FC = () => {
     void loadRateCards();
   }, [selectedLotId, loadRateCards]);
 
+  // Ưu tiên bảng giá đang hiệu lực, rồi bảng giá sắp áp dụng; isActive không có nghĩa là đã tới ngày hiệu lực.
   const activeRateCard = useMemo(
-    () => rateCards.find((r) => r.isActive) || rateCards[0] || null,
+    () =>
+      rateCards.find((r) => rateCardPhase(r) === 'current') ||
+      rateCards.find((r) => rateCardPhase(r) === 'scheduled') ||
+      rateCards[0] ||
+      null,
     [rateCards]
   );
+  const activePhase = activeRateCard ? rateCardPhase(activeRateCard) : null;
+  // Bảng giá lập trước khi có luật kiểm bậc có thể còn hở: đoạn hở đang tính 0đ nên phải báo chủ bãi lập lại.
+  const activeCardGap =
+    activeRateCard && (activePhase === 'current' || activePhase === 'scheduled')
+      ? findRateRuleGap(activeRateCard.rules ?? [])
+      : null;
 
   const formatVnd = (val?: number | null) => {
     if (val === undefined || val === null) return '0 ₫';
@@ -214,6 +197,13 @@ export const OwnerPricingPage: React.FC = () => {
         </div>
       )}
 
+      {activeCardGap && !loadingRateCards && (
+        <div role="alert" className="p-4 rounded-2xl text-sm bg-amber-50 border border-amber-300 text-amber-900">
+          <p className="font-bold">Bảng giá “{activeRateCard?.name}” đang bị lỗi: khách đang bị tính thiếu tiền.</p>
+          <p className="mt-1">{activeCardGap} Khoảng thời gian bị hở đang tính 0 ₫. Hãy bấm “Thiết lập bảng giá mới” để thay bảng này.</p>
+        </div>
+      )}
+
       {/* =====================================================================
           2. BẢNG GIÁ ĐANG HIỆU LỰC (ACTIVE RATE CARD)
       ====================================================================== */}
@@ -233,10 +223,13 @@ export const OwnerPricingPage: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-lg font-bold text-slate-900">{activeRateCard.name}</h2>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      Đang áp dụng (Active)
-                    </span>
+                    {activePhase && (
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${PHASE_BADGE[activePhase].className}`}>
+                        {activePhase === 'scheduled'
+                          ? `Sắp áp dụng từ ${formatDate(activeRateCard.effectiveFromUtc)} – chưa báo giá được cho tài xế`
+                          : PHASE_BADGE[activePhase].label}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Hiệu lực từ ngày <strong>{formatDate(activeRateCard.effectiveFromUtc)}</strong>
@@ -387,7 +380,7 @@ export const OwnerPricingPage: React.FC = () => {
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Lịch sử tất cả các phiên bản bảng giá</h3>
-                <p className="text-xs text-slate-500">Lưu trữ toàn bộ các phiên bản biểu phí từng áp dụng tại bãi đỗ xe. Bạn có thể xem chi tiết hoặc khôi phục lại bất kỳ phiên bản nào.</p>
+                <p className="text-xs text-slate-500">Lưu trữ toàn bộ các phiên bản biểu phí từng áp dụng tại bãi đỗ xe. Muốn đổi giá, hãy tạo phiên bản mới.</p>
               </div>
             </div>
 
@@ -429,13 +422,9 @@ export const OwnerPricingPage: React.FC = () => {
                       </td>
                       <td className="py-3.5 px-6">
                         <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                            rc.isActive
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-slate-100 text-slate-600 border-slate-200'
-                          }`}
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${PHASE_BADGE[rateCardPhase(rc)].className}`}
                         >
-                          {rc.isActive ? '✓ Đang hiệu lực' : 'Lưu trữ (Đã thay thế)'}
+                          {PHASE_BADGE[rateCardPhase(rc)].label}
                         </span>
                       </td>
                       <td className="py-3.5 px-6 text-right">
@@ -449,18 +438,6 @@ export const OwnerPricingPage: React.FC = () => {
                             <Eye size={13} />
                             <span>Chi tiết</span>
                           </button>
-                          {!rc.isActive && (
-                            <button
-                              type="button"
-                              disabled={activatingVersionId === rc.id}
-                              onClick={() => handleReactivateRateCard(rc)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                              title="Khôi phục và kích hoạt lại phiên bản này"
-                            >
-                              <RotateCcw size={13} className={activatingVersionId === rc.id ? 'animate-spin' : ''} />
-                              <span>Khôi phục</span>
-                            </button>
-                          )}
                         </div>
                       </td>
                     </tr>
@@ -497,6 +474,7 @@ export const OwnerPricingPage: React.FC = () => {
           onClose={() => setIsModalOpen(false)}
           parkingLotId={selectedLotId}
           ownerProfileId={ownerProfileId}
+          canStartNow={neverPriced(rateCards)}
           onSuccess={() => {
             setToastMessage({
               type: 'success',
@@ -523,13 +501,9 @@ export const OwnerPricingPage: React.FC = () => {
                       Chi tiết phiên bản: {viewingRateCard.name}
                     </h3>
                     <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        viewingRateCard.isActive
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-slate-100 text-slate-600 border-slate-200'
-                      }`}
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${PHASE_BADGE[rateCardPhase(viewingRateCard)].className}`}
                     >
-                      {viewingRateCard.isActive ? 'Đang hiệu lực' : 'Lưu trữ'}
+                      {PHASE_BADGE[rateCardPhase(viewingRateCard)].label}
                     </span>
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">
@@ -643,21 +617,6 @@ export const OwnerPricingPage: React.FC = () => {
               >
                 Đóng
               </button>
-              {!viewingRateCard.isActive && (
-                <button
-                  type="button"
-                  disabled={activatingVersionId === viewingRateCard.id}
-                  onClick={async () => {
-                    const card = viewingRateCard;
-                    setViewingRateCard(null);
-                    await handleReactivateRateCard(card);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
-                >
-                  <RotateCcw size={14} className={activatingVersionId === viewingRateCard.id ? 'animate-spin' : ''} />
-                  <span>Áp dụng lại phiên bản này</span>
-                </button>
-              )}
             </div>
           </div>
         </div>

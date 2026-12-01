@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { PersonName } from '../../../components/Names';
 import { adminKybApi } from '@/api/adminKybApi';
 import { ParkingLotStatus } from '@/types/adminEnums';
 import { MisdeclarationCaseStatus, type LotMisdeclarationCaseDto, type LotMisdeclarationDto } from '@/types/adminKyb';
@@ -16,7 +18,7 @@ import { humanizeEnum } from '../../../utils/enumLabels';
 import { formatDateTimeIct, orEmpty } from '../../../utils/format';
 import { MisdeclarationDialogs, type MisdeclarationDialogType } from './MisdeclarationDialogs';
 
-const adminLabel = (id: number | null) => (id ? `Admin #${id}` : '—');
+const adminLabel = (id: number | null) => <PersonName id={id} />;
 
 /** Warned không nằm trong bảng màu chung (enumLabels) → ghi đè; còn lại theo enum (Suspended/Banned đỏ, Resolved xanh). */
 const caseTone = (status: string): StatusTone | undefined => (status === MisdeclarationCaseStatus.Warned ? 'warning' : undefined);
@@ -24,7 +26,7 @@ const caseTone = (status: string): StatusTone | undefined => (status === Misdecl
 const CaseStatus: React.FC<{ c: LotMisdeclarationCaseDto }> = ({ c }) => (
   <span className="inline-flex flex-wrap items-center gap-2">
     <StatusIndicator value={c.status} tone={caseTone(c.status)} />
-    {c.isOverdue && <StatusIndicator tone="danger" label="Overdue" />}
+    {c.isOverdue && <StatusIndicator tone="danger" label={tr('Overdue')} />}
   </span>
 );
 
@@ -38,31 +40,31 @@ const OpenCase: React.FC<{ view: LotMisdeclarationDto; c: LotMisdeclarationCaseD
     <>
       {c.isOverdue && (
         <Banner tone="danger">
-          {suspended ? 'Explanation' : 'Fix'} deadline passed {formatDateTimeIct(c.dueAtUtc)}. Nothing happens automatically – decide the next step.
+          {suspended ? tr('Explanation') : tr('Fix')}{' '}{tr('deadline passed')}{' '}{formatDateTimeIct(c.dueAtUtc)}{tr('. Nothing happens automatically – decide the next step.')}
         </Banner>
       )}
       <DetailList>
-        <DetailRow label="Case">#{c.id}</DetailRow>
-        <DetailRow label="Status">
+        <DetailRow label={tr('Case')}>#{c.id}</DetailRow>
+        <DetailRow label={tr('Status')}>
           <CaseStatus c={c} />
         </DetailRow>
-        <DetailRow label="Severity">{humanizeEnum(c.severity)}</DetailRow>
-        <DetailRow label="What was misdeclared">{humanizeEnum(c.category)}</DetailRow>
-        <DetailRow label="Finding">{c.finding}</DetailRow>
-        <DetailRow label="Opened">{`${formatDateTimeIct(c.openedAtUtc)} · ${adminLabel(c.openedByUserId)}`}</DetailRow>
-        {c.escalatedAtUtc && <DetailRow label="Escalated">{`${formatDateTimeIct(c.escalatedAtUtc)} · ${orEmpty(c.escalationNote)}`}</DetailRow>}
-        <DetailRow label={suspended ? `Explanation due (${view.responseWindowHours} h)` : 'Fix deadline'}>{formatDateTimeIct(c.dueAtUtc)}</DetailRow>
+        <DetailRow label={tr('Severity')}>{humanizeEnum(c.severity)}</DetailRow>
+        <DetailRow label={tr('What was misdeclared')}>{humanizeEnum(c.category)}</DetailRow>
+        <DetailRow label={tr('Finding')}>{c.finding}</DetailRow>
+        <DetailRow label={tr('Opened')}>{`${formatDateTimeIct(c.openedAtUtc)} · ${adminLabel(c.openedByUserId)}`}</DetailRow>
+        {c.escalatedAtUtc && <DetailRow label={tr('Escalated')}>{`${formatDateTimeIct(c.escalatedAtUtc)} · ${orEmpty(c.escalationNote)}`}</DetailRow>}
+        <DetailRow label={suspended ? tr('Explanation due ({0} h)', view.responseWindowHours) : tr('Fix deadline')}>{formatDateTimeIct(c.dueAtUtc)}</DetailRow>
       </DetailList>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         {!suspended && (
           <AdminButton variant="destructive" onClick={() => onAction('escalate')}>
-            Escalate to suspension
+            {tr('Escalate to suspension')}
           </AdminButton>
         )}
         <AdminButton variant="destructive" onClick={() => onAction('ban')}>
-          Ban owner
+          {tr('Ban owner')}
         </AdminButton>
-        <AdminButton onClick={() => onAction('resolve')}>{suspended ? 'Resolve & reinstate' : 'Resolve'}</AdminButton>
+        <AdminButton onClick={() => onAction('resolve')}>{suspended ? tr('Resolve & reinstate') : tr('Resolve')}</AdminButton>
       </div>
     </>
   );
@@ -74,20 +76,20 @@ const History: React.FC<{ cases: LotMisdeclarationCaseDto[] }> = ({ cases }) => 
     rows={cases}
     rowKey={(c) => c.id}
     columns={[
-      { key: 'id', header: 'Case', width: 64, render: (c) => <CellMono>#{c.id}</CellMono> },
-      { key: 'status', header: 'Status', width: 150, render: (c) => <CaseStatus c={c} /> },
+      { key: 'id', header: tr('Case'), width: 64, render: (c) => <CellMono>#{c.id}</CellMono> },
+      { key: 'status', header: tr('Status'), width: 150, render: (c) => <CaseStatus c={c} /> },
       {
         key: 'what',
-        header: 'Finding',
+        header: tr('Finding'),
         render: (c) => <CellTwoLine primary={`${humanizeEnum(c.severity)} · ${humanizeEnum(c.category)}`} secondary={c.finding} />,
       },
       {
         key: 'when',
-        header: 'Opened / closed',
+        header: tr('Opened / closed'),
         width: 190,
-        render: (c) => <CellTwoLine primary={formatDateTimeIct(c.openedAtUtc)} secondary={c.closedAtUtc ? formatDateTimeIct(c.closedAtUtc) : `due ${formatDateTimeIct(c.dueAtUtc)}`} />,
+        render: (c) => <CellTwoLine primary={formatDateTimeIct(c.openedAtUtc)} secondary={c.closedAtUtc ? formatDateTimeIct(c.closedAtUtc) : tr('due {0}', formatDateTimeIct(c.dueAtUtc))} />,
       },
-      { key: 'note', header: 'Conclusion', render: (c) => <CellText>{orEmpty(c.resolutionNote)}</CellText> },
+      { key: 'note', header: tr('Conclusion'), render: (c) => <CellText>{orEmpty(c.resolutionNote)}</CellText> },
     ]}
   />
 );
@@ -109,16 +111,16 @@ export const MisdeclarationPanel: React.FC<{
   const lotActive = view?.parkingLot.status === ParkingLotStatus.Active;
 
   return (
-    <Panel title="Misdeclaration" description="LotMisdeclarationCases · warning with fix deadline, suspension with 24 h explanation, owner ban">
+    <Panel title={tr('Misdeclaration')} description={tr('Warning with a fix deadline, suspension with a 24 h explanation, owner ban')}>
       {!view ? (
         <QueryState
           status={query.status}
           error={query.error}
           onRetry={query.refetch}
           copy={{
-            emptyTitle: 'No misdeclaration data',
-            emptyMessage: 'The lot was not found.',
-            errorTitle: 'Could not load misdeclaration cases',
+            emptyTitle: tr('No misdeclaration data'),
+            emptyMessage: tr('The lot was not found.'),
+            errorTitle: tr('Could not load misdeclaration cases'),
             service: 'ParkingService',
           }}
         />
@@ -129,15 +131,15 @@ export const MisdeclarationPanel: React.FC<{
           ) : lotActive ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="adm-type-body-regular-12 text-(--admin-text-secondary)">
-                No open case. Report a wrong address, fake photos or inflated capacity found after approval.
+                {tr('No open case. Report a wrong address, fake photos or inflated capacity found after approval.')}
               </span>
               <AdminButton variant="destructive" onClick={() => setDialog('report')}>
-                Report misdeclaration
+                {tr('Report misdeclaration')}
               </AdminButton>
             </div>
           ) : (
             <Banner tone={view.parkingLot.status === ParkingLotStatus.Suspended ? 'danger' : 'info'}>
-              Lot status {humanizeEnum(view.parkingLot.status)} · misdeclaration cases can only be opened for Active lots.
+              {tr('Lot status')}{' '}{humanizeEnum(view.parkingLot.status)}{' '}{tr('· misdeclaration cases can only be opened for Active lots.')}
             </Banner>
           )}
           {view.cases.length > 0 && <History cases={view.cases} />}

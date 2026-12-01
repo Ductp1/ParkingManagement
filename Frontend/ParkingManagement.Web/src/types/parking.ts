@@ -52,7 +52,6 @@ export interface ParkingLotSearchItemDto {
   ratingAverage?: number;
   ratingCount?: number;
   amenities?: string[];
-  pricePerHour?: number;
 }
 
 export interface LayoutCellDto {

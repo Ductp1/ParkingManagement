@@ -16,7 +16,8 @@ import { StaleDataBanner } from '../components/capacity/StaleDataBanner';
 export const OwnerHomePage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAppSelector((s) => s.auth);
-  const ownerProfileId = user?.id || 2;
+  // OwnerProfile.Id của chủ bãi đang đăng nhập (KHÔNG phải User.Id); 0 = tài khoản không có hồ sơ chủ bãi → API trả lỗi thay vì đọc nhầm tenant khác.
+  const ownerProfileId = user?.ownerProfileId ?? 0;
 
   // Trạng thái Rời nền tảng (UI-21) & Stale Data (UI-27)
   const [exitStatus, setExitStatus] = useState<OwnerExitStatusDto | null>(null);
@@ -28,17 +29,54 @@ export const OwnerHomePage: React.FC = () => {
   const [selectedLotId, setSelectedLotId] = useState<number | 'all'>('all');
   const [loadingLots, setLoadingLots] = useState(true);
 
+  // Bộ lọc khoảng thời gian (mặc định 7 ngày gần nhất theo giờ địa phương để không bị rỗng khi sang đầu tháng mới)
+  const [dateRangePreset, setDateRangePreset] = useState<'7days' | '30days' | 'thisMonth' | 'lastMonth'>('7days');
+
   // Dữ liệu doanh thu & chuỗi thời gian thực tế (US-078)
   const [summary, setSummary] = useState<OwnerRevenueSummaryDto | null>(null);
   const [series, setSeries] = useState<OwnerRevenueSeriesDto | null>(null);
   const [loadingRevenue, setLoadingRevenue] = useState(true);
+  const [lotsError, setLotsError] = useState<string | null>(null);
+  const [revenueError, setRevenueError] = useState<string | null>(null);
 
   // Chế độ xem biểu đồ
   const [metricMode, setMetricMode] = useState<'revenue' | 'traffic'>('revenue');
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
+  const dateParams = useMemo(() => {
+    const formatLocalDate = (d: Date) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+
+    const now = new Date();
+    // Backend lọc To loại trừ (PaidAtUtc < ToUtc) nên mốc kết thúc là đầu ngày mai (hoặc đầu tháng này khi xem tháng trước)
+    let to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    let from: Date;
+
+    if (dateRangePreset === '7days') {
+      from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+    } else if (dateRangePreset === '30days') {
+      from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
+    } else if (dateRangePreset === 'thisMonth') {
+      from = new Date(now.getFullYear(), now.getMonth(), 1);
+    } else {
+      from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      to = new Date(now.getFullYear(), now.getMonth(), 1);
+    }
+
+    return { from: formatLocalDate(from), to: formatLocalDate(to) };
+  }, [dateRangePreset]);
+
   // 1. Tải trạng thái exit
   useEffect(() => {
+    if (ownerProfileId <= 0) {
+      setExitStatus(null);
+      return;
+    }
+
     ownerExitApi
       .getExitStatus(ownerProfileId)
       .then(setExitStatus)
@@ -49,7 +87,15 @@ export const OwnerHomePage: React.FC = () => {
   useEffect(() => {
     let isMounted = true;
 
+    if (ownerProfileId <= 0) {
+      setLots([]);
+      setLoadingLots(false);
+      setLotsError('Tài khoản hiện tại chưa gắn hồ sơ chủ bãi (OwnerProfileId). Vui lòng đăng nhập bằng tài khoản chủ bãi để xem dữ liệu.');
+      return;
+    }
+
     setLoadingLots(true);
+    setLotsError(null);
 
     ownerLotsApi
       .getMyLots(ownerProfileId)
@@ -57,8 +103,10 @@ export const OwnerHomePage: React.FC = () => {
         if (!isMounted) return;
         setLots(data || []);
       })
-      .catch(() => {
-        if (isMounted) setLots([]);
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        setLots([]);
+        setLotsError(err instanceof Error ? err.message : 'Không thể tải danh sách bãi đỗ xe.');
       })
       .finally(() => {
         if (isMounted) setLoadingLots(false);
@@ -71,9 +119,19 @@ export const OwnerHomePage: React.FC = () => {
 
   // 3. Tải báo cáo doanh thu & chuỗi dữ liệu thực tế
   const loadDashboardData = useCallback(async () => {
+    if (ownerProfileId <= 0) {
+      setSummary(null);
+      setSeries(null);
+      setLoadingRevenue(false);
+      setRevenueError(null);
+      return;
+    }
+
     setLoadingRevenue(true);
 
     const filter = {
+      from: dateParams.from,
+      to: dateParams.to,
       parkingLotId: selectedLotId === 'all' ? undefined : selectedLotId,
     };
 
@@ -88,13 +146,15 @@ export const OwnerHomePage: React.FC = () => {
 
       setSummary(sumData);
       setSeries(seriesData);
-    } catch {
+      setRevenueError(null);
+    } catch (err: unknown) {
       setSummary(null);
       setSeries(null);
+      setRevenueError(err instanceof Error ? err.message : 'Không thể tải dữ liệu báo cáo doanh thu.');
     } finally {
       setLoadingRevenue(false);
     }
-  }, [selectedLotId]);
+  }, [ownerProfileId, dateParams.from, dateParams.to, selectedLotId]);
 
   useEffect(() => {
     void loadDashboardData();
@@ -126,10 +186,15 @@ export const OwnerHomePage: React.FC = () => {
     [lots],
   );
 
-  // 7 điểm dữ liệu biểu đồ gần nhất
+  // 7 điểm dữ liệu biểu đồ gần nhất (loại bỏ các điểm ngày tương lai nếu có)
   const chartPoints = useMemo(() => {
     if (!series?.points || series.points.length === 0) return [];
-    return series.points.slice(-7);
+    const now = new Date();
+    const pastOrToday = series.points.filter(
+      (p) => !p.periodStart || new Date(p.periodStart) <= now,
+    );
+    const source = pastOrToday.length > 0 ? pastOrToday : series.points;
+    return source.slice(-7);
   }, [series]);
 
   // Tính tọa độ SVG Chart thực tế
@@ -300,6 +365,26 @@ export const OwnerHomePage: React.FC = () => {
         }}
       />
 
+      {(lotsError || revenueError) && (
+        <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
+          <div className="flex items-center gap-2.5">
+            <span className="material-symbols-outlined text-[20px] text-amber-600 shrink-0">
+              warning
+            </span>
+            <span>{lotsError ?? revenueError}</span>
+          </div>
+          {ownerProfileId > 0 && (
+            <button
+              type="button"
+              onClick={() => void loadDashboardData()}
+              className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+            >
+              Thử lại
+            </button>
+          )}
+        </div>
+      )}
+
       {/* ===== KHỐI 1: 4 THẺ CHỈ SỐ TELEMETRY RIBBON DỰA TRÊN DỮ LIỆU THỰC ===== */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Doanh thu */}
@@ -350,13 +435,16 @@ export const OwnerHomePage: React.FC = () => {
             <div className="text-3xl font-extrabold text-emerald-600 tracking-tight">
               {loadingRevenue
                 ? 'Đang tải...'
-                : formatVnd(summary?.totals?.netRevenue)}
+                : formatVnd(
+                    (summary?.totals?.netRevenue || 0) -
+                      (summary?.commission?.commissionAmount || 0),
+                  )}
             </div>
 
             <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-500">
               <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
               <span>
-                Đã trừ hoàn trả: {formatVnd(summary?.totals?.refundAmount)}
+                Đã trừ chi phí sàn & hoàn trả
               </span>
             </div>
           </div>
@@ -386,7 +474,9 @@ export const OwnerHomePage: React.FC = () => {
             <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-500">
               <span className="w-2 h-2 rounded-full bg-amber-500"></span>
               <span>
-                {summary?.commission?.pendingCount || 0} đơn đang xử lý kỳ
+                {summary?.commission?.pendingCount
+                  ? `${summary.commission.pendingCount} đơn đang xử lý kỳ`
+                  : 'Đã hạch toán đầy đủ'}
               </span>
             </div>
           </div>
@@ -469,13 +559,31 @@ export const OwnerHomePage: React.FC = () => {
               </div>
             </div>
 
-            {/* Chọn bãi xe thực tế */}
+            {/* Chọn khoảng thời gian & bãi xe thực tế */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 mt-4 px-1">
-              <span className="text-xs font-semibold text-slate-600">
-                Hiển thị dữ liệu 7 ngày gần nhất:
-              </span>
+              <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 w-fit">
+                <span className="text-slate-400 text-[11px] font-semibold uppercase tracking-wider">
+                  Kỳ dữ liệu:
+                </span>
 
-              <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+                <select
+                  value={dateRangePreset}
+                  onChange={(e) =>
+                    setDateRangePreset(
+                      e.target.value as '7days' | '30days' | 'thisMonth' | 'lastMonth',
+                    )
+                  }
+                  disabled={loadingRevenue}
+                  className="text-xs text-slate-800 font-bold bg-transparent border-none focus:outline-hidden cursor-pointer"
+                >
+                  <option value="7days">7 ngày gần nhất</option>
+                  <option value="30days">30 ngày gần nhất</option>
+                  <option value="thisMonth">Tháng này</option>
+                  <option value="lastMonth">Tháng trước</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 w-fit">
                 <span className="text-slate-400 text-[11px] font-semibold uppercase tracking-wider">
                   Bãi xe:
                 </span>

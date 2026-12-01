@@ -25,8 +25,16 @@ internal sealed class NotificationTemplateConfiguration : IEntityTypeConfigurati
             Id = ++id, Key = key, Channel = channel, Language = language, TitleTemplate = title, BodyTemplate = body, IsActive = true, CreatedAtUtc = at
         };
 
-        e.HasData(
-            T("OTP_CODE", NotificationChannel.Sms, "Mã xác thực", "Mã OTP Smart Parking của bạn là {Code}, hiệu lực 5 phút."),
+        // Mẫu đã bỏ (kênh SMS): vẫn giữ chỗ id để các mẫu sau không bị đánh số lại.
+        object? Retired()
+        {
+            id++;
+            return null;
+        }
+
+        e.HasData(new[]
+        {
+            Retired(),
             T("BOOKING_CONFIRMED", NotificationChannel.InApp, "Đặt chỗ thành công", "Booking {BookingCode} tại {LotName} lúc {StartAt} đã được xác nhận."),
             T("BOOKING_CONFIRMED", NotificationChannel.InApp, "Booking confirmed", "Booking {BookingCode} at {LotName} starting {StartAt} has been confirmed.", "en"),
             T("BOOKING_CONFIRMED", NotificationChannel.Email, "Xác nhận đặt chỗ {BookingCode}", "Bạn đã đặt chỗ tại {LotName}, slot {SlotCode}, từ {StartAt} đến {EndAt}. Số tiền: {Amount}."),
@@ -44,8 +52,8 @@ internal sealed class NotificationTemplateConfiguration : IEntityTypeConfigurati
             T("KYB_APPROVED", NotificationChannel.Email, "Bãi xe đã được duyệt", "Bãi {LotName} đã được duyệt và hiển thị trên Smart Parking."),
             T("KYB_REJECTED", NotificationChannel.Email, "Hồ sơ bãi xe cần bổ sung", "Hồ sơ bãi {LotName} chưa được duyệt. Lý do: {Reason}."),
             T("COMPLAINT_CREATED", NotificationChannel.InApp, "Có khiếu nại mới", "Khiếu nại {ComplaintCode} cho bãi {LotName}. Vui lòng phản hồi trong 48 giờ."),
-            T("EMERGENCY_CLOSURE", NotificationChannel.Sms, "Bãi đóng khẩn cấp", "Bãi {LotName} tạm đóng. Booking {BookingCode} sẽ được hoàn tiền hoặc đổi bãi."),
-            T("EMERGENCY_CLOSURE", NotificationChannel.Sms, "Emergency closure", "Lot {LotName} is temporarily closed. Booking {BookingCode} will be refunded or relocated.", "en"),
+            Retired(),
+            Retired(),
             T("EMERGENCY_CLOSURE", NotificationChannel.InApp, "Bãi đóng khẩn cấp", "Bãi {LotName} tạm đóng khẩn cấp. Lý do: {Reason}. Booking {BookingCode} của bạn bị ảnh hưởng — đội hỗ trợ sẽ liên hệ hoàn tiền hoặc đổi bãi sớm nhất."),
             T("EMERGENCY_CLOSURE", NotificationChannel.InApp, "Emergency closure", "Lot {LotName} is temporarily closed. Reason: {Reason}. Your booking {BookingCode} is affected — support will contact you for a refund or relocation shortly.", "en"),
             T("EMERGENCY_CLOSURE", NotificationChannel.Email, "Bãi {LotName} đóng khẩn cấp – booking {BookingCode}", "Bãi {LotName} tạm đóng khẩn cấp. Lý do: {Reason}. Booking {BookingCode} của bạn bị ảnh hưởng, chúng tôi sẽ xử lý hoàn tiền/đổi bãi."),
@@ -71,11 +79,17 @@ internal sealed class NotificationTemplateConfiguration : IEntityTypeConfigurati
             T("EMERGENCY_CLOSURE", NotificationChannel.Push, "Emergency closure", "Lot {LotName} is temporarily closed. Booking {BookingCode} is affected.", "en"),
             T("EMERGENCY_CLOSURE_OWNER", NotificationChannel.InApp, "Bạn đã đóng bãi khẩn cấp", "Bãi {LotName} đã ĐÓNG khẩn cấp lúc {StoppedAt}. Lý do: {Reason}. {Count} booking bị ảnh hưởng đã được thông báo đa kênh."),
             T("EMERGENCY_CLOSURE_OWNER", NotificationChannel.InApp, "Emergency stop triggered", "Lot {LotName} was emergency-stopped at {StoppedAt}. Reason: {Reason}. {Count} affected bookings have been notified across channels.", "en"),
-            T("EMERGENCY_CLOSURE_OWNER", NotificationChannel.Email, "[KHẨN] Bãi {LotName} đã đóng khẩn cấp", "Bãi {LotName} đã ĐÓNG khẩn cấp lúc {StoppedAt}. Lý do: {Reason}. {Count} booking bị ảnh hưởng — khách đã nhận thông báo đa kênh (push/SMS/email/in-app). Booking mới bị chặn cho đến khi mở lại bãi."),
-            T("EMERGENCY_CLOSURE_OWNER", NotificationChannel.Email, "[URGENT] Lot {LotName} emergency-stopped", "Lot {LotName} was emergency-stopped at {StoppedAt}. Reason: {Reason}. {Count} affected bookings were notified across channels (push/SMS/email/in-app). New bookings are blocked until you lift the closure.", "en"),
+            T("EMERGENCY_CLOSURE_OWNER", NotificationChannel.Email, "[KHẨN] Bãi {LotName} đã đóng khẩn cấp", "Bãi {LotName} đã ĐÓNG khẩn cấp lúc {StoppedAt}. Lý do: {Reason}. {Count} booking bị ảnh hưởng — khách đã nhận thông báo đa kênh (push/email/in-app). Booking mới bị chặn cho đến khi mở lại bãi."),
+            T("EMERGENCY_CLOSURE_OWNER", NotificationChannel.Email, "[URGENT] Lot {LotName} emergency-stopped", "Lot {LotName} was emergency-stopped at {StoppedAt}. Reason: {Reason}. {Count} affected bookings were notified across channels (push/email/in-app). New bookings are blocked until you lift the closure.", "en"),
             T("LOT_REOPENED", NotificationChannel.InApp, "Bãi đã mở lại", "Bãi {LotName} đã MỞ lại lúc {ReopenedAt}. Đặt chỗ và check-in hoạt động bình thường."),
             T("LOT_REOPENED", NotificationChannel.InApp, "Lot reopened", "Lot {LotName} reopened at {ReopenedAt}. Bookings and check-ins are working normally.", "en"),
             T("LOT_REOPENED", NotificationChannel.Email, "Bãi {LotName} đã mở lại", "Bãi {LotName} đã MỞ lại lúc {ReopenedAt} sau sự cố khẩn cấp. Đặt chỗ và check-in hoạt động bình thường."),
-            T("LOT_REOPENED", NotificationChannel.Email, "Lot {LotName} reopened", "Lot {LotName} reopened at {ReopenedAt} after the emergency closure. Bookings and check-ins are working normally.", "en"));
+            T("LOT_REOPENED", NotificationChannel.Email, "Lot {LotName} reopened", "Lot {LotName} reopened at {ReopenedAt} after the emergency closure. Bookings and check-ins are working normally.", "en"),
+            // ===== US-076: cảnh báo ca trực =====
+            T("SHIFT_MISSED", NotificationChannel.InApp, "Ca trực chưa bắt đầu", "Nhân viên #{StaffId} chưa bắt đầu ca {StartAt} → {EndAt} tại bãi #{LotId}."),
+            T("SHIFT_AUTO_CLOSED", NotificationChannel.InApp, "Ca trực bị đóng tự động", "Ca #{ShiftId} của nhân viên #{StaffId} tại bãi #{LotId} đã tự đóng: {Reason}."),
+            T("SHIFT_HANDOVER_PENDING", NotificationChannel.InApp, "Có bàn giao ca chờ nhận", "Ca #{ShiftId} tại bãi #{LotId} đã kết thúc, chờ đếm tiền và nhận bàn giao."),
+            T("SHIFT_CASH_DISCREPANCY", NotificationChannel.InApp, "Lệch tiền mặt", "Ca #{ShiftId} tại bãi #{LotId} lệch {Amount}. Vui lòng kiểm tra.")
+        }.OfType<object>().ToArray());
     }
 }

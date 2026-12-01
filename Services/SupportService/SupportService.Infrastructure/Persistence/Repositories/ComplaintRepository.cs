@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using ParkingManagement.SharedKernel.Contracts;
 using ParkingManagement.SharedKernel.Domain;
 using ParkingManagement.SharedKernel.Enums;
@@ -9,6 +10,7 @@ using SupportService.Application.DTOs;
 using SupportService.Application.Interfaces;
 using SupportService.Application.Services;
 using SupportService.Domain.Entities;
+using SupportService.Infrastructure.Persistence.Configurations;
 
 namespace SupportService.Infrastructure.Persistence.Repositories;
 
@@ -25,7 +27,18 @@ public sealed class ComplaintRepository(SupportDbContext db) : IComplaintReposit
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         db.Complaints.Add(complaint);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: ComplaintConfiguration.OpenComplaintPerBookingIndex,
+        })
+        {
+            // Request song song đã tạo ticket cho cùng booking giữa lúc kiểm tra HasOpenComplaintForBookingAsync và INSERT.
+            throw new ConflictException($"Booking {complaint.BookingCode} đã có khiếu nại đang được xử lý.");
+        }
 
         var evt = new ComplaintCreated(complaint.Id, complaint.Code, complaint.ParkingLotId, complaint.OwnerProfileId);
         db.OutboxMessages.Add(new OutboxMessage

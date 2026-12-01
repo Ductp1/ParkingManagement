@@ -11,6 +11,7 @@ import type {
   ParkingLotHierarchyDto,
 } from '@/types/adminOperations';
 import type { ParkingSessionStatus } from '@/types/adminEnums';
+import type { ShiftStatus, ShiftSummary, ShiftView } from './shiftApi';
 
 /** API đang có của các service khác, dùng ở tab Operations của Admin Portal (đều đi qua Gateway). */
 export const adminOperationsApi = {
@@ -24,6 +25,10 @@ export const adminOperationsApi = {
   /** ParkingService – các bãi của một chủ bãi. */
   getOwnerParkingLots: (ownerProfileId: number) =>
     adminRequest<OwnerParkingLotItemDto[]>({ method: 'GET', url: `/api/v1/parking-lots/owner/${ownerProfileId}` }),
+
+  /** ParkingService US-069 – trạng thái vận hành rút gọn (cờ dừng khẩn cấp). */
+  getOperationalStatus: (id: number) =>
+    adminRequest<{ status: string; emergencyStopped: boolean }>({ method: 'GET', url: `/api/v1/parking-lots/${id}/operations-status` }),
 
   /** ParkingService US-069 – đóng bãi khẩn cấp (reason ≥ 5 ký tự, confirm bắt buộc). */
   emergencyStopLot: (id: number, reason: string) =>
@@ -61,7 +66,21 @@ export const adminOperationsApi = {
       params: cleanParams({ parkingLotId, status }),
     }),
 
-  /** GateService – thiết bị cổng (Gateway hiện chưa có route /api/v1/gate-devices/**). */
+  /** GateService US-076 – Admin chỉ đọc ca trực. */
+  getShifts: (query: { status?: ShiftStatus; parkingLotId?: number; fromUtc?: string; toUtc?: string; page: number; pageSize: number }) =>
+    adminRequest<{ items: ShiftView[]; total: number; page: number; pageSize: number }>({ method: 'GET', url: '/api/v1/gate/admin/shifts', params: cleanParams(query) }),
+
+  getShiftSummary: (id: number) => adminRequest<ShiftSummary>({ method: 'GET', url: `/api/v1/gate/shifts/${id}/summary` }),
+
+  /** GateService – lượt gửi xe mọi bãi, mọi trạng thái (Admin, chỉ đọc). */
+  getSessions: (query: { parkingLotId?: number; status?: ParkingSessionStatus; isWalkIn?: boolean; search?: string; page: number; pageSize: number }) =>
+    adminRequest<{ items: AdminParkingSessionDto[]; total: number; page: number; pageSize: number }>({
+      method: 'GET',
+      url: '/api/v1/gate/admin/sessions',
+      params: cleanParams(query),
+    }),
+
+  /** GateService – thiết bị cổng. */
   getGateDevices: () => adminRequest<AdminGateDeviceDto[]>({ method: 'GET', url: '/api/v1/gate-devices' }),
 
   /** VehicleService – xe của một người dùng. */

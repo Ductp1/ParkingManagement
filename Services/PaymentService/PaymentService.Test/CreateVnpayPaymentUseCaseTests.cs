@@ -69,6 +69,32 @@ public class CreateVnpayPaymentUseCaseTests
     }
 
 
+    private sealed class FakeBookingPaymentLookup : IBookingPaymentLookup
+    {
+        public readonly Dictionary<string, BookingPaymentInfo> Bookings = new(StringComparer.OrdinalIgnoreCase);
+
+        public FakeBookingPaymentLookup()
+        {
+            Bookings["BK-0001"] = new BookingPaymentInfo(1, "BK-0001", "PendingPayment", 5, 1, 2, 50000m, 0m);
+            Bookings["BK-0002"] = new BookingPaymentInfo(100, "BK-0002", "PendingPayment", 5, 1, 2, 70000m, 0m);
+            Bookings["BK-0003"] = new BookingPaymentInfo(101, "BK-0003", "PendingPayment", 5, 1, 2, 30000m, 0m);
+            Bookings["BK-0004"] = new BookingPaymentInfo(103, "BK-0004", "PendingPayment", 5, 1, 2, 50000m, 0m);
+            Bookings["BK-ADMIN-01"] = new BookingPaymentInfo(102, "BK-ADMIN-01", "PendingPayment", 5, 1, 2, 20000m, 0m);
+        }
+
+        public Task<BookingPaymentInfo?> GetByCodeAsync(string bookingCode, CancellationToken cancellationToken)
+        {
+            Bookings.TryGetValue(bookingCode, out var info);
+            return Task.FromResult(info);
+        }
+    }
+
+    private static CreateVnpayPaymentUseCase CreateSut(
+        FakePaymentRepository repo,
+        FakeVnpayGateway gateway,
+        FakeBookingPaymentLookup? lookup = null)
+        => new(repo, gateway, lookup ?? new FakeBookingPaymentLookup());
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1000)]
@@ -78,7 +104,7 @@ public class CreateVnpayPaymentUseCaseTests
         // Khởi tạo đối tượng cần test với repository và gateway giả
         var repo = new FakePaymentRepository();
         var gateway = new FakeVnpayGateway();
-        var useCase = new CreateVnpayPaymentUseCase(repo, gateway);
+        var useCase = CreateSut(repo, gateway);
 
         var command = new CreateVnpayPaymentCommand(
             BookingId: 10,
@@ -103,7 +129,7 @@ public class CreateVnpayPaymentUseCaseTests
     {
         var repo = new FakePaymentRepository();
         var gateway = new FakeVnpayGateway();
-        var useCase = new CreateVnpayPaymentUseCase(repo, gateway);
+        var useCase = CreateSut(repo, gateway);
 
         var command = new CreateVnpayPaymentCommand(
             BookingId: invalidBookingId,
@@ -124,7 +150,7 @@ public class CreateVnpayPaymentUseCaseTests
     {
         var repo = new FakePaymentRepository();
         var gateway = new FakeVnpayGateway();
-        var useCase = new CreateVnpayPaymentUseCase(repo, gateway);
+        var useCase = CreateSut(repo, gateway);
 
         var command = new CreateVnpayPaymentCommand(
             BookingId: 100,
@@ -161,7 +187,7 @@ public class CreateVnpayPaymentUseCaseTests
     {
         var repo = new FakePaymentRepository();
         var gateway = new FakeVnpayGateway();
-        var useCase = new CreateVnpayPaymentUseCase(repo, gateway);
+        var useCase = CreateSut(repo, gateway);
 
         var beforeCall = DateTime.UtcNow;
         var command = new CreateVnpayPaymentCommand(
@@ -185,27 +211,53 @@ public class CreateVnpayPaymentUseCaseTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_NullUserIdWalkInCustomer_SuccessfullyCreatesPayment()
+    public async Task ExecuteAsync_NullUserIdNonAdmin_ThrowsForbiddenException()
     {
         var repo = new FakePaymentRepository();
         var gateway = new FakeVnpayGateway();
-        var useCase = new CreateVnpayPaymentUseCase(repo, gateway);
+        var useCase = CreateSut(repo, gateway);
 
-        // Tài xế vãng lai vào bãi thanh toán tại cổng (UserId = null)
         var command = new CreateVnpayPaymentCommand(
             BookingId: 102,
-            BookingCode: "BK-WALKIN-01",
+            BookingCode: "BK-ADMIN-01",
             ParkingLotId: 1,
             OwnerProfileId: 2,
             UserId: null,
             Amount: 20000m,
-            IpAddress: "127.0.0.1");
+            IpAddress: "127.0.0.1",
+            IsAdminCaller: false);
 
-        var result = await useCase.ExecuteAsync(command);
+        await Assert.ThrowsAsync<ForbiddenException>(() => useCase.ExecuteAsync(command));
+        Assert.Empty(repo.SavedPayments);
+    }
 
-        Assert.NotNull(result);
-        Assert.Null(repo.SavedPayments[0].UserId);
-        Assert.Equal(PaymentStatus.Pending, repo.SavedPayments[0].Status);
+    [Fact]
+    public async Task ExecuteAsync_MismatchedAmountFromClient_ThrowsValidationException()
+    {
+        var repo = new FakePaymentRepository();
+        var gateway = new FakeVnpayGateway();
+        var useCase = CreateSut(repo, gateway);
+
+        // Đơn BK-0001 có TotalAmount = 50.000đ nhưng client cố tình gửi 1.000đ
+        var command = new CreateVnpayPaymentCommand(1, "BK-0001", 1, 2, 5, 1000m, "127.0.0.1");
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(command));
+        Assert.Contains("không khớp", ex.Message);
+        Assert.Empty(repo.SavedPayments);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_BookingOwnedByAnotherUser_ThrowsForbiddenException()
+    {
+        var repo = new FakePaymentRepository();
+        var gateway = new FakeVnpayGateway();
+        var useCase = CreateSut(repo, gateway);
+
+        // Đơn BK-0001 thuộc về UserId = 5, nhưng UserId = 99 gửi yêu cầu thanh toán
+        var command = new CreateVnpayPaymentCommand(1, "BK-0001", 1, 2, 99, 50000m, "127.0.0.1");
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => useCase.ExecuteAsync(command));
+        Assert.Empty(repo.SavedPayments);
     }
 
     [Fact]
@@ -213,7 +265,7 @@ public class CreateVnpayPaymentUseCaseTests
     {
         var repo = new FakePaymentRepository();
         var gateway = new FakeVnpayGateway();
-        var useCase = new CreateVnpayPaymentUseCase(repo, gateway);
+        var useCase = CreateSut(repo, gateway);
 
         var command = new CreateVnpayPaymentCommand(
             BookingId: 103,
@@ -235,7 +287,7 @@ public class CreateVnpayPaymentUseCaseTests
     {
         var repo = new FakePaymentRepository();
         var gateway = new FakeVnpayGateway();
-        var useCase = new CreateVnpayPaymentUseCase(repo, gateway);
+        var useCase = CreateSut(repo, gateway);
 
         var command1 = new CreateVnpayPaymentCommand(1, "BK-0001", 1, 2, 5, 50000m, "127.0.0.1");
         var command2 = new CreateVnpayPaymentCommand(1, "BK-0001", 1, 2, 5, 50000m, "127.0.0.1");

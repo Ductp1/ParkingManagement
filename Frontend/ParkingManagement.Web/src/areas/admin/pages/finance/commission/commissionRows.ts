@@ -6,18 +6,19 @@ import type {
   CommissionRateReason,
   CommissionRateSource,
 } from '@/types/adminCommission';
+import { tr } from '@/i18n';
 
 /**
  * US-079: ghép 2 nguồn theo parkingLotId – tỷ lệ hiện tại (AdminService) + số hoa hồng trong kỳ (PaymentService).
  * Một nguồn chưa có / lỗi → cột của nguồn đó là null (hiện "—"), phần còn lại vẫn hiển thị.
  */
 
-export const SOURCE_LABEL: Record<CommissionRateSource, string> = { LotContract: 'Hợp đồng', DefaultConfig: 'Mặc định' };
+export const SOURCE_LABEL: Record<CommissionRateSource, string> = { LotContract: tr('Contract'), DefaultConfig: tr('Default') };
 
 export const REASON_LABEL: Record<CommissionRateReason, string> = {
-  BeforeEffective: 'Hợp đồng chưa đến ngày hiệu lực',
-  AfterExpiry: 'Hợp đồng đã hết hạn',
-  NoSignedContract: 'Chưa có hợp đồng đã ký',
+  BeforeEffective: tr('Contract not in effect yet'),
+  AfterExpiry: tr('Contract expired'),
+  NoSignedContract: tr('No signed contract'),
 };
 
 export const isRateSource = (v: string): v is CommissionRateSource => v === 'LotContract' || v === 'DefaultConfig';
@@ -38,7 +39,7 @@ export interface CommissionLotRow {
   district: string | null;
   ownerProfileId: number | null;
   ownerName: string | null;
-  /** Bãi có trong danh sách tỷ lệ của AdminService (false = chỉ thấy trong sổ hoa hồng → "Bãi #id"). */
+  /** Bãi có trong danh sách tỷ lệ của AdminService (false = chỉ thấy trong sổ hoa hồng → "Lot 9"). */
   known: boolean;
   /** Tỷ lệ hiện tại (phân số) – null khi chưa đọc được AdminService. */
   currentRate: number | null;
@@ -119,13 +120,13 @@ export const buildLotRows = (
     });
   }
 
-  // Bãi có giao dịch nhưng không có trong danh sách tỷ lệ → vẫn hiện ("Bãi #id"), không ẩn.
+  // Bãi có giao dịch nhưng không có trong danh sách tỷ lệ → vẫn hiện ("Lot 9"), không ẩn.
   for (const m of moneyById.values()) {
     if (rateById.has(m.parkingLotId)) continue;
     const ledgerSource = m.rateSources.length === 1 ? m.rateSources[0] : null;
     const row: CommissionLotRow = {
       parkingLotId: m.parkingLotId,
-      lotName: `Bãi #${m.parkingLotId}`,
+      lotName: tr('Lot {0}', m.parkingLotId),
       district: null,
       ownerProfileId: m.ownerProfileId,
       ownerName: ownerNameOf(rates, m.ownerProfileId),
@@ -213,11 +214,11 @@ export const buildSourceRows = (rates: CommissionRateListDto | null, summary: Ad
 export type LotSort = 'commission' | 'gross' | 'rate' | 'pending' | 'name';
 
 export const LOT_SORT_OPTIONS: Array<{ value: LotSort; label: string }> = [
-  { value: 'commission', label: 'Hoa hồng ↓' },
-  { value: 'gross', label: 'GMV ↓' },
-  { value: 'rate', label: 'Tỷ lệ hiện tại ↓' },
-  { value: 'pending', label: 'Chờ tính ↓' },
-  { value: 'name', label: 'Tên bãi A→Z' },
+  { value: 'commission', label: tr('Commission ↓') },
+  { value: 'gross', label: tr('GMV ↓') },
+  { value: 'rate', label: tr('Current rate ↓') },
+  { value: 'pending', label: tr('Pending ↓') },
+  { value: 'name', label: tr('Lot name A→Z') },
 ];
 
 export const isLotSort = (v: string): v is LotSort => LOT_SORT_OPTIONS.some((o) => o.value === v);

@@ -17,7 +17,6 @@ using NotificationService.Infrastructure.Services.Dispatcher;
 using NotificationService.Infrastructure.Services.EmailSender;
 using NotificationService.Infrastructure.Services.FcmSender;
 using NotificationService.Infrastructure.Services.InAppSender;
-using NotificationService.Infrastructure.Services.SmsSender;
 using ParkingManagement.ServiceDefaults;
 using ParkingManagement.ServiceDefaults.Messaging;
 using ParkingManagement.ServiceDefaults.Persistence;
@@ -40,9 +39,16 @@ public static class DependencyInjection
         // Queries
         services.AddScoped<INotificationQueries, NotificationQueries>();
 
-        // User directory – tra cứu email/phone của user qua UserService API
+        // User directory – tra cứu email của user qua UserService API
         var userServiceBaseUrl = configuration["UserService:BaseUrl"] ?? "http://localhost:5101";
-        services.AddHttpClient<IUserDirectory, UserServiceDirectory>(c => c.BaseAddress = new Uri(userServiceBaseUrl));
+        // Khóa = InternalEvents:ApiKeys:NotificationService bên UserService; thiếu thì không tra được email.
+        var userServiceKey = configuration["Services:UserService:ApiKey"];
+        services.AddHttpClient<IUserDirectory, UserServiceDirectory>(c =>
+        {
+            c.BaseAddress = new Uri(userServiceBaseUrl);
+            if (!string.IsNullOrWhiteSpace(userServiceKey))
+                c.DefaultRequestHeaders.Authorization = new("Bearer", userServiceKey);
+        });
 
         // Seeding
         services.AddScoped<IDataSeeder<NotificationDbContext>, NotificationDataSeeder>();
@@ -51,16 +57,13 @@ public static class DependencyInjection
 
         // Load configurations from appsettings
         var smtpConfig = configuration.GetSection("SmtpConfiguration").Get<SmtpConfiguration>() ?? new SmtpConfiguration();
-        var smsConfig = configuration.GetSection("SmsConfiguration").Get<SmsConfiguration>() ?? new SmsConfiguration();
         var fcmConfig = configuration.GetSection("FcmConfiguration").Get<FcmConfiguration>() ?? new FcmConfiguration();
 
         services.AddSingleton(smtpConfig);
-        services.AddSingleton(smsConfig);
         services.AddSingleton(fcmConfig);
 
         // Channel-specific senders
         services.AddScoped<IEmailNotificationSender, EmailNotificationSender>();
-        services.AddHttpClient<ISmsNotificationSender, SmsNotificationSender>();      // Twilio REST API
         services.AddHttpClient<IFcmNotificationSender, FcmNotificationSender>();      // FCM HTTP v1 + OAuth2
         services.AddScoped<IInAppNotificationSender, InAppNotificationSender>();
 
@@ -69,10 +72,12 @@ public static class DependencyInjection
 
         // ===== US-083→086 foundation: renderer i18n + settings ngôn ngữ + consumer integration events =====
         services.AddScoped<ITemplateRenderer, DbTemplateRenderer>();
+        services.AddScoped<Application.Features.Templates.ITemplateCatalog, Persistence.Queries.TemplateCatalog>();
         services.AddScoped<IUserNotificationSettingsPort, UserNotificationSettingsRepository>();
         services.AddScoped<ITransactionalNotificationSender, DispatcherTransactionalNotificationSender>();
         services.AddScoped<IBookingConfirmationNotifications, BookingConfirmationNotifications>();
         services.AddScoped<IOwnerBookingNotifications, OwnerBookingNotifications>();
+        services.AddScoped<IShiftNotifications, ShiftNotifications>(); // US-076: cảnh báo ca trực
         // ===== US-086: cảnh báo khẩn cấp đa kênh + tracking trạng thái gửi =====
         services.AddScoped<Application.Features.Tracking.IDeliveryStatusReadStore, NotificationService.Infrastructure.Persistence.Queries.NotificationDeliveryStatusStore>();
         services.AddScoped<Application.Features.Tracking.IGetDeliveryStatusUseCase, Application.Features.Tracking.GetDeliveryStatusUseCase>();

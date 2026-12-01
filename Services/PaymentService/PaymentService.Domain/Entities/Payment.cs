@@ -41,8 +41,12 @@ public class Payment : BaseEntity
     public DateTime? ExpiresAtUtc { get; set; }
     /// <summary>Nhân viên xác nhận đã thu tiền mặt.</summary>
     public int? ConfirmedByStaffId { get; set; }
+    /// <summary>→ GateService Shifts (không FK): ca đã thu tiền, dùng đối soát két.</summary>
+    public int? ShiftId { get; set; }
     public int RetryCount { get; set; }
 
+    /// <summary>Token kiểm soát đồng thời lạc quan (ServiceDefaults tự đóng dấu mới mỗi lần lưu).</summary>
+    public byte[] RowVersion { get; set; } = [];
 
     public ICollection<Refund> Refunds { get; set; } = new List<Refund>();
     public ICollection<PaymentCallbackLog> CallbackLogs { get; set; } = new List<PaymentCallbackLog>();

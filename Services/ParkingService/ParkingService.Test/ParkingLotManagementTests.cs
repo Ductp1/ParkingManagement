@@ -50,6 +50,9 @@ public class ParkingLotManagementTests
         Assert.Equal("Bãi xe Bitexco", created.Name);
         Assert.Equal(ParkingLotStatus.PendingApproval, created.Status);
         Assert.Equal(80, created.TotalSlots);
+        // Mục 2: toạ độ lưu đúng như đã ghim.
+        Assert.Equal(10.7719, created.Latitude);
+        Assert.Equal(106.7044, created.Longitude);
     }
 
     [Theory]
@@ -202,6 +205,47 @@ public class ParkingLotManagementTests
         Assert.Equal("Available", hierarchy.Zones[0].Floors[0].Slots[0].State);
     }
 
+    // ==================== DELETE LOT USE CASE ====================
+
+    [Fact]
+    public async Task DeleteParkingLot_ValidLotAndOwner_SoftDeletesLot()
+    {
+        var lotRepo = new FakeLotManagementRepo();
+        var lot = new ParkingLot(1, "Vincom Center", "72 Lê Thánh Tôn", 10.778, 106.702, 100, 80, 210,
+            new TimeOnly(6, 0), new TimeOnly(23, 0), ParkingLotStatus.Active, ownerProfileId: 10);
+        await lotRepo.AddAsync(lot);
+
+        var useCase = new DeleteParkingLotUseCase(lotRepo, TimeProvider.System, NullLogger<DeleteParkingLotUseCase>.Instance);
+
+        await useCase.ExecuteAsync(1, 10);
+
+        Assert.True(lot.IsDeleted);
+        Assert.NotNull(lot.DeletedAtUtc);
+    }
+
+    [Fact]
+    public async Task DeleteParkingLot_WrongOwner_ThrowsConflictException()
+    {
+        var lotRepo = new FakeLotManagementRepo();
+        var lot = new ParkingLot(1, "Vincom Center", "72 Lê Thánh Tôn", 10.778, 106.702, 100, 80, 210,
+            new TimeOnly(6, 0), new TimeOnly(23, 0), ParkingLotStatus.Active, ownerProfileId: 10);
+        await lotRepo.AddAsync(lot);
+
+        var useCase = new DeleteParkingLotUseCase(lotRepo, TimeProvider.System, NullLogger<DeleteParkingLotUseCase>.Instance);
+
+        await Assert.ThrowsAsync<ConflictException>(() => useCase.ExecuteAsync(1, 999));
+        Assert.False(lot.IsDeleted);
+    }
+
+    [Fact]
+    public async Task DeleteParkingLot_NonExistentLot_ThrowsNotFoundException()
+    {
+        var lotRepo = new FakeLotManagementRepo();
+        var useCase = new DeleteParkingLotUseCase(lotRepo, TimeProvider.System, NullLogger<DeleteParkingLotUseCase>.Instance);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => useCase.ExecuteAsync(999, 10));
+    }
+
     // ==================== ZONE USE CASES ====================
 
     [Fact]
@@ -236,6 +280,94 @@ public class ParkingLotManagementTests
     }
 
     // ==================== FLOOR USE CASES ====================
+
+    [Fact]
+    public async Task CreateFloor_AutoGeneratesSlots_WhenInitialSlotCountOmitted()
+    {
+        var zoneRepo = new FakeZoneRepo();
+        await zoneRepo.AddAsync(WithId(new Zone { ParkingLotId = 1, Code = "A", Name = "Khu A" }, 1));
+        var floorRepo = new FakeFloorRepo();
+        var slotRepo = new FakeSlotRepo();
+        var useCase = new CreateFloorUseCase(floorRepo, zoneRepo, slotRepo, NullLogger<CreateFloorUseCase>.Instance);
+
+        var command = new CreateFloorCommand(
+            ZoneId: 1,
+            Name: "Trệt G",
+            Level: 0,
+            MaxHeightCm: 220,
+            MaxWeightKg: 2500,
+            GridColumns: 10,
+            GridRows: 6);
+
+        var result = await useCase.ExecuteAsync(command);
+
+        Assert.Equal("Trệt G", result.Name);
+        Assert.Equal(0, result.Level);
+        Assert.Equal(10, result.GridColumns);
+
+        var slots = await slotRepo.GetByFloorIdAsync(result.Id);
+        Assert.Equal(20, slots.Count);
+        Assert.Equal("G-01", slots[0].Code);
+        Assert.Equal(0, slots[0].GridX);
+        Assert.Equal(0, slots[0].GridY);
+        Assert.Equal("G-11", slots[10].Code);
+        Assert.Equal(0, slots[10].GridX);
+        Assert.Equal(1, slots[10].GridY);
+        Assert.True(slots.All(s => s.IsActive));
+    }
+
+    [Fact]
+    public async Task CreateFloor_AutoGeneratesSlots_ForBasementLevel()
+    {
+        var zoneRepo = new FakeZoneRepo();
+        await zoneRepo.AddAsync(WithId(new Zone { ParkingLotId = 1, Code = "B", Name = "Khu B" }, 1));
+        var floorRepo = new FakeFloorRepo();
+        var slotRepo = new FakeSlotRepo();
+        var useCase = new CreateFloorUseCase(floorRepo, zoneRepo, slotRepo, NullLogger<CreateFloorUseCase>.Instance);
+
+        var command = new CreateFloorCommand(
+            ZoneId: 1,
+            Name: "Hầm B1",
+            Level: -1,
+            MaxHeightCm: 220,
+            MaxWeightKg: 2500,
+            GridColumns: 10,
+            GridRows: 6);
+
+        var result = await useCase.ExecuteAsync(command);
+
+        var slots = await slotRepo.GetByFloorIdAsync(result.Id);
+        Assert.Equal(20, slots.Count);
+        Assert.Equal("B1-01", slots[0].Code);
+        Assert.Equal("B1-20", slots[19].Code);
+    }
+
+    [Fact]
+    public async Task CreateFloor_WithCustomInitialSlotCount_GeneratesExactCount()
+    {
+        var zoneRepo = new FakeZoneRepo();
+        await zoneRepo.AddAsync(WithId(new Zone { ParkingLotId = 1, Code = "C", Name = "Khu C" }, 1));
+        var floorRepo = new FakeFloorRepo();
+        var slotRepo = new FakeSlotRepo();
+        var useCase = new CreateFloorUseCase(floorRepo, zoneRepo, slotRepo, NullLogger<CreateFloorUseCase>.Instance);
+
+        var command = new CreateFloorCommand(
+            ZoneId: 1,
+            Name: "Lầu 1",
+            Level: 1,
+            MaxHeightCm: 220,
+            MaxWeightKg: 2500,
+            GridColumns: 5,
+            GridRows: 5,
+            InitialSlotCount: 8);
+
+        var result = await useCase.ExecuteAsync(command);
+
+        var slots = await slotRepo.GetByFloorIdAsync(result.Id);
+        Assert.Equal(8, slots.Count);
+        Assert.Equal("F1-01", slots[0].Code);
+        Assert.Equal("F1-08", slots[7].Code);
+    }
 
     [Fact]
     public async Task UpdateFloor_WithDuplicateName_ThrowsConflictException()
@@ -394,6 +526,29 @@ public class ParkingLotManagementTests
         Assert.Equal("EvCharging", result.SlotType);
     }
 
+    [Fact]
+    public async Task GetOwnerParkingLots_ReturnsRegisteredCoordinatesOfEachLot()
+    {
+        // US-054: Owner Portal kiểm tra GPS ảnh KYB theo tọa độ thật của bãi, không theo tọa độ gắn cứng ở Q.1.
+        var repo = new FakeLotManagementRepo();
+        await repo.AddAsync(new ParkingLot(5, "Bãi Gửi Xe tư nhân Hoàng Hà", "Quận 9", 10.851325, 106.797915, 38, 0, 210,
+            new TimeOnly(6, 0), new TimeOnly(22, 0), ParkingLotStatus.PendingApproval, ownerProfileId: 5));
+        await repo.AddAsync(new ParkingLot(6, "Bãi xe Q.1", "Q.1", 10.776889, 106.700806, 20, 20, 210,
+            new TimeOnly(6, 0), new TimeOnly(22, 0), ParkingLotStatus.Active, ownerProfileId: 5));
+        await repo.AddAsync(new ParkingLot(7, "Bãi của chủ khác", "Q.3", 10.78, 106.69, 10, 10, 210,
+            new TimeOnly(6, 0), new TimeOnly(22, 0), ParkingLotStatus.Active, ownerProfileId: 9));
+
+        var result = await new GetOwnerParkingLotsUseCase(repo).ExecuteAsync(5);
+
+        Assert.Equal(2, result.Count);
+        var farLot = Assert.Single(result, l => l.Id == 5);
+        Assert.Equal(10.851325, farLot.Latitude);
+        Assert.Equal(106.797915, farLot.Longitude);
+        var centralLot = Assert.Single(result, l => l.Id == 6);
+        Assert.Equal(10.776889, centralLot.Latitude);
+        Assert.Equal(106.700806, centralLot.Longitude);
+    }
+
     // ==================== FAKE REPOSITORIES FOR TESTING ====================
 
     private sealed class FakeLotManagementRepo : IParkingLotManagementRepository
@@ -448,6 +603,10 @@ public class ParkingLotManagementTests
 
         public Task AddAsync(Floor floor, CancellationToken cancellationToken = default)
         {
+            if (floor.Id == 0)
+            {
+                WithId(floor, _floors.Count + 1);
+            }
             _floors.Add(floor);
             return Task.CompletedTask;
         }

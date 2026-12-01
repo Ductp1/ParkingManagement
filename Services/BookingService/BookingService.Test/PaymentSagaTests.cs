@@ -188,6 +188,37 @@ public class PaymentSagaTests
     }
 
     [Fact]
+    public async Task PaymentFailed_does_not_overwrite_already_confirmed_booking()
+    {
+        // Arrange: Đơn đã Confirmed bằng giao dịch khác trước đó -> sự kiện lỗi đến trễ không được ghi đè thành Cancelled
+        var booking = new Booking
+        {
+            Code = "BK-20261103-0006",
+            UserId = 10,
+            Status = BookingStatus.Confirmed,
+            TotalAmount = 80000,
+            PaidAmount = 80000
+        };
+        SetEntityId(booking, 106);
+
+        var repo = new FakeBookingRepo();
+        repo.SavedBookings.Add(booking);
+        var queries = new FakeQueries(booking);
+        var clock = new FixedClock(FixedNow);
+        var useCase = new ProcessPaymentResultUseCase(repo, queries, clock);
+
+        var evt = new PaymentFailed(PaymentId: 507, BookingId: 106, Reason: "Giao dịch cũ hết hạn");
+
+        // Act
+        var result = await useCase.ProcessPaymentFailedAsync(evt);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(BookingStatus.Confirmed, booking.Status);
+        Assert.Equal(80000, booking.PaidAmount);
+    }
+
+    [Fact]
     public async Task PaymentEvents_without_booking_id_throws_validation_exception()
     {
         var repo = new FakeBookingRepo();

@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { Link } from 'react-router-dom';
 import { AdminIcon } from '../components/AdminIcon';
 import { ADMIN_ICONS } from '../components/adminIcons';
@@ -22,12 +23,12 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({ name, email, roles, pr
     {profilePath && (
       <Link to={profilePath} onClick={onClose} className="adm-type-nav-item adm-tr-colors flex h-9 items-center gap-2 px-3 text-(--admin-text-nav) hover:bg-(--admin-surface-selected)">
         <AdminIcon icon={ADMIN_ICONS.user} />
-        My profile
+        {tr('My profile')}
       </Link>
     )}
     <button type="button" onClick={onSignOut} className="adm-type-nav-item adm-tr-colors flex h-9 items-center gap-2 px-3 text-left text-(--admin-status-danger) hover:bg-(--admin-surface-danger)">
       <AdminIcon icon={ADMIN_ICONS.logOut} />
-      Sign out
+      {tr('Sign out')}
     </button>
   </div>
 );

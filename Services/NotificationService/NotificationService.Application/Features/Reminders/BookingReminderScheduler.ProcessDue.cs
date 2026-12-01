@@ -29,23 +29,28 @@ public sealed partial class BookingReminderScheduler
                 };
 
                 var rendered = await renderer.RenderAsync(templateKey, NotificationChannel.InApp, language, placeholders, cancellationToken);
-                await sender.SendAsync(job.UserId, NotificationChannel.InApp, templateKey, rendered.Title, rendered.Body,
+                var status = await sender.SendAsync(job.UserId, NotificationChannel.InApp, templateKey, rendered.Title, rendered.Body,
                     System.Text.Json.JsonSerializer.Serialize(new { bookingId = job.BookingId, kind = job.Kind.ToString() }),
                     $"reminder:{job.Id}", cancellationToken);
 
-                job.Status = ReminderJobStatus.Sent;
-                job.SentAtUtc = timeProvider.GetUtcNow().UtcDateTime;
-            }
-            catch (NotificationSendPermanentException)
-            {
-                // Lỗi VĨNH VIỄN (hết lượt retry / kênh sai cấu hình) → dead-letter job (Status=Failed).
-                // Fix TV6: trước đây mọi exception đều bị nuốt và job giữ Pending → worker quét lại
-                // mãi mỗi 15s (lặp vô hạn, "nhắc lịch kết lặp mãi").
-                job.Status = ReminderJobStatus.Failed;
+                if (status == NotificationStatus.Failed)
+                {
+                    // Lỗi VĨNH VIỄN (dispatcher đã retry nội bộ hết lượt / kênh sai cấu hình) → dead-letter
+                    // job (Status=Failed). Fix TV6: trước đây job được nuốt lỗi giữ Pending → worker quét
+                    // lại mãi mỗi 15s (lặp vô hạn, "nhắc lịch kết lặp mãi"); giờ job chết đúng 1 lần thử.
+                    job.Status = ReminderJobStatus.Failed;
+                }
+                else
+                {
+                    // Sent (đã gửi; key trùng → đã tồn tại) hoặc Pending (lỗi tạm thời, dispatcher
+                    // còn hàng retry nền tảng xử lý tiếp) → coi job hoàn tất, không quét lại.
+                    job.Status = ReminderJobStatus.Sent;
+                    job.SentAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+                }
             }
             catch
             {
-                // Lỗi tạm thời → giữ Pending, vòng poll sau thử lại (dispatcher đã retry nội bộ 3 lần).
+                // Lỗi tạm thời (renderer/DB) → giữ Pending, vòng poll sau thử lại.
             }
         }
 

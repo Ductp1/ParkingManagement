@@ -1,33 +1,34 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { Link } from 'react-router-dom';
 import type { AuditFieldChangeDto, AuditLogDetailDto } from '@/types/adminAuditLogs';
-import { Banner } from '../../components/Banner';
 import { DetailList, DetailRow } from '../../components/DetailRow';
 import { formatDateTimeIct } from '../../utils/format';
 import {
-  OWN_SERVICE,
   auditChangeTone,
   auditEntityLink,
   auditLogListLink,
   auditUserLink,
-  auditUserText,
+  auditActorText,
   auditValueText,
   type AuditChangeTone,
 } from './auditLogFormat';
+import { actionLabel, auditObjectText, humanizeCode } from './auditLabels';
+import { usePersonNames } from '../../hooks/usePersonNames';
 
 const TONE: Record<AuditChangeTone, { label: string; dot: string; row: string }> = {
   added: {
-    label: 'Added',
+    label: tr('Added'),
     dot: 'bg-(--admin-status-success)',
     row: 'bg-[color-mix(in_srgb,var(--admin-status-success)_6%,transparent)]',
   },
   removed: {
-    label: 'Removed',
+    label: tr('Removed'),
     dot: 'bg-(--admin-status-danger)',
     row: 'bg-[color-mix(in_srgb,var(--admin-status-danger)_6%,transparent)]',
   },
   modified: {
-    label: 'Modified',
+    label: tr('Modified'),
     dot: 'bg-(--admin-status-warning)',
     row: 'bg-[color-mix(in_srgb,var(--admin-status-warning)_6%,transparent)]',
   },
@@ -42,29 +43,18 @@ const InlineLink: React.FC<{ to: string | null; children: React.ReactNode }> = (
     <>{children}</>
   );
 
-/** AdminService ghi trực tiếp (US-096 / US-098 / US-116); service khác gửi qua sự kiện AuditRecorded (T-802). */
-export const AuditOriginNote: React.FC<{ log: AuditLogDetailDto }> = ({ log }) =>
-  log.sourceService === OWN_SERVICE ? (
-    <Banner tone="info">Recorded directly by AdminService together with the change. Append-only: it cannot be edited or deleted.</Banner>
-  ) : (
-    <Banner tone="info">
-      Sent by {log.sourceService} as an AuditRecorded event and stored by AdminService at the time the action happened. Append-only: it cannot be
-      edited or deleted.
-    </Banner>
-  );
-
 /** Bảng trường thay đổi: chấm màu + nền nhạt theo loại, giá trị cũ gạch ngang khi bị sửa / xóa. Dòng hiện so le. */
 export const AuditChangesTable: React.FC<{ changes: AuditFieldChangeDto[] }> = ({ changes }) =>
   changes.length === 0 ? (
     <p className="adm-type-body-regular-12 adm-motion-fade m-0 px-3 py-4 text-(--admin-text-secondary)">
-      No field changes – old and new values are the same or were not recorded.
+      {tr('No field changes – old and new values are the same or were not recorded.')}
     </p>
   ) : (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse">
         <thead>
           <tr>
-            {['Field', 'Change', 'Old value', 'New value'].map((h) => (
+            {[tr('Field'), tr('Change'), tr('Old value'), tr('New value')].map((h) => (
               <th
                 key={h}
                 scope="col"
@@ -85,7 +75,9 @@ export const AuditChangesTable: React.FC<{ changes: AuditFieldChangeDto[] }> = (
                 className={`adm-motion-rise border-b border-(--admin-border-default) ${t.row}`}
                 style={{ '--adm-delay': `calc(var(--stagger-step) * ${Math.min(i, 7)})` } as React.CSSProperties}
               >
-                <td className="adm-type-body-mono px-3 py-2 align-top break-all text-(--admin-text-primary)">{c.field}</td>
+                <td className="adm-type-body-default px-3 py-2 align-top break-all text-(--admin-text-primary)">
+                  {c.field === '$' ? tr('Value') : humanizeCode(c.field)}
+                </td>
                 <td className="px-3 py-2 align-top whitespace-nowrap">
                   <span className="adm-type-status-label inline-flex items-center gap-1.5 text-(--admin-text-primary)">
                     <span className={`h-2 w-2 rounded-full ${t.dot}`} aria-hidden="true" />
@@ -110,45 +102,71 @@ export const AuditChangesTable: React.FC<{ changes: AuditFieldChangeDto[] }> = (
 
 export const AuditJsonBlock: React.FC<{ value: unknown }> = ({ value }) =>
   value === null || value === undefined ? (
-    <span className="adm-type-body-regular-12 text-(--admin-text-secondary)">— not recorded</span>
+    <span className="adm-type-body-regular-12 text-(--admin-text-secondary)">{tr('— not recorded')}</span>
   ) : (
     <pre className="adm-type-body-mono adm-motion-fade m-0 max-h-[360px] overflow-auto rounded-[2px] bg-(--admin-surface-page) p-3 whitespace-pre-wrap break-all text-(--admin-text-primary)">
       {JSON.stringify(value, null, 2)}
     </pre>
   );
 
-/** Thông tin dòng audit + link tới bản ghi, người thực hiện và các audit liên quan. */
+/** Thông tin dòng audit bằng lời + link tới bản ghi và người thực hiện. */
 export const AuditEntryList: React.FC<{ log: AuditLogDetailDto }> = ({ log }) => {
+  const nameOf = usePersonNames(log.actorName ? [] : [log.userId]);
   const entityLink = auditEntityLink(log.entityName, log.entityId);
   return (
     <DetailList>
-      <DetailRow label="At">{formatDateTimeIct(log.createdAtUtc)}</DetailRow>
-      <DetailRow label="Source service">{log.sourceService}</DetailRow>
-      <DetailRow label="User">
-        <InlineLink to={auditUserLink(log.userId)}>{auditUserText(log.userId)}</InlineLink>
+      <DetailRow label={tr('Time')}>{formatDateTimeIct(log.createdAtUtc)}</DetailRow>
+      <DetailRow label={tr('Done by')}>
+        <InlineLink to={auditUserLink(log.userId)}>{auditActorText(log, nameOf)}</InlineLink>
+        {log.actorEmail ? ` · ${log.actorEmail}` : ''}
       </DetailRow>
-      <DetailRow label="Owner profile">{log.ownerProfileId !== null ? `#${log.ownerProfileId}` : '—'}</DetailRow>
-      <DetailRow label="Action">
-        <span className="adm-type-body-mono">{log.action}</span>
+      <DetailRow label={tr('Action')}>{actionLabel(log.action)}</DetailRow>
+      <DetailRow label={tr('About')}>
+        <InlineLink to={entityLink}>{auditObjectText(log.entityName, log.entityId)}</InlineLink>
       </DetailRow>
-      <DetailRow label="Entity">
-        <InlineLink to={entityLink}>
-          {log.entityName}
-          {log.entityId ? ` #${log.entityId}` : ''}
-        </InlineLink>
-      </DetailRow>
-      <DetailRow label="Reason">{log.reason ?? '—'}</DetailRow>
-      <DetailRow label="IP address">{log.ipAddress ?? '—'}</DetailRow>
+      <DetailRow label={tr('Reason')}>{log.reason ?? '—'}</DetailRow>
     </DetailList>
   );
 };
 
+/** Mã, service, JSON gốc – chỉ cần khi tra lỗi nên thu gọn. */
+export const AuditTechnicalDetails: React.FC<{ log: AuditLogDetailDto }> = ({ log }) => (
+  <details className="border border-(--admin-border-default) bg-(--admin-surface-card)">
+    <summary className="adm-type-panel-title cursor-pointer px-3 py-2 uppercase text-(--admin-text-secondary)">{tr('Technical details')}</summary>
+    <div className="flex flex-col gap-3 p-3">
+      <DetailList>
+        <DetailRow label={tr('Entry number')}>{log.id}</DetailRow>
+        <DetailRow label={tr('Action code')}>
+          <span className="adm-type-body-mono">{log.action}</span>
+        </DetailRow>
+        <DetailRow label={tr('Source service')}>{log.sourceService}</DetailRow>
+        <DetailRow label={tr('Record')}>
+          <span className="adm-type-body-mono">
+            {log.entityName} {log.entityId ?? '—'}
+          </span>
+        </DetailRow>
+        <DetailRow label={tr('User ID')}>{log.userId ?? '—'}</DetailRow>
+        <DetailRow label={tr('Owner profile ID')}>{log.ownerProfileId ?? '—'}</DetailRow>
+        <DetailRow label={tr('IP address')}>{log.ipAddress ?? '—'}</DetailRow>
+      </DetailList>
+      <div className="flex flex-col gap-1">
+        <span className="adm-type-body-strong text-(--admin-text-primary)">{tr('Old values')}</span>
+        <AuditJsonBlock value={log.oldValues} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <span className="adm-type-body-strong text-(--admin-text-primary)">{tr('New values')}</span>
+        <AuditJsonBlock value={log.newValues} />
+      </div>
+    </div>
+  </details>
+);
+
 /** Lối tắt sang danh sách đã lọc: cùng bản ghi / cùng người thực hiện / cùng chủ bãi. */
 export const AuditRelatedLinks: React.FC<{ log: AuditLogDetailDto }> = ({ log }) => {
   const links = [
-    log.entityId && { to: auditLogListLink({ entity: log.entityName, entityId: log.entityId }), label: `All entries of ${log.entityName} #${log.entityId}` },
-    log.userId !== null && { to: auditLogListLink({ userId: log.userId }), label: `All entries by ${auditUserText(log.userId)}` },
-    log.ownerProfileId !== null && { to: auditLogListLink({ ownerProfileId: log.ownerProfileId }), label: `All entries of owner #${log.ownerProfileId}` },
+    log.entityId && { to: auditLogListLink({ entity: log.entityName, entityId: log.entityId }), label: tr('All entries about this record') },
+    log.userId !== null && { to: auditLogListLink({ userId: log.userId }), label: tr('All entries by this person') },
+    log.ownerProfileId !== null && { to: auditLogListLink({ ownerProfileId: log.ownerProfileId }), label: tr('All entries of this lot owner') },
   ].filter((l): l is { to: string; label: string } => Boolean(l));
   if (links.length === 0) return <span className="adm-type-body-regular-12 text-(--admin-text-secondary)">—</span>;
   return (

@@ -1,4 +1,5 @@
 import { EMPTY, formatNumber } from '../../../utils/format';
+import { tr } from '@/i18n';
 import { SOURCE_LABEL, type CommissionLotRow, type CommissionOwnerRow, type CommissionSourceRow } from './commissionRows';
 
 /** Tỷ lệ phân số → "7,5%" / "7,25%" (tối đa 2 chữ số thập phân như hợp đồng). */
@@ -75,4 +76,4 @@ export const downloadCsv = (fileName: string, csv: string) => {
 };
 
 export const pendingText = (count: number | null | undefined) =>
-  count === null || count === undefined ? EMPTY : count > 0 ? `${formatNumber(count)} chờ tính` : '0';
+  count === null || count === undefined ? EMPTY : count > 0 ? tr('{0} pending', formatNumber(count)) : '0';

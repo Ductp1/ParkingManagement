@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import type { AdminSection, AdminTab } from '../navigation';
+import { lang, setLang, tr } from '@/i18n';
+import { Link, useSearchParams } from 'react-router-dom';
+import { visibleTabs, type AdminSection, type AdminTab } from '../navigation';
 import type { NotificationDto, NotificationInboxDto } from '@/types/notification';
 import type { AdminQueryResult } from '../hooks/useAdminQuery';
 import { AdminIcon } from '../components/AdminIcon';
 import { NotificationPanel } from './NotificationPanel';
+import { GUIDE_START, GuideDrawer } from './GuideDrawer';
 import { ProfileMenu } from './ProfileMenu';
 import iconBell from '../assets/icons/icon-bell.svg';
 import avatarUser from '../assets/icons/avatar-user.svg';
@@ -27,6 +29,15 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ section, activeTab, de
   const actionsRef = useRef<HTMLDivElement>(null);
   const unreadCount = inbox.data?.unreadCount ?? 0;
   const separator = <span className="text-(--admin-border-default)">/</span>;
+  // Bài hướng dẫn đang mở nằm trên URL (?guide=…): tải lại vẫn giữ, chuyển tab thì tự đóng.
+  const [search, setSearch] = useSearchParams();
+  const guide = search.get('guide');
+  const setGuide = (topic: string | null) => {
+    const next = new URLSearchParams(search);
+    if (topic) next.set('guide', topic);
+    else next.delete('guide');
+    setSearch(next, { replace: true });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -40,14 +51,19 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ section, activeTab, de
   return (
     <header className="flex shrink-0 flex-col bg-(--admin-surface-card)">
       <div className="flex h-[52px] items-center justify-between border-b border-(--admin-border-default) px-4">
-        <nav aria-label="Breadcrumb" className="adm-type-breadcrumb-default flex items-center gap-1.5 whitespace-nowrap text-(--admin-text-nav)">
+        <nav aria-label={tr('Breadcrumb')} className="adm-type-breadcrumb-default flex items-center gap-1.5 whitespace-nowrap text-(--admin-text-nav)">
           <span>{section.label}</span>
           {separator}
           {activeTab && detailLabel ? (
             <>
-              <Link to={activeTab.path} className="hover:underline">
-                {activeTab.label}
-              </Link>
+              {/* Danh sách chưa có nguồn (vd. Bookings) thì breadcrumb chỉ là chữ, không link tới màn trống. */}
+              {activeTab.available ? (
+                <Link to={activeTab.path} className="hover:underline">
+                  {activeTab.label}
+                </Link>
+              ) : (
+                <span>{activeTab.label}</span>
+              )}
               {separator}
               <span key={detailLabel} className="adm-type-breadcrumb-current adm-motion-fade" aria-current="page">
                 {detailLabel}
@@ -63,27 +79,56 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ section, activeTab, de
         <div ref={actionsRef} className="relative flex items-center gap-2">
           <button
             type="button"
-            aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+            aria-label={tr('User guide')}
+            title={tr('User guide')}
+            onClick={() => setGuide(activeTab ? `${section.key}/${activeTab.key}` : GUIDE_START)}
+            className="adm-press adm-type-body-strong flex size-8 items-center justify-center rounded-[2px] border border-(--admin-border-default) text-(--admin-text-nav) hover:bg-(--admin-surface-selected)"
+          >
+            ?
+          </button>
+          <button
+            type="button"
+            aria-label={lang === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt'}
+            onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
+            className="adm-press adm-type-body-small flex h-8 items-center gap-1 rounded-[2px] border border-(--admin-border-default) px-2 text-(--admin-text-secondary) hover:bg-(--admin-surface-selected)"
+          >
+            {(['en', 'vi'] as const).map((code) => (
+              <span key={code} className={code === lang ? 'font-bold text-(--admin-brand-navy-900)' : undefined}>
+                {code.toUpperCase()}
+              </span>
+            ))}
+          </button>
+          <button
+            type="button"
+            aria-label={unreadCount > 0 ? tr('Notifications, {0} unread', unreadCount) : tr('Notifications')}
             aria-expanded={open === 'bell'}
             onClick={() => setOpen((o) => (o === 'bell' ? null : 'bell'))}
             className="adm-press relative flex size-8 items-center justify-center rounded-[2px] border border-(--admin-border-default) text-(--admin-text-nav) hover:bg-(--admin-surface-selected)"
           >
             <AdminIcon icon={{ src: iconBell, width: 16, height: 16 }} />
-            {/* key theo số chưa đọc: có thông báo mới thì chấm đỏ pop lại một lần */}
+            {/* key theo số chưa đọc: có thông báo mới thì huy hiệu pop lại một lần */}
             {unreadCount > 0 && (
-              <span key={unreadCount} className="adm-motion-pop absolute top-[4px] left-[19px] size-2 rounded-full bg-(--admin-status-danger)" />
+              <span
+                key={unreadCount}
+                aria-hidden="true"
+                className="adm-motion-pop absolute -top-[6px] -right-[6px] flex h-4 min-w-4 items-center justify-center rounded-full bg-(--admin-status-danger) px-1 text-[10px] leading-none font-bold text-white"
+              >
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
             )}
           </button>
           <button
             type="button"
-            aria-label="Profile menu"
+            aria-label={tr('Profile menu')}
             aria-expanded={open === 'profile'}
             onClick={() => setOpen((o) => (o === 'profile' ? null : 'profile'))}
             className="adm-press flex size-8 items-center justify-center rounded-full bg-(--admin-brand-navy-900) text-(--admin-text-on-navy)"
           >
             <AdminIcon icon={{ src: avatarUser, width: 12, height: 12 }} />
           </button>
-          {open === 'bell' && <NotificationPanel inbox={inbox} onRead={onReadNotification} onReadAll={onReadAll} />}
+          {open === 'bell' && (
+            <NotificationPanel inbox={inbox} onRead={onReadNotification} onReadAll={onReadAll} onClose={() => setOpen(null)} />
+          )}
           {open === 'profile' && (
             <ProfileMenu
               {...profile}
@@ -97,8 +142,8 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ section, activeTab, de
         </div>
       </div>
 
-      <nav aria-label={`${section.label} tabs`} className="flex h-10 items-start gap-4 overflow-x-auto border-b border-(--admin-border-default) px-4">
-        {section.tabs.map((tab) => {
+      <nav aria-label={tr('{0} tabs', section.label)} className="flex h-10 items-start gap-4 overflow-x-auto border-b border-(--admin-border-default) px-4">
+        {visibleTabs(section).map((tab) => {
           const isActive = tab.key === activeTab?.key;
           return (
             <Link
@@ -114,6 +159,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ section, activeTab, de
           );
         })}
       </nav>
+      {guide !== null && <GuideDrawer topic={guide} onSelect={setGuide} onClose={() => setGuide(null)} />}
     </header>
   );
 };

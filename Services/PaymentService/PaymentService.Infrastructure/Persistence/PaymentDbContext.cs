@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ParkingManagement.ServiceDefaults.Messaging;
 using ParkingManagement.ServiceDefaults.Persistence;
 using PaymentService.Domain.Entities;
 
@@ -24,4 +25,12 @@ public sealed class PaymentDbContext(DbContextOptions<PaymentDbContext> options)
     public DbSet<SettlementPeriod> SettlementPeriods => Set<SettlementPeriod>(); // US-080: lịch kỳ quyết toán
     public DbSet<RateCardAuditLog> RateCardAuditLogs => Set<RateCardAuditLog>(); // US-072: kiểm soát thay đổi giá & audit log
 
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        // Lưu EventId đã xử lý vào bảng InboxReceipts để chống hoàn tiền trùng khi RabbitMQ gửi lặp message.
+        modelBuilder.ConfigureInbox();
+        // OutboxDispatcher (PaymentSucceeded/Failed/RefundIssued…) cần cột hẹn giờ thử lại, thiếu thì không gửi được sự kiện nào.
+        modelBuilder.Entity<ParkingManagement.SharedKernel.Domain.OutboxMessage>().Property(x => x.NextAttemptAtUtc);
+    }
 }

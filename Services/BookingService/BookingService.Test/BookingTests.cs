@@ -343,10 +343,47 @@ public class BookingFeaturesTests
         var result = await useCase.ExecuteAsync(cmd);
 
         Assert.NotEqual(1m, result.TotalAmount);
-        Assert.Equal(40000m, result.TotalAmount); // 2 giờ * 20.000đ
+        Assert.Equal(40000m, result.TotalAmount); // đúng báo giá: 2 giờ * 20.000đ
         Assert.Equal(40000m, repo.SavedBookings[0].TotalAmount);
         Assert.Equal(40000m, repo.SavedBookings[0].PriceSnapshot!.FinalAmount);
     }
+
+    [Theory] // Giá client gửi (thấp hay cao) đều bị bỏ; snapshot lưu đúng báo giá và tiền giảm.
+    [InlineData(1)]
+    [InlineData(999_999)]
+    public async Task CreateBooking_uses_server_quote_and_promotion_discount(decimal clientAmount)
+    {
+        var repo = new FakeBookingRepo();
+        var clock = new FixedClock(FixedNow);
+        var useCase = new CreateBookingUseCase(repo, new QrTokenService(), new FakeEventPublisher(),
+            new BookingAbuseGuard(new NoAbuseQueries(), clock), new NoPmsLotIntegration(), clock,
+            new FakePriceQuotes(15_000m, discount: 5_000m));
+
+        var result = await useCase.ExecuteAsync(PriceCommand(clientAmount, "WELCOME10"));
+
+        Assert.Equal(25_000m, result.TotalAmount);
+        Assert.Equal(5_000m, result.DiscountAmount);
+        var snapshot = repo.SavedBookings[0].PriceSnapshot!;
+        Assert.Equal((7, 30_000m, 5_000m, 25_000m), (snapshot.RateCardId, snapshot.BaseAmount, snapshot.DiscountAmount, snapshot.FinalAmount));
+    }
+
+    [Fact]
+    public async Task CreateBooking_without_quote_saves_nothing()
+    {
+        var repo = new FakeBookingRepo();
+        var clock = new FixedClock(FixedNow);
+        var useCase = new CreateBookingUseCase(repo, new QrTokenService(), new FakeEventPublisher(),
+            new BookingAbuseGuard(new NoAbuseQueries(), clock), new NoPmsLotIntegration(), clock,
+            new FakePriceQuotes(failure: new ConflictException("Bãi chưa có bảng giá.", "PRICE_NOT_CONFIGURED")));
+
+        await Assert.ThrowsAsync<ConflictException>(() => useCase.ExecuteAsync(PriceCommand(60_000m, null)));
+
+        Assert.Empty(repo.SavedBookings);
+    }
+
+    private static CreateBookingCommand PriceCommand(decimal clientAmount, string? promotionCode)
+        => new(5, 1, "51F-123.45", VehicleType.Sedan, 1, 1, "Bãi A", 1, 2, "B1-A02", AllocationMode.Dynamic,
+            FixedNow.AddHours(1), FixedNow.AddHours(3), clientAmount, promotionCode);
 
     [Fact] // US-025 Option B / UAT-DRV-16: 1 tài khoản được đặt nhiều xe khác nhau cùng khung giờ, nhưng chặn cùng 1 xe
     public async Task CreateBooking_allows_same_user_different_vehicle_but_blocks_same_vehicle()
@@ -654,7 +691,7 @@ public class BookingFeaturesTests
         var qr = new QrTokenService();
         var clock = new FixedClock(FixedNow);
         var abuseGuard = new BookingAbuseGuard(new NoAbuseQueries(cancelled: 3), clock, new BookingAbuseOptions { MaxBookingActionsPerHour = 3 });
-        var useCase = new CreateBookingUseCase(repo, qr, new FakeEventPublisher(), abuseGuard, new NoPmsLotIntegration(), clock);
+        var useCase = new CreateBookingUseCase(repo, qr, new FakeEventPublisher(), abuseGuard, new NoPmsLotIntegration(), clock, new FakePriceQuotes());
 
         var cmd = new CreateBookingCommand(
             UserId: 5, VehicleId: 1, PlateNumber: "51F-123.45", VehicleType: VehicleType.Sedan,
@@ -744,7 +781,7 @@ public class BookingFeaturesTests
 
     /// <summary>CreateBookingUseCase với guard chống lạm dụng luôn cho phép (US-103) và PMS không cấu hình (US-052).</summary>
     private static CreateBookingUseCase NewCreateBookingUseCase(IBookingRepository repo, IQrTokenService qr, TimeProvider clock)
-        => new(repo, qr, new FakeEventPublisher(), new BookingAbuseGuard(new NoAbuseQueries(), clock), new NoPmsLotIntegration(), clock);
+        => new(repo, qr, new FakeEventPublisher(), new BookingAbuseGuard(new NoAbuseQueries(), clock), new NoPmsLotIntegration(), clock, new FakePriceQuotes());
 
     private static CancelBookingUseCase NewCancelBookingUseCase(IBookingRepository repo, TimeProvider clock)
         => new(repo, new FakeEventPublisher(), new BookingAbuseGuard(new NoAbuseQueries(), clock), clock);

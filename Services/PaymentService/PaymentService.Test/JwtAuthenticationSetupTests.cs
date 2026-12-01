@@ -47,40 +47,47 @@ public class JwtAuthenticationSetupTests
     }
 
     [Fact]
-    public void PaymentAndPricingBrowsingControllers_StayPublic_AfterTv5Tv6SecurityFix()
+    public void ExistingPaymentAndPricingControllers_DoNotRequireAuthentication()
     {
-        // Endpoint thanh toán / báo giá công khai giữ nguyên ẩn danh (VNPAY return/IPN,
-        // gate-settlement, pricing quote — tài xế cần xem giá khi đặt chỗ).
-        Type[] publicControllers =
-        [
-            typeof(PaymentsController),
-            typeof(PricingController),
-            typeof(RefundsController),
-        ];
+        var controllers = typeof(PaymentsController).Assembly.GetTypes()
+            .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract && t != typeof(OwnerRevenueReportsController)
+                        && t != typeof(AdminCommissionController) && t != typeof(AdminSettlementsController)
+                        && t != typeof(AdminFinancialAdjustmentsController) && t != typeof(OwnerSettlementsController)
+                        && t != typeof(HolidaysController) && t != typeof(RateCardsController)
+                        && t != typeof(PaymentsController) && t != typeof(RefundsController))
+            .ToList();
 
-        foreach (var controller in publicControllers)
+        Assert.Contains(typeof(PricingController), controllers);
+        foreach (var controller in controllers)
         {
             Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+            var protectedActions = controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                .Where(m => m.GetCustomAttribute<AuthorizeAttribute>(inherit: true) is not null)
+                .Select(m => m.Name);
+            Assert.Empty(protectedActions);
         }
     }
 
     [Fact]
-    public void RateCardsController_WritesRequireAuthentication_AfterTv5Tv6SecurityFix()
+    public void PaymentsController_OnlyVnpayCallbacksAreAllowAnonymous_OthersRequireAuthentication()
     {
-        // Fix TV5/TV6 (SEC – "thay đổi giá không cần đăng nhập"): tạo/sửa bảng giá và audit-log
-        // yêu cầu đăng nhập; GET bảng giá vẫn công khai cho tài xế xem giá.
-        var controller = typeof(RateCardsController);
-        Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        var controller = typeof(PaymentsController);
+        Assert.NotNull(controller.GetMethod(nameof(PaymentsController.ProcessVnpayReturn))!.GetCustomAttribute<AllowAnonymousAttribute>());
+        Assert.NotNull(controller.GetMethod(nameof(PaymentsController.ProcessVnpayIpn))!.GetCustomAttribute<AllowAnonymousAttribute>());
 
-        Assert.Null(controller.GetMethod(nameof(RateCardsController.GetByParkingLot))!.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
-        Assert.Null(controller.GetMethod(nameof(RateCardsController.GetById))!.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        Assert.NotNull(controller.GetMethod(nameof(PaymentsController.CreateVnpayPayment))!.GetCustomAttribute<AuthorizeAttribute>());
+        Assert.NotNull(controller.GetMethod(nameof(PaymentsController.CreateVietQrPayment))!.GetCustomAttribute<AuthorizeAttribute>());
+        Assert.NotNull(controller.GetMethod(nameof(PaymentsController.ListByBooking))!.GetCustomAttribute<AuthorizeAttribute>());
+    }
 
-        foreach (var actionName in new[] { nameof(RateCardsController.Create), nameof(RateCardsController.Update), nameof(RateCardsController.GetAuditLogs) })
-        {
-            var method = controller.GetMethod(actionName);
-            Assert.NotNull(method);
-            Assert.NotNull(method.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
-        }
+    [Fact]
+    public void RefundsController_RequiresAuthenticationAndRolePolicies()
+    {
+        var controller = typeof(RefundsController);
+        Assert.NotNull(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        Assert.DoesNotContain(controller.GetMethods(), m => m.GetCustomAttribute<AllowAnonymousAttribute>() is not null);
+        Assert.Equal("RequireAdmin", controller.GetMethod(nameof(RefundsController.ProcessAutoRefund))!.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+        Assert.Equal("RequireOwner", controller.GetMethod(nameof(RefundsController.ProcessOwnerRefund))!.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
     }
 
     [Fact]
@@ -90,6 +97,30 @@ public class JwtAuthenticationSetupTests
         Assert.Equal("RequireOwner", authorize?.Policy);
         Assert.Null(typeof(OwnerRevenueReportsController).GetCustomAttribute<AllowAnonymousAttribute>());
         Assert.DoesNotContain(typeof(OwnerRevenueReportsController).GetMethods(), m => m.GetCustomAttribute<AllowAnonymousAttribute>() is not null);
+    }
+
+    /// <summary>US-071: đọc danh sách ngày lễ vẫn công khai; thêm / xóa chỉ Admin (không có attribute ở cấp class).</summary>
+    [Theory]
+    [InlineData(nameof(HolidaysController.GetAll), null)]
+    [InlineData(nameof(HolidaysController.Create), "RequireAdmin")]
+    [InlineData(nameof(HolidaysController.Delete), "RequireAdmin")]
+    public void HolidaysController_WriteActionsRequireAdmin_ReadStaysPublic(string action, string? expectedPolicy)
+    {
+        Assert.Null(typeof(HolidaysController).GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        var method = typeof(HolidaysController).GetMethod(action)!;
+        Assert.Equal(expectedPolicy, method.GetCustomAttribute<AuthorizeAttribute>(inherit: true)?.Policy);
+        Assert.Null(method.GetCustomAttribute<AllowAnonymousAttribute>());
+    }
+
+    /// <summary>US-070 / US-072: bảng giá – xem cần Admin hoặc LotOwner; tạo / sửa chỉ chủ bãi.</summary>
+    [Fact]
+    public void RateCardsController_RequiresLogin_WriteActionsRequireOwner()
+    {
+        var controller = typeof(RateCardsController);
+        Assert.Equal("Admin,LotOwner", controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true)?.Roles);
+        Assert.Equal("RequireOwner", controller.GetMethod(nameof(RateCardsController.Create))!.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+        Assert.Equal("RequireOwner", controller.GetMethod(nameof(RateCardsController.Update))!.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+        Assert.DoesNotContain(controller.GetMethods(), m => m.GetCustomAttribute<AllowAnonymousAttribute>() is not null);
     }
 
     [Fact]

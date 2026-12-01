@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<ISearchParkingLotsUseCase, SearchParkingLotsUseCase>();
         services.AddScoped<ICreateParkingLotUseCase, CreateParkingLotUseCase>();
         services.AddScoped<IUpdateParkingLotUseCase, UpdateParkingLotUseCase>();
+        services.AddScoped<IDeleteParkingLotUseCase, DeleteParkingLotUseCase>();
         services.AddScoped<IGetOwnerParkingLotsUseCase, GetOwnerParkingLotsUseCase>();
         services.AddScoped<IGetParkingLotHierarchyUseCase, GetParkingLotHierarchyUseCase>();
 
@@ -41,6 +42,7 @@ public static class DependencyInjection
         // KYB Review – Admin (US-055)
         services.AddScoped<IListAdminKybApplicationsUseCase, ListAdminKybApplicationsUseCase>();
         services.AddScoped<IGetAdminKybApplicationUseCase, GetAdminKybApplicationUseCase>();
+        services.AddScoped<IGetKybSitePhotosUseCase, GetKybSitePhotosUseCase>();
         services.AddScoped<IStartKybReviewUseCase, StartKybReviewUseCase>();
         services.AddScoped<IScheduleKybFieldSurveyUseCase, ScheduleKybFieldSurveyUseCase>();
         services.AddScoped<IRecordKybFieldSurveyResultUseCase, RecordKybFieldSurveyResultUseCase>();

@@ -211,7 +211,9 @@ public sealed class RollbackFloorLayoutUseCase(
                     MaxVehicleType: c.MaxVehicleType?.ToString(),
                     State: state,
                     WidthCells: c.WidthCells > 0 ? c.WidthCells : 1,
-                    HeightCells: c.HeightCells > 0 ? c.HeightCells : 1);
+                    HeightCells: c.HeightCells > 0 ? c.HeightCells : 1,
+                    Direction: c.Direction,
+                    RampTo: c.RampTo);
             })
             .ToList();
 
@@ -281,7 +283,8 @@ public sealed class RollbackFloorLayoutUseCase(
                     if (el.TryGetProperty("maxVehicleType", out var mvp) && Enum.TryParse<VehicleType>(mvp.GetString(), true, out var vt))
                         vehicleType = vt;
 
-                    allCells.Add(new LayoutCellInputDto(x, y, type, code, slotType, vehicleType, w, h));
+                    var (direction, rampTo) = LayoutCellRules.Read(el);
+                    allCells.Add(new LayoutCellInputDto(x, y, type, code, slotType, vehicleType, w, h, direction, rampTo));
                 }
             }
         }

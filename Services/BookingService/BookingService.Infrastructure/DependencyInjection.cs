@@ -20,6 +20,12 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddBookingInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        var qrSecret = configuration["QrToken:Secret"] ?? configuration["QRTOKEN_SECRET"] ?? Environment.GetEnvironmentVariable("QRTOKEN_SECRET");
+        if (!string.IsNullOrWhiteSpace(qrSecret))
+        {
+            services.AddSingleton<IQrTokenService>(sp => new QrTokenService(sp.GetService<TimeProvider>(), qrSecret));
+        }
+
         services.AddServiceDbContext<BookingDbContext>(configuration);
         services.AddScoped<IBookingQueries, BookingQueries>();
         services.AddScoped<INoShowCandidateQueries, BookingQueries>(); // US-039
@@ -44,22 +50,50 @@ public static class DependencyInjection
         services.AddSingleton(configuration.GetSection("BookingAbuse").Get<BookingAbuseOptions>() ?? BookingAbuseOptions.Default);
         services.AddScoped<IBookingAbuseQueries, BookingAbuseQueries>();
         // US-052: đẩy booking mới về PMS của bãi qua ParkingService ("Services:ParkingService:BaseUrl").
-        var parkingServiceUrl = configuration["Services:ParkingService:BaseUrl"];
+        var parkingServiceUrl = configuration["Services:ParkingService:BaseUrl"] ?? configuration["ParkingService:BaseUrl"];
+        var parkingBaseUri = new Uri((string.IsNullOrWhiteSpace(parkingServiceUrl) ? "http://localhost:5103" : parkingServiceUrl.TrimEnd('/')) + "/");
         services.AddHttpClient<ILotIntegrationClient, ParkingIntegrationClient>(client =>
         {
-            client.BaseAddress = new Uri((string.IsNullOrWhiteSpace(parkingServiceUrl) ? "http://localhost:5103" : parkingServiceUrl.TrimEnd('/')) + "/");
+            client.BaseAddress = parkingBaseUri;
             client.Timeout = TimeSpan.FromSeconds(5);
         });
-        // US-066 (luat 4): dang ky thue bao nguyen tu theo han muc + doc Q tu GateService.
-        services.AddScoped<IMonthlyPassRegistrationStore, MonthlyPassRegistrationStore>();
-        services.AddScoped<ILotSubscriberQuotaProvider, GateCapacityQuotaProvider>();
-        services.AddHttpClient<GateCapacityQuotaProvider>((_, client) =>
-            client.BaseAddress = new Uri(configuration["GateService:BaseUrl"] ?? "http://localhost:5107"));
-        // US-069: check trang thai van hanh bai truoc khi tao booking (fail-open khi ParkingService chet).
-        services.AddHttpClient<ILotOperationalStatusProvider, ParkingServiceOperationalStatusClient>((_, client) =>
+        var parkingApiKey = configuration["Services:ParkingService:ApiKey"];
+        services.AddHttpClient(ParkingSlotSyncClient.ParkingClientName, client =>
         {
-            client.BaseAddress = new Uri(configuration["ParkingService:BaseUrl"] ?? "http://localhost:5103/");
-            client.Timeout = TimeSpan.FromSeconds(3); // nhanh de khai bao dat cho khong bi treo khi ParkingService chet
+            client.BaseAddress = parkingBaseUri;
+            client.Timeout = TimeSpan.FromSeconds(2);
+            // Endpoint đổi trạng thái ô chỉ nhận khóa nội bộ (InternalEvents:ApiKeys ở ParkingService).
+            if (!string.IsNullOrWhiteSpace(parkingApiKey))
+                client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", parkingApiKey);
+        });
+        // PaymentService là nguồn giá duy nhất ("Services:PaymentService:BaseUrl").
+        var paymentServiceUrl = configuration["Services:PaymentService:BaseUrl"];
+        services.AddHttpClient<IPriceQuoteClient, PaymentPriceQuoteClient>(client =>
+        {
+            client.BaseAddress = new Uri((string.IsNullOrWhiteSpace(paymentServiceUrl) ? "http://localhost:5105" : paymentServiceUrl.TrimEnd('/')) + "/");
+            client.Timeout = TimeSpan.FromSeconds(5);
+        });
+        var notificationServiceUrl = configuration["Services:NotificationService:BaseUrl"] ?? configuration["NotificationService:BaseUrl"];
+        services.AddHttpClient(ParkingSlotSyncClient.NotifyClientName, client =>
+        {
+            client.BaseAddress = new Uri((string.IsNullOrWhiteSpace(notificationServiceUrl) ? "http://localhost:5106" : notificationServiceUrl.TrimEnd('/')) + "/");
+            client.Timeout = TimeSpan.FromSeconds(2);
+        });
+        services.AddScoped<IParkingSlotSyncClient, ParkingSlotSyncClient>();
+        // US-066 (luật 4): đăng ký thuê bao nguyên tử theo hạn mức + đọc Q từ GateService.
+        services.AddScoped<IMonthlyPassRegistrationStore, MonthlyPassRegistrationStore>();
+        var gateServiceUrl = configuration["Services:GateService:BaseUrl"] ?? configuration["GateService:BaseUrl"];
+        var gateBaseUri = new Uri((string.IsNullOrWhiteSpace(gateServiceUrl) ? "http://localhost:5107" : gateServiceUrl.TrimEnd('/')) + "/");
+        services.AddHttpClient<ILotSubscriberQuotaProvider, GateCapacityQuotaProvider>(client =>
+        {
+            client.BaseAddress = gateBaseUri;
+            client.Timeout = TimeSpan.FromSeconds(3);
+        });
+        // US-069: check trạng thái vận hành bãi trước khi tạo booking (fail-open khi ParkingService chết).
+        services.AddHttpClient<ILotOperationalStatusProvider, ParkingServiceOperationalStatusClient>(client =>
+        {
+            client.BaseAddress = parkingBaseUri;
+            client.Timeout = TimeSpan.FromSeconds(3); // nhanh để đặt chỗ không bị treo khi ParkingService chết
         });
         return services;
     }

@@ -15,6 +15,10 @@ export interface LayoutCellDto {
   state?: string | null;
   widthCells: number;
   heightCells: number;
+  /** Hướng chạy n|e|s|w (road/entry/exit); với ramp là hướng lên dốc. Trống = hai chiều. */
+  direction?: string | null;
+  /** Ramp: tầng đích up|down. */
+  rampTo?: string | null;
 }
 
 export interface LayoutCellInputDto {
@@ -26,6 +30,8 @@ export interface LayoutCellInputDto {
   maxVehicleType?: string | null;
   widthCells: number;
   heightCells: number;
+  direction?: string | null;
+  rampTo?: string | null;
 }
 
 export interface FloorLayoutDto {

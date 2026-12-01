@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { formatNumber } from '../utils/format';
 
 interface PaginationProps {
@@ -30,9 +31,9 @@ export const Pagination: React.FC<PaginationProps> = ({ page, pageSize, totalCou
   const to = Math.min(totalCount, page * pageSize);
 
   return (
-    <nav aria-label="Pagination" className="flex h-12 items-center justify-between border-t border-(--admin-border-default) bg-(--admin-surface-card) px-3">
+    <nav aria-label={tr('Pagination')} className="flex h-12 items-center justify-between border-t border-(--admin-border-default) bg-(--admin-surface-card) px-3">
       <span className="adm-type-body-regular-12 text-(--admin-text-secondary)">
-        Showing {formatNumber(from)}–{formatNumber(to)} of {formatNumber(totalCount)}
+        {tr('Showing')}{' '}{formatNumber(from)}–{formatNumber(to)}{' '}{tr('of')}{' '}{formatNumber(totalCount)}
       </span>
       <div className="flex items-center gap-1">
         <button
@@ -41,7 +42,7 @@ export const Pagination: React.FC<PaginationProps> = ({ page, pageSize, totalCou
           onClick={() => onPageChange(page - 1)}
           className={`${btn} border border-(--admin-border-default) bg-(--admin-surface-card) text-(--admin-brand-navy-900) disabled:opacity-40`}
         >
-          Previous
+          {tr('Previous')}
         </button>
         {pageItems(page, totalPages).map((item, i) =>
           item === 'gap' ? (
@@ -70,7 +71,7 @@ export const Pagination: React.FC<PaginationProps> = ({ page, pageSize, totalCou
           onClick={() => onPageChange(page + 1)}
           className={`${btn} border border-(--admin-border-default) bg-(--admin-surface-card) text-(--admin-brand-navy-900) disabled:opacity-40`}
         >
-          Next
+          {tr('Next')}
         </button>
       </div>
     </nav>

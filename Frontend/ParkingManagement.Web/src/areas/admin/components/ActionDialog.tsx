@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { AdminDialog } from './AdminDialog';
 import { TextAreaField } from './FormFields';
 
@@ -8,6 +9,8 @@ export interface ActionDialogField {
   requiredMessage?: string;
   placeholder?: string;
   helper?: string;
+  /** Số ký tự tối thiểu sau khi trim (khớp rule phía server, ví dụ lý do 10–500 ký tự). */
+  minLength?: number;
   maxLength?: number;
 }
 
@@ -47,8 +50,13 @@ export const ActionDialog: React.FC<ActionDialogProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
+  const trimmed = text.trim();
   const fieldError =
-    field?.required && text.trim() === '' ? field.requiredMessage ?? `${field.label} is required.` : null;
+    field?.required && trimmed === ''
+      ? field.requiredMessage ?? tr('{0} is required.', field.label)
+      : field?.minLength && trimmed !== '' && trimmed.length < field.minLength
+        ? tr('Use at least {0} characters.', field.minLength)
+        : null;
 
   const close = () => {
     setText('');

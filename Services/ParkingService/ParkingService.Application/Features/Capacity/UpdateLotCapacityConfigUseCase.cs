@@ -31,10 +31,8 @@ public sealed class UpdateLotCapacityConfigUseCase(
         var lot = await parkingLotRepository.GetByIdAsync(command.ParkingLotId, cancellationToken)
             ?? throw new NotFoundException("Bãi đỗ xe", command.ParkingLotId);
 
-        if (command.OwnerProfileId.HasValue && command.OwnerProfileId.Value > 0 && lot.OwnerProfileId != command.OwnerProfileId.Value)
-        {
-            throw new ConflictException("Bạn không có quyền chỉnh sửa cấu hình của bãi đỗ xe này.");
-        }
+        OwnerAccessGuard.EnsureOwner(lot.OwnerProfileId, command.OwnerProfileId, command.IsAdmin,
+            "Bạn không có quyền chỉnh sửa cấu hình của bãi đỗ xe này.", useConflictOnMismatch: true);
 
         // 1. Kiểm tra tỷ lệ vùng đệm vãng lai
         if (command.WalkInBufferPercent is < 0 or > 100)

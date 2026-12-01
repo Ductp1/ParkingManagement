@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { useOwnerOptions } from '../../../hooks/useOwnerOptions';
+import { useOwnerNames } from '../../../hooks/useOwnerNames';
+import { usePersonNames } from '../../../hooks/usePersonNames';
 import { adminSettlementsApi } from '@/api/adminSettlementsApi';
 import type { FinancialAdjustmentDto, FinancialAdjustmentStatus } from '@/types/adminSettlements';
 import { ActionDialog } from '../../../components/ActionDialog';
@@ -7,7 +11,7 @@ import { AdminDialog } from '../../../components/AdminDialog';
 import { Banner } from '../../../components/Banner';
 import { CellLink, CellMuted, CellTwoLine, DataTable, type DataTableColumn } from '../../../components/DataTable';
 import { FilterColumn, FilterPanel } from '../../../components/FilterColumn';
-import { TextAreaField, TextField } from '../../../components/FormFields';
+import { SelectField, TextAreaField, TextField } from '../../../components/FormFields';
 import { ListScreen, QueryState } from '../../../components/PageLayout';
 import { Pagination } from '../../../components/Pagination';
 import { StatusIndicator } from '../../../components/StatusIndicator';
@@ -24,7 +28,7 @@ const STATUSES: FinancialAdjustmentStatus[] = ['PendingApproval', 'Approved', 'R
 const isStatus = (value: string): value is FinancialAdjustmentStatus => (STATUSES as string[]).includes(value);
 const positiveInt = (value: string): number | null => (/^\d+$/.test(value.trim()) && Number(value) > 0 ? Number(value) : null);
 
-const SOURCE_LABEL: Record<string, string> = { Manual: 'Manual', CompensationVoucher: 'Compensation voucher', Sanction: 'SLA sanction' };
+const SOURCE_LABEL: Record<string, string> = { Manual: tr('Manual'), CompensationVoucher: tr('Compensation voucher'), Sanction: tr('SLA sanction') };
 
 /** Giá trị nhập ban đầu khi đảo một bút toán đã duyệt. */
 interface CreatePrefill {
@@ -44,30 +48,37 @@ export const CreateAdjustmentDialog: React.FC<{
 }> = ({ prefill, onClose, onDone }) => {
   const [owner, setOwner] = useState(prefill ? String(prefill.ownerProfileId) : '');
   const [amount, setAmount] = useState(prefill ? String(prefill.amount) : '');
-  const [reason, setReason] = useState(prefill ? `Reverse adjustment #${prefill.reverses.id}: ` : '');
+  const [reason, setReason] = useState(prefill ? tr('Reversal of "{0}": ', prefill.reverses.reason).slice(0, 200) : '');
   const [sanction, setSanction] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
   const ownerId = positiveInt(owner);
-  const lookup = useOwnerAccounts(ownerId ? [ownerId] : []);
-  const account = ownerId ? lookup.byOwner.get(ownerId) : undefined;
+  const owners = useOwnerOptions();
+  const prefillName = useOwnerNames([prefill?.ownerProfileId]);
+  // Chủ bãi đã chọn sẵn (đảo bút toán) hoặc không có trong danh sách vẫn phải hiện được.
+  const ownerChoices = [
+    ...(owners.data ?? []).map((o) => ({ value: String(o.ownerProfileId), label: o.label })),
+    ...(prefill && !(owners.data ?? []).some((o) => o.ownerProfileId === prefill.ownerProfileId)
+      ? [{ value: String(prefill.ownerProfileId), label: prefillName(prefill.ownerProfileId) }]
+      : []),
+  ];
   const amountValue = Number(amount);
   const errors = {
-    owner: ownerId === null ? 'Enter the owner profile ID.' : null,
+    owner: ownerId === null ? tr('Choose a lot owner.') : null,
     amount:
       amount.trim() === '' || !Number.isFinite(amountValue)
-        ? 'Enter an amount.'
+        ? tr('Enter an amount.')
         : amountValue === 0
-          ? 'Amount must not be 0.'
+          ? tr('Amount must not be 0.')
           : !Number.isInteger(amountValue)
-            ? 'Amount must be whole VND.'
+            ? tr('Amount must be whole VND.')
             : Math.abs(amountValue) > 10_000_000_000
-              ? 'Amount exceeds 10 billion VND.'
+              ? tr('Amount exceeds 10 billion VND.')
               : null,
-    reason: reason.trim() === '' ? 'A reason is required.' : reason.trim().length > 500 ? 'Max 500 characters.' : null,
-    sanction: sanction.trim() !== '' && positiveInt(sanction) === null ? 'Sanction ID must be a positive whole number.' : null,
+    reason: reason.trim() === '' ? tr('A reason is required.') : reason.trim().length > 500 ? tr('Max 500 characters.') : null,
+    sanction: sanction.trim() !== '' && positiveInt(sanction) === null ? tr('Sanction ID must be a positive whole number.') : null,
   };
   const invalid = Object.values(errors).some((e) => e !== null);
 
@@ -92,50 +103,47 @@ export const CreateAdjustmentDialog: React.FC<{
     }
   };
 
-  const ownerHelper =
-    ownerId === null ? undefined : lookup.status === 'loading' ? 'Looking up…' : account ? account.ownerName : 'No partner profile found for this owner ID.';
-
   return (
     <AdminDialog
       open
-      title={prefill ? `Reverse adjustment #${prefill.reverses.id}` : 'Create adjustment'}
-      description="Adds a financial adjustment. Positive = credit to the owner, negative = debit. Applied to the owner's next Draft settlement after approval."
+      title={prefill ? tr('Reverse adjustment') : tr('Create adjustment')}
+      description={tr('Adds a financial adjustment. Positive = credit to the owner, negative = debit. Applied to the owner\'s next Draft settlement after approval.')}
       onClose={onClose}
       onConfirm={confirm}
-      confirmLabel="Create adjustment"
+      confirmLabel={tr('Create adjustment')}
       submitting={submitting}
       error={apiError}
-      footerNote="Needs approval by a different admin."
+      footerNote={tr('Needs approval by a different admin.')}
     >
-      <Banner tone="warning">Adjustments cannot be edited or deleted. To correct one, create an opposite (reversing) adjustment.</Banner>
-      <TextField
-        label="Owner profile ID"
-        type="number"
+      <Banner tone="warning">{tr('Adjustments cannot be edited or deleted. To correct one, create an opposite (reversing) adjustment.')}</Banner>
+      <SelectField
+        label={tr('Lot owner')}
         required
         value={owner}
         onChange={setOwner}
-        readOnly={prefill !== null}
-        helper={ownerHelper}
+        disabled={prefill !== null}
+        options={ownerChoices}
+        helper={owners.error ? tr('The owner list could not be loaded.') : undefined}
         error={submitted ? errors.owner : null}
       />
       <TextField
-        label="Amount (₫)"
+        label={tr('Amount (₫)')}
         type="number"
         required
         value={amount}
         onChange={setAmount}
         readOnly={prefill !== null}
-        helper={Number.isFinite(amountValue) && amountValue !== 0 ? `${amountValue > 0 ? 'Credit' : 'Debit'} ${formatVnd(Math.abs(amountValue))}` : 'Positive = credit, negative = debit'}
+        helper={Number.isFinite(amountValue) && amountValue !== 0 ? `${amountValue > 0 ? tr('Credit') : tr('Debit')} ${formatVnd(Math.abs(amountValue))}` : tr('Positive = credit, negative = debit')}
         error={submitted ? errors.amount : null}
       />
-      <TextAreaField label="Reason" required value={reason} onChange={setReason} maxLength={500} error={submitted ? errors.reason : null} />
+      <TextAreaField label={tr('Reason')} required value={reason} onChange={setReason} maxLength={500} error={submitted ? errors.reason : null} />
       {!prefill && (
         <TextField
-          label="Sanction ID (optional)"
+          label={tr('Sanction ID (optional)')}
           type="number"
           value={sanction}
           onChange={setSanction}
-          helper="Link a penalty to an SLA sanction (US-097)."
+          helper={tr('Link a penalty to an SLA sanction.')}
           error={submitted ? errors.sanction : null}
         />
       )}
@@ -168,6 +176,8 @@ export const AdjustmentsPage: React.FC = () => {
   const list = useAdminQuery(() => adminSettlementsApi.adjustments(query, page, DEFAULT_PAGE_SIZE), [queryKey, page], (d) => d.items.length === 0);
   const rows = list.data?.items ?? [];
   const { byOwner } = useOwnerAccounts(rows.map((r) => r.ownerProfileId));
+  const nameOf = usePersonNames(rows.flatMap((r) => [r.createdByUserId, r.approvedByUserId]));
+  const owners = useOwnerOptions();
   const reversed = new Set(rows.map((r) => r.reversesAdjustmentId).filter((id): id is number => id !== null));
 
   /** 409 → tải lại rồi ném lỗi để dialog hiển thị. */
@@ -184,40 +194,38 @@ export const AdjustmentsPage: React.FC = () => {
   };
 
   const columns: DataTableColumn<FinancialAdjustmentDto>[] = [
-    { key: 'id', header: '#', width: 70, render: (r) => <CellMuted>#{r.id}</CellMuted> },
     {
       key: 'owner',
-      header: 'Owner',
+      header: tr('Owner'),
       render: (r) => {
         const account = byOwner.get(r.ownerProfileId);
         const link = ownerLink(account);
         return (
           <CellTwoLine
             primary={link ? <CellLink to={link}>{ownerLabel(r.ownerProfileId, account)}</CellLink> : ownerLabel(r.ownerProfileId, account)}
-            secondary={`OwnerProfile #${r.ownerProfileId}`}
           />
         );
       },
     },
     {
       key: 'settlement',
-      header: 'Settlement',
+      header: tr('Settlement'),
       width: 170,
       render: (r) =>
         r.settlementId ? (
-          <CellLink to={`${SETTLEMENTS_PATH}?settlement=${r.settlementId}`}>{r.settlementCode ?? `#${r.settlementId}`}</CellLink>
+          <CellLink to={`${SETTLEMENTS_PATH}?settlement=${r.settlementId}`}>{r.settlementCode ?? tr('Open settlement')}</CellLink>
         ) : (
-          <CellMuted>{r.status === 'Approved' ? 'Next draft' : EMPTY}</CellMuted>
+          <CellMuted>{r.status === 'Approved' ? tr('Next draft') : EMPTY}</CellMuted>
         ),
     },
-    { key: 'amount', header: 'Amount', width: 120, align: 'right', render: (r) => <Money value={r.amount} /> },
+    { key: 'amount', header: tr('Amount'), width: 120, align: 'right', render: (r) => <Money value={r.amount} /> },
     {
       key: 'reason',
-      header: 'Reason',
+      header: tr('Reason'),
       render: (r) => (
         <CellTwoLine
           primary={r.reason}
-          secondary={[SOURCE_LABEL[r.sourceType] ?? r.sourceType, r.sourceReference, r.reversesAdjustmentId ? `reverses #${r.reversesAdjustmentId}` : null]
+          secondary={[SOURCE_LABEL[r.sourceType] ?? r.sourceType, r.sourceReference, r.reversesAdjustmentId ? 'reverses an earlier adjustment' : null]
             .filter(Boolean)
             .join(' · ')}
         />
@@ -225,20 +233,20 @@ export const AdjustmentsPage: React.FC = () => {
     },
     {
       key: 'status',
-      header: 'Status',
+      header: tr('Status'),
       width: 150,
       render: (r) => (
         <CellTwoLine
           primary={<StatusIndicator value={r.status} />}
-          secondary={r.approvedByUserId ? `by Admin #${r.approvedByUserId}` : r.rejectReason ?? undefined}
+          secondary={r.approvedByUserId ? tr('by {0}', nameOf(r.approvedByUserId)) : r.rejectReason ?? undefined}
         />
       ),
     },
     {
       key: 'created',
-      header: 'Created by',
+      header: tr('Created by'),
       width: 170,
-      render: (r) => <CellTwoLine primary={`Admin #${r.createdByUserId}`} secondary={formatDateTimeIct(r.createdAtUtc)} />,
+      render: (r) => <CellTwoLine primary={nameOf(r.createdByUserId)} secondary={formatDateTimeIct(r.createdAtUtc)} />,
     },
     {
       key: 'actions',
@@ -247,12 +255,12 @@ export const AdjustmentsPage: React.FC = () => {
       render: (r) =>
         r.status === 'PendingApproval' ? (
           <span className="flex gap-1">
-            <AdminButton variant="secondary" onClick={() => setPending({ kind: 'approve', adjustment: r })}>Approve</AdminButton>
-            <AdminButton variant="ghost" onClick={() => setPending({ kind: 'reject', adjustment: r })}>Reject</AdminButton>
+            <AdminButton variant="secondary" onClick={() => setPending({ kind: 'approve', adjustment: r })}>{tr('Approve')}</AdminButton>
+            <AdminButton variant="ghost" onClick={() => setPending({ kind: 'reject', adjustment: r })}>{tr('Reject')}</AdminButton>
           </span>
         ) : r.status === 'Approved' && r.reversesAdjustmentId === null && !reversed.has(r.id) ? (
           <AdminButton variant="ghost" onClick={() => setCreating({ ownerProfileId: r.ownerProfileId, amount: -r.amount, reverses: r })}>
-            Reverse
+            {tr('Reverse')}
           </AdminButton>
         ) : null,
     },
@@ -262,48 +270,56 @@ export const AdjustmentsPage: React.FC = () => {
 
   return (
     <ListScreen
-      title="Adjustments"
-      subtitle={list.data ? `${formatNumber(list.data.totalCount)} adjustments · positive = credit to owner, negative = debit` : 'FinancialAdjustments'}
+      title={tr('Adjustments')}
+      subtitle={list.data ? tr('{0} adjustments · positive = credit to owner, negative = debit', formatNumber(list.data.totalCount)) : undefined}
       actions={
         <AdminButton variant="onNavy" icon="plus" onClick={() => setCreating(null)}>
-          Create adjustment
+          {tr('Create adjustment')}
         </AdminButton>
       }
       top={
         <Banner tone="info">
-          Append-only: adjustments are never edited or deleted. Each needs a reason and approval by a different admin; approved adjustments are attached to the
-          owner&apos;s next Draft settlement when it is generated or regenerated.
+          {tr('Adjustments are never edited or deleted. Each needs a reason and approval by a different admin; approved adjustments are attached to the owner\'s next Draft settlement when it is generated or regenerated.')}
         </Banner>
       }
       filters={
         <FilterColumn>
           <FilterPanel
-            title="Approval"
+            title={tr('Approval')}
             value={query.status ?? ''}
             onChange={(v) => params.set({ status: v || null })}
             options={[
-              { value: '', label: 'All' },
-              { value: 'PendingApproval', label: 'Pending approval' },
-              { value: 'Approved', label: 'Approved' },
-              { value: 'Rejected', label: 'Rejected' },
+              { value: '', label: tr('All') },
+              { value: 'PendingApproval', label: tr('Pending approval') },
+              { value: 'Approved', label: tr('Approved') },
+              { value: 'Rejected', label: tr('Rejected') },
             ]}
           />
         </FilterColumn>
       }
       toolbar={
         <ToolbarRow>
-          <SearchBox placeholder="Search reason or source reference…" width={280} value={params.get('q')} onSearch={(q) => params.set({ q: q || null })} />
-          <SearchBox placeholder="Owner profile ID" width={170} value={params.get('owner')} onSearch={(v) => params.set({ owner: v.trim() || null })} />
+          <SearchBox placeholder={tr('Search reason or source reference…')} width={280} value={params.get('q')} onSearch={(q) => params.set({ q: q || null })} />
           <ToolbarSelect
-            label="Settlement"
+            label={tr('Owner')}
+            width={240}
+            value={params.get('owner')}
+            onChange={(v) => params.set({ owner: v || null })}
+            options={[
+              { value: '', label: tr('All owners') },
+              ...(owners.data ?? []).map((o) => ({ value: String(o.ownerProfileId), label: o.label })),
+            ]}
+          />
+          <ToolbarSelect
+            label={tr('Settlement')}
             width={170}
             value={attachedParam}
-            options={[{ value: '', label: 'Any' }, { value: 'true', label: 'Attached' }, { value: 'false', label: 'Not attached' }]}
+            options={[{ value: '', label: tr('Any') }, { value: 'true', label: tr('Attached') }, { value: 'false', label: tr('Not attached') }]}
             onChange={(v) => params.set({ attached: v || null })}
           />
           {hasFilter && (
             <AdminButton variant="ghost" className="adm-motion-fade" onClick={() => params.set({ status: null, attached: null, owner: null, q: null })}>
-              Clear filters
+              {tr('Clear filters')}
             </AdminButton>
           )}
         </ToolbarRow>
@@ -321,9 +337,9 @@ export const AdjustmentsPage: React.FC = () => {
             error={list.error}
             onRetry={list.refetch}
             copy={{
-              emptyTitle: hasFilter ? 'No adjustments match' : 'No adjustments yet',
-              emptyMessage: hasFilter ? 'Try other filters.' : 'Create an adjustment to correct a closed settlement.',
-              errorTitle: 'Could not load adjustments',
+              emptyTitle: hasFilter ? tr('No adjustments match') : tr('No adjustments yet'),
+              emptyMessage: hasFilter ? tr('Try other filters.') : tr('Create an adjustment to correct a closed settlement.'),
+              errorTitle: tr('Could not load adjustments'),
               service: 'PaymentService',
             }}
           />
@@ -341,7 +357,7 @@ export const AdjustmentsPage: React.FC = () => {
           onClose={() => setCreating(false)}
           onDone={(created) => {
             setCreating(false);
-            toast.show({ type: 'success', title: `Adjustment #${created.id} created`, message: 'Waiting for approval by another admin.' });
+            toast.show({ type: 'success', title: tr('Adjustment created'), message: tr('{0} · waiting for approval by another admin.', formatSignedVnd(created.amount)) });
             list.refetch();
           }}
         />
@@ -349,24 +365,24 @@ export const AdjustmentsPage: React.FC = () => {
       {pending?.kind === 'approve' && (
         <ActionDialog
           open
-          title={`Approve adjustment #${pending.adjustment.id}?`}
-          description={`${formatSignedVnd(pending.adjustment.amount)} for ${ownerLabel(pending.adjustment.ownerProfileId, byOwner.get(pending.adjustment.ownerProfileId))}: ${pending.adjustment.reason}`}
-          confirmLabel="Approve"
+          title={tr('Approve adjustment?')}
+          description={tr('{0} for {1}: {2}', formatSignedVnd(pending.adjustment.amount), ownerLabel(pending.adjustment.ownerProfileId, byOwner.get(pending.adjustment.ownerProfileId)), pending.adjustment.reason)}
+          confirmLabel={tr('Approve')}
           onClose={() => setPending(null)}
-          onSubmit={() => run('Adjustment approved', () => adminSettlementsApi.approveAdjustment(pending.adjustment.id, pending.adjustment.rowVersion))}
+          onSubmit={() => run(tr('Adjustment approved'), () => adminSettlementsApi.approveAdjustment(pending.adjustment.id, pending.adjustment.rowVersion))}
         />
       )}
       {pending?.kind === 'reject' && (
         <ActionDialog
           open
           destructive
-          title={`Reject adjustment #${pending.adjustment.id}?`}
-          description="A rejected adjustment is never applied to a settlement."
-          confirmLabel="Reject"
-          field={{ label: 'Reason', required: true, requiredMessage: 'A reason is required.', maxLength: 500 }}
+          title={tr('Reject adjustment?')}
+          description={tr('A rejected adjustment is never applied to a settlement.')}
+          confirmLabel={tr('Reject')}
+          field={{ label: tr('Reason'), required: true, requiredMessage: tr('A reason is required.'), maxLength: 500 }}
           onClose={() => setPending(null)}
           onSubmit={(reason) =>
-            run('Adjustment rejected', () => adminSettlementsApi.rejectAdjustment(pending.adjustment.id, pending.adjustment.rowVersion, reason))
+            run(tr('Adjustment rejected'), () => adminSettlementsApi.rejectAdjustment(pending.adjustment.id, pending.adjustment.rowVersion, reason))
           }
         />
       )}

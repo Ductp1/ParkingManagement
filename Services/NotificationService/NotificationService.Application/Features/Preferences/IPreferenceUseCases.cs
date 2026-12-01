@@ -22,7 +22,6 @@ public interface IUpdateNotificationPreferencesUseCase
 public sealed record GetPreferencesResponse(
     int UserId,
     bool EmailEnabled = true,
-    bool SmsEnabled = true,
     bool PushEnabled = true,
     bool TransactionalNotifications = true,
     bool MarketingNotifications = false,
@@ -34,7 +33,6 @@ public sealed record GetPreferencesResponse(
 /// </summary>
 public sealed record UpdatePreferencesRequest(
     bool? EmailEnabled = null,
-    bool? SmsEnabled = null,
     bool? PushEnabled = null,
     bool? TransactionalNotifications = null,
     bool? MarketingNotifications = null,

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using AdminService.Application.Features.Notifications;
 using AdminService.Domain.Entities;
 using Microsoft.Extensions.Logging;
 using ParkingManagement.SharedKernel.Exceptions;
@@ -34,7 +35,8 @@ public sealed record IntegrationEventEnvelope(Guid EventId, string EventType, Da
 /// để khi hợp đồng mở rộng thì không phải sửa AdminService.
 /// </summary>
 public sealed record AuditRecordedPayload(string? SourceService, int? UserId, string? Action, string? EntityName, string? EntityId,
-    string? OldValuesJson, string? NewValuesJson, string? Reason, int? OwnerProfileId = null, string? IpAddress = null);
+    string? OldValuesJson, string? NewValuesJson, string? Reason, int? OwnerProfileId = null, string? IpAddress = null,
+    string? ActorName = null, string? ActorEmail = null);
 
 // ===== PORT (ghi) =====
 public interface IAuditEventInboxRepository
@@ -60,7 +62,7 @@ public interface IRecordAuditEventUseCase
 /// gửi lặp → Duplicate (thành công) để dispatcher đánh dấu đã xử lý. Payload sai → 400, không ghi gì.
 /// </summary>
 public sealed class RecordAuditEventUseCase(IAuditEventInboxRepository repository, TimeProvider timeProvider,
-    ILogger<RecordAuditEventUseCase> logger) : IRecordAuditEventUseCase
+    ILogger<RecordAuditEventUseCase> logger, KybAuditAlerts kybAlerts) : IRecordAuditEventUseCase
 {
     public const string AuditRecordedEventType = "AuditRecorded";
     public const int MaxBodyBytes = 256 * 1024;
@@ -96,6 +98,8 @@ public sealed class RecordAuditEventUseCase(IAuditEventInboxRepository repositor
         var ipAddress = Optional(payload.IpAddress, "ipAddress", 45);
         if (ipAddress is not null && !IPAddress.TryParse(ipAddress, out _))
             throw new ValidationException("ipAddress không phải địa chỉ IP hợp lệ.");
+        var actorName = Optional(payload.ActorName, "actorName", 200);
+        var actorEmail = Optional(payload.ActorEmail, "actorEmail", 256);
         var oldValuesJson = ValuesJson(payload.OldValuesJson, "oldValuesJson");
         var newValuesJson = ValuesJson(payload.NewValuesJson, "newValuesJson");
 
@@ -112,10 +116,12 @@ public sealed class RecordAuditEventUseCase(IAuditEventInboxRepository repositor
         }
 
         var auditLog = AuditLog.FromIntegrationEvent(sourceService, payload.UserId, payload.OwnerProfileId, action, entityName,
-            entityId, oldValuesJson, newValuesJson, reason, ipAddress, createdAtUtc);
+            entityId, oldValuesJson, newValuesJson, reason, ipAddress, createdAtUtc, actorName, actorEmail);
         if (!await repository.TryRecordAsync(envelope.EventId, auditLog, receivedAtUtc, cancellationToken))
             return new(AuditEventReceiptStatus.Duplicate);
 
+        // Chỉ khi ghi mới (không phải gửi lặp) → mỗi sự kiện KYB báo Admin đúng một lần. Không bao giờ ném lỗi.
+        await kybAlerts.RaiseAsync(sourceService, action, entityId, payload.UserId, newValuesJson);
         return new(AuditEventReceiptStatus.Recorded, auditLog.Id);
     }
 

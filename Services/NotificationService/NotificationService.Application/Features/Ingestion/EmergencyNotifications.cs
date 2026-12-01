@@ -26,7 +26,7 @@ public sealed class EmergencyNotificationOptions
     public const string SectionName = "EmergencyNotifications";
     /// <summary>Kênh BROADCAST cho KHÁCH bị ảnh hưởng — gửi đồng thời, tracking trạng thái từng kênh.</summary>
     public NotificationChannel[] CustomerChannels { get; set; } =
-        [NotificationChannel.Push, NotificationChannel.Sms, NotificationChannel.Email];
+        [NotificationChannel.Push, NotificationChannel.Email];
     /// <summary>Kênh gửi cho CHỦ BÃI khi đóng/mở bãi.</summary>
     public NotificationChannel[] OwnerChannels { get; set; } = [NotificationChannel.InApp, NotificationChannel.Email];
     /// <summary>Kênh cảnh báo chủ bãi khi dữ liệu stale (US-068).</summary>

@@ -6,8 +6,9 @@ using ParkingManagement.SharedKernel.Enums;
 
 namespace BookingService.Infrastructure.Persistence.Repositories;
 
-public sealed class BookingRepository(BookingDbContext db) : IBookingRepository
+public sealed class BookingRepository(BookingDbContext db, TimeProvider? timeProvider = null) : IBookingRepository
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     private static readonly BookingStatus[] ActiveSlotStatuses =
     [
         BookingStatus.PendingPayment,
@@ -130,7 +131,7 @@ public sealed class BookingRepository(BookingDbContext db) : IBookingRepository
 
     public Task<bool> IsSlotAssignedToActiveMonthlyPassAsync(int slotId, CancellationToken cancellationToken = default)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
         return db.MonthlyPasses.AsNoTracking().AnyAsync(m =>
             m.SlotId == slotId &&
             m.Status == MonthlyPassStatus.Active &&
@@ -151,7 +152,7 @@ public sealed class BookingRepository(BookingDbContext db) : IBookingRepository
         {
             EventType = eventType,
             PayloadJson = payloadJson,
-            OccurredAtUtc = DateTime.UtcNow
+            OccurredAtUtc = _timeProvider.GetUtcNow().UtcDateTime
         });
         return Task.CompletedTask;
     }

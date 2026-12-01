@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { tr } from '@/i18n';
 import { createPortal } from 'react-dom';
 import { AdminIcon } from './AdminIcon';
 import { ADMIN_ICONS } from './adminIcons';
@@ -92,7 +93,7 @@ export const AdminDrawer: React.FC<AdminDrawerProps> = ({ open, title, descripti
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
           <button
             type="button"
-            aria-label="Close"
+            aria-label={tr('Close')}
             onClick={requestClose}
             className="text-(--admin-text-secondary) adm-tr-colors hover:text-(--admin-text-primary)"
           >

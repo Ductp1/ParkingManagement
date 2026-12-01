@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { adminContractTemplatesApi } from '@/api/adminContractTemplatesApi';
 import type { ContractTemplateDetailDto, ContractTemplateSummaryDto } from '@/types/adminContractTemplates';
 import { AdminDialog } from '../../../components/AdminDialog';
@@ -25,8 +26,8 @@ export const NewTemplateDialog: React.FC<NewProps> = ({ templates, sourceId, onC
   const [busy, setBusy] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  const nameError = name.trim() === '' ? 'A name is required.' : null;
-  const sourceError = mode === 'Duplicate' && !source ? 'Choose a template to copy.' : null;
+  const nameError = name.trim() === '' ? tr('A name is required.') : null;
+  const sourceError = mode === 'Duplicate' && !source ? tr('Choose a template to copy.') : null;
 
   const confirm = async () => {
     setSubmitted(true);
@@ -46,27 +47,27 @@ export const NewTemplateDialog: React.FC<NewProps> = ({ templates, sourceId, onC
     <AdminDialog
       open
       size={640}
-      title="New contract template"
-      description="Each template is a contract type admins can pick when creating a lot contract. It starts as a draft."
-      confirmLabel="Create draft"
+      title={tr('New contract template')}
+      description={tr('Each template is a contract type admins can pick when creating a lot contract. It starts as a draft.')}
+      confirmLabel={tr('Create draft')}
       onClose={onClose}
       onConfirm={confirm}
       submitting={busy}
       error={apiError}
     >
-      <TextField label="Name" required value={name} onChange={setName} maxLength={TEMPLATE_NAME_MAX}
-        placeholder="e.g. Hợp đồng bãi trung tâm thương mại" error={submitted ? nameError : null} />
+      <TextField label={tr('Name')} required value={name} onChange={setName} maxLength={TEMPLATE_NAME_MAX}
+        placeholder={tr('e.g. Shopping mall lot contract')} error={submitted ? nameError : null} />
       <RadioField
         name="new-template-mode"
         value={mode}
         onChange={(v) => setMode(v as 'Blank' | 'Duplicate')}
         options={[
-          { value: 'Blank', label: 'Start from a short form (term, platform fee, special terms, lot and payout appendices)' },
-          { value: 'Duplicate', label: 'Copy an existing template' },
+          { value: 'Blank', label: tr('Start from a short form (term, platform fee, special terms, lot and payout appendices)') },
+          { value: 'Duplicate', label: tr('Copy an existing template') },
         ]}
       />
       {mode === 'Duplicate' && (
-        <SelectField label="Template to copy" required value={source} onChange={setSource} error={submitted ? sourceError : null}
+        <SelectField label={tr('Template to copy')} required value={source} onChange={setSource} error={submitted ? sourceError : null}
           options={templates.map((t) => ({ value: String(t.id), label: `${t.name} · ${kindLabel(t.kind)} · ${t.status}` }))} />
       )}
     </AdminDialog>
@@ -87,7 +88,7 @@ export const ImportDocxDialog: React.FC<ImportProps> = ({ onClose, onCreated }) 
   const [busy, setBusy] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  const fileError = !file ? 'Choose a .docx file.' : !file.name.toLowerCase().endsWith('.docx') ? 'Only .docx files are accepted.' : null;
+  const fileError = !file ? tr('Choose a .docx file.') : !file.name.toLowerCase().endsWith('.docx') ? tr('Only .docx files are accepted.') : null;
 
   const confirm = async () => {
     setSubmitted(true);
@@ -107,26 +108,25 @@ export const ImportDocxDialog: React.FC<ImportProps> = ({ onClose, onCreated }) 
     <AdminDialog
       open
       size={640}
-      title="Import contract from DOCX"
-      description="The document is read and turned into the form when possible; otherwise the original DOCX is used as the contract file."
-      confirmLabel={busy ? 'Analysing…' : 'Import'}
+      title={tr('Import contract from DOCX')}
+      description={tr('The document is read and turned into the form when possible; otherwise the original DOCX is used as the contract file.')}
+      confirmLabel={busy ? tr('Analysing…') : tr('Import')}
       onClose={onClose}
       onConfirm={confirm}
       submitting={busy}
       error={apiError}
-      footerNote=".doc files and Google Docs: export to .docx first (File → Download → Microsoft Word)."
+      footerNote={tr('.doc files and Google Docs: export to .docx first (File → Download → Microsoft Word).')}
     >
-      <UploadZone label="Contract file (.docx, max 10 MB)" required accept=".docx" maxBytes={DOCX_MAX_BYTES} file={file} onChange={setFile}
+      <UploadZone label={tr('Contract file (.docx, max 10 MB)')} required accept=".docx" maxBytes={DOCX_MAX_BYTES} file={file} onChange={setFile}
         error={submitted ? fileError : null} />
-      <TextField label="Name" value={name} onChange={setName} maxLength={TEMPLATE_NAME_MAX} helper="Leave blank to use the file name." />
-      <ToggleField label="Analyze with AI (Claude)" checked={useAi} onChange={setUseAi} />
+      <TextField label={tr('Name')} value={name} onChange={setName} maxLength={TEMPLATE_NAME_MAX} helper={tr('Leave blank to use the file name.')} />
+      <ToggleField label={tr('Analyze with AI (Claude)')} checked={useAi} onChange={setUseAi} />
       {useAi ? (
         <Banner tone="warning">
-          The text of the document is sent to Anthropic (Claude) to detect articles, clauses and fields. Turn this off for documents that
-          must not leave the system – a simpler built-in reader is used instead.
+          {tr('The text of the document is sent to Anthropic (Claude) to detect articles, clauses and fields. Turn this off for documents that must not leave the system – a simpler built-in reader is used instead.')}
         </Banner>
       ) : (
-        <Banner tone="info">The built-in reader splits “Điều N.” / “n.n.” lines; partner, lot and fee values stay as plain text to replace with fields.</Banner>
+        <Banner tone="info">{tr('The built-in reader splits “Điều N.” / “n.n.” lines; partner, lot and fee values stay as plain text to replace with fields.')}</Banner>
       )}
     </AdminDialog>
   );
@@ -143,7 +143,7 @@ export const RenameTemplateDialog: React.FC<RenameProps> = ({ template, onClose,
   const [name, setName] = useState(template.name);
   const [busy, setBusy] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
-  const error = name.trim() === '' ? 'A name is required.' : null;
+  const error = name.trim() === '' ? tr('A name is required.') : null;
 
   const confirm = async () => {
     if (error) return;
@@ -160,9 +160,9 @@ export const RenameTemplateDialog: React.FC<RenameProps> = ({ template, onClose,
   };
 
   return (
-    <AdminDialog open size={520} title="Rename contract template" description="Only the name changes; contracts already generated keep their files."
-      confirmLabel="Rename" onClose={onClose} onConfirm={confirm} submitting={busy} error={apiError}>
-      <TextField label="Name" required value={name} onChange={setName} maxLength={TEMPLATE_NAME_MAX} error={error} />
+    <AdminDialog open size={520} title={tr('Rename contract template')} description={tr('Only the name changes; contracts already generated keep their files.')}
+      confirmLabel={tr('Rename')} onClose={onClose} onConfirm={confirm} submitting={busy} error={apiError}>
+      <TextField label={tr('Name')} required value={name} onChange={setName} maxLength={TEMPLATE_NAME_MAX} error={error} />
     </AdminDialog>
   );
 };

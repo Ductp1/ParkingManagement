@@ -1,14 +1,16 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { lang, tr } from '@/i18n';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { setToken } from '@/store/slices/authSlice';
 import { adminUsersApi } from '@/api/adminUsersApi';
 import { adminCommunicationsApi } from '@/api/adminCommunicationsApi';
 import type { NotificationDto } from '@/types/notification';
-import { ADMIN_HOME_PATH, resolveAdminLocation } from '../navigation';
+import { ADMIN_HOME_PATH, firstTabPath, resolveAdminLocation } from '../navigation';
 import type { AdminOutletContext } from '../hooks/useAdminBreadcrumb';
 import { useAdminQuery } from '../hooks/useAdminQuery';
 import { usePageEnter } from '../hooks/usePageEnter';
+import { useAdminSessionExpiry } from '../hooks/useAdminSessionExpiry';
 import { AdminSidebar } from './AdminSidebar';
 import { AdminHeader } from './AdminHeader';
 import { AdminToastProvider } from '../components/AdminToastProvider';
@@ -32,13 +34,30 @@ export const AdminLayout: React.FC = () => {
   // Chuyển trang: nội dung chính fade + dịch lên, shell đứng yên (WAAPI, không remount màn).
   usePageEnter(mainRef, pathname);
 
+  useAdminSessionExpiry();
+
+  // Trình đọc màn hình đọc đúng ngôn ngữ đang chọn; rời cổng admin thì trả lại giá trị cũ.
+  useEffect(() => {
+    const previous = document.documentElement.lang;
+    document.documentElement.lang = lang;
+    return () => {
+      document.documentElement.lang = previous;
+    };
+  }, []);
+
   const me = useAdminQuery(() => adminUsersApi.getCurrentUser(), []);
   const userId = me.data?.id ?? storeUser?.id ?? null;
   const inbox = useAdminQuery(userId ? () => adminCommunicationsApi.getInbox(userId) : null, [userId]);
+  // Không có kênh đẩy realtime cho InApp: hỏi lại hộp thư mỗi phút để chuông tự cập nhật.
+  const refetchInbox = inbox.refetch;
+  useEffect(() => {
+    const timer = window.setInterval(refetchInbox, 60_000);
+    return () => window.clearInterval(timer);
+  }, [refetchInbox]);
 
   const location = resolveAdminLocation(pathname);
   if (!location) return <Navigate to={ADMIN_HOME_PATH} replace />;
-  if (!location.tab) return <Navigate to={location.section.tabs[0].path} replace />;
+  if (!location.tab) return <Navigate to={firstTabPath(location.section)} replace />;
 
   const outletContext: AdminOutletContext = { setDetailLabel };
   const name = me.data?.fullName ?? storeUser?.fullName ?? '';
@@ -80,16 +99,16 @@ export const AdminLayout: React.FC = () => {
       </div>
       <AdminDialog
         open={signOutOpen}
-        title="Sign out?"
-        description="Your session token is removed from this browser and you return to the signed-out page."
+        title={tr('Sign out?')}
+        description={tr('Your session token is removed from this browser and you return to the signed-out page.')}
         onClose={() => setSignOutOpen(false)}
         onConfirm={() => {
           dispatch(setToken(null));
           navigate('/admin/signed-out', { replace: true });
         }}
-        confirmLabel="Sign out"
+        confirmLabel={tr('Sign out')}
         destructive
-        footerNote="Unsaved changes in open dialogs will be lost."
+        footerNote={tr('Unsaved changes in open dialogs will be lost.')}
       />
     </AdminToastProvider>
   );

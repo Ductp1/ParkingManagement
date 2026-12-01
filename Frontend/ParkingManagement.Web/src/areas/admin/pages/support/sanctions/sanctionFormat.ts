@@ -1,4 +1,5 @@
 import { SanctionLevel } from '@/types/adminEnums';
+import { tr } from '@/i18n';
 import type { SanctionSummaryDto } from '@/types/adminSanctions';
 import type { StatusTone } from '../../../utils/enumLabels';
 
@@ -17,13 +18,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const levelLabel = (level: string, parkingLotId: number | null = null): string => {
   switch (level) {
     case SanctionLevel.Warning:
-      return 'L1 · Warning';
+      return tr('L1 · Warning');
     case SanctionLevel.RankingPenalty:
-      return 'L2 · Ranking penalty';
+      return tr('L2 · Ranking penalty');
     case SanctionLevel.TemporarySuspension:
-      return parkingLotId === null ? 'L3 · Temporary account lock' : 'L3 · Listing suspension';
+      return parkingLotId === null ? tr('L3 · Temporary account lock') : tr('L3 · Listing suspension');
     case SanctionLevel.PermanentBan:
-      return 'L4 · Termination';
+      return tr('L4 · Termination');
     default:
       return level;
   }
@@ -42,14 +43,14 @@ export const levelTone = (level: string): StatusTone => {
 };
 
 export const LEVEL_OPTIONS = [
-  { value: SanctionLevel.Warning, label: 'L1 · Warning (correction deadline)' },
-  { value: SanctionLevel.RankingPenalty, label: 'L2 · Ranking penalty (max 30 days)' },
-  { value: SanctionLevel.TemporarySuspension, label: 'L3 · Listing suspension / temporary account lock' },
-  { value: SanctionLevel.PermanentBan, label: 'L4 · Termination (permanent ban, whole owner)' },
+  { value: SanctionLevel.Warning, label: tr('L1 · Warning (correction deadline)') },
+  { value: SanctionLevel.RankingPenalty, label: tr('L2 · Ranking penalty (max 30 days)') },
+  { value: SanctionLevel.TemporarySuspension, label: tr('L3 · Listing suspension / temporary account lock') },
+  { value: SanctionLevel.PermanentBan, label: tr('L4 · Termination (permanent ban, whole owner)') },
 ];
 
-export const scopeText = (s: Pick<SanctionSummaryDto, 'parkingLotId'>): string =>
-  s.parkingLotId === null ? 'Whole owner' : `Lot #${s.parkingLotId}`;
+export const scopeText = (s: Pick<SanctionSummaryDto, 'parkingLotId'>, lotName?: string): string =>
+  s.parkingLotId === null ? tr('Whole owner') : (lotName ?? tr('Lot {0}', s.parkingLotId));
 
 /** Giá trị datetime-local hiểu theo giờ ICT (UTC+7, không DST) → ISO UTC. */
 export const ictInputToUtcIso = (value: string): string | null => {
@@ -101,36 +102,36 @@ export const fieldsForLevel = (level: string) => ({
 export const validateIssueForm = (form: IssueForm, nowMs: number): IssueFormErrors => {
   const errors: IssueFormErrors = {};
   const show = fieldsForLevel(form.level);
-  if (form.ownerProfileId === null || form.ownerUserId === null) errors.owner = 'Select an owner.';
-  if (!form.level) errors.level = 'Select a level.';
-  if (form.lotIds.length > MAX_LOTS_PER_REQUEST) errors.lots = `At most ${MAX_LOTS_PER_REQUEST} lots per request.`;
+  if (form.ownerProfileId === null || form.ownerUserId === null) errors.owner = tr('Select an owner.');
+  if (!form.level) errors.level = tr('Select a level.');
+  if (form.lotIds.length > MAX_LOTS_PER_REQUEST) errors.lots = tr('At most {0} lots per request.', MAX_LOTS_PER_REQUEST);
 
   const reason = form.reason.trim();
-  if (reason === '') errors.reason = 'A reason is required.';
-  else if (reason.length > REASON_MAX) errors.reason = `At most ${REASON_MAX.toLocaleString('en-US')} characters.`;
+  if (reason === '') errors.reason = tr('A reason is required.');
+  else if (reason.length > REASON_MAX) errors.reason = tr('At most {0} characters.', REASON_MAX.toLocaleString('en-US'));
 
   if (show.correctionDue) {
     const due = ictInputToUtcIso(form.correctionDue);
-    if (!due) errors.correctionDue = 'A correction deadline is required.';
-    else if (new Date(due).getTime() <= nowMs) errors.correctionDue = 'Must be after the current time.';
+    if (!due) errors.correctionDue = tr('A correction deadline is required.');
+    else if (new Date(due).getTime() <= nowMs) errors.correctionDue = tr('Must be after the current time.');
   }
   if (show.endsAt) {
     const ends = ictInputToUtcIso(form.endsAt);
-    if (!ends) errors.endsAt = 'An end time is required.';
-    else if (new Date(ends).getTime() <= nowMs) errors.endsAt = 'Must be after the current time.';
+    if (!ends) errors.endsAt = tr('An end time is required.');
+    else if (new Date(ends).getTime() <= nowMs) errors.endsAt = tr('Must be after the current time.');
     else if (form.level === SanctionLevel.RankingPenalty && new Date(ends).getTime() > nowMs + RANKING_PENALTY_MAX_DAYS * DAY_MS)
-      errors.endsAt = `A ranking penalty lasts at most ${RANKING_PENALTY_MAX_DAYS} days.`;
+      errors.endsAt = tr('A ranking penalty lasts at most {0} days.', RANKING_PENALTY_MAX_DAYS);
   }
 
   if (form.penalty.trim() !== '') {
     const text = form.penalty.trim();
     const amount = Number(text);
-    if (!/^\d+(\.\d{1,2})?$/.test(text) || !Number.isFinite(amount)) errors.penalty = 'Enter a non-negative amount (max 2 decimals).';
-    else if (amount >= PENALTY_LIMIT) errors.penalty = 'Amount is too large.';
+    if (!/^\d+(\.\d{1,2})?$/.test(text) || !Number.isFinite(amount)) errors.penalty = tr('Enter a non-negative amount (max 2 decimals).');
+    else if (amount >= PENALTY_LIMIT) errors.penalty = tr('Amount is too large.');
   }
 
   if (show.confirmOwner && form.ownerProfileId !== null && form.confirmOwner.trim() !== String(form.ownerProfileId))
-    errors.confirmOwner = `Type ${form.ownerProfileId} to confirm the permanent ban.`;
+    errors.confirmOwner = tr('Type {0} to confirm the permanent ban.', form.ownerProfileId);
   return errors;
 };
 
@@ -152,9 +153,9 @@ export const toIssueRequest = (form: IssueForm) => {
 };
 
 export const SYNC_TARGETS = [
-  { key: 'userServiceSyncStatus', label: 'UserService', short: 'User' },
-  { key: 'parkingSyncStatus', label: 'ParkingService', short: 'Parking' },
-  { key: 'notificationSyncStatus', label: 'Notification', short: 'Notify' },
+  { key: 'userServiceSyncStatus', label: tr('Owner account'), short: tr('Account') },
+  { key: 'parkingSyncStatus', label: tr('Lot listing'), short: tr('Lot') },
+  { key: 'notificationSyncStatus', label: tr('Notification'), short: tr('Notify') },
 ] as const;
 
 export const hasSyncProblem = (s: SanctionSummaryDto) =>
@@ -162,10 +163,10 @@ export const hasSyncProblem = (s: SanctionSummaryDto) =>
 
 /** Nhãn hành động audit trên timeline. */
 export const TIMELINE_LABEL: Record<string, string> = {
-  'Sanction.Issued': 'Sanction issued',
-  'Sanction.Revoked': 'Sanction revoked',
-  'Sanction.Expired': 'Sanction expired',
-  'Sanction.SyncRetried': 'Sync retried',
-  'Owner.Locked': 'Owner account locked',
-  'Owner.Unlocked': 'Owner account unlocked',
+  'Sanction.Issued': tr('Sanction issued'),
+  'Sanction.Revoked': tr('Sanction revoked'),
+  'Sanction.Expired': tr('Sanction expired'),
+  'Sanction.SyncRetried': tr('Sync retried'),
+  'Owner.Locked': tr('Owner account locked'),
+  'Owner.Unlocked': tr('Owner account unlocked'),
 };

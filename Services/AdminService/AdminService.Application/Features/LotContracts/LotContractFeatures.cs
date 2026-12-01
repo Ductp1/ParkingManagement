@@ -28,8 +28,35 @@ public sealed record LotContractTermsRequest(decimal? CommissionRate, DateOnly? 
 public sealed record ReviseLotContractRequest(decimal? CommissionRate, DateOnly? EffectiveFrom, int? TermMonths, string? Reason,
     string? SpecialTerms = null, int? TemplateId = null);
 
-/// <summary>L3 (multipart): bản scan đã ký + phiên bản Admin xác nhận đã ký + ghi chú duyệt KYB (tùy chọn, ≤ 1000).</summary>
-public sealed record SignLotContractRequest(int? ConfirmedVersion, UploadedFile? SignedFile, string? Note = null);
+/// <summary>
+/// L3 (multipart): bản scan đã ký + phiên bản Admin xác nhận + các mục Admin đã kiểm trên bản scan (SignedScanChecklist) + ghi chú (≤ 1000).
+/// </summary>
+public sealed record SignLotContractRequest(int? ConfirmedVersion, UploadedFile? SignedFile, string? Note = null,
+    IReadOnlyList<string>? Checklist = null);
+
+/// <summary>L5: duyệt KYB bằng hợp đồng đã ký – ghi chú gửi chủ bãi (tùy chọn, ≤ 1000).</summary>
+public sealed record ApproveKybWithContractRequest(string? Note);
+
+/// <summary>
+/// Q5 (30/11): thay công tắc "bản scan khớp phiên bản" bằng checklist Admin tự kiểm trên bản scan; không dùng AI / OCR.
+/// "seal" chỉ cần khi Bên B là doanh nghiệp có con dấu nên không bắt buộc.
+/// </summary>
+public static class SignedScanChecklist
+{
+    public static readonly IReadOnlyList<string> Required = ["pages", "verificationCode", "signatures", "dates"];
+    public static readonly IReadOnlyList<string> Optional = ["seal"];
+
+    public static IReadOnlyList<string> Validate(IReadOnlyList<string>? items)
+    {
+        var ticked = (items ?? []).Select(i => i.Trim()).Where(i => i.Length > 0).Distinct().ToList();
+        var unknown = ticked.Except(Required).Except(Optional).ToList();
+        if (unknown.Count > 0) throw new ValidationException($"Mục kiểm tra không hợp lệ: {string.Join(", ", unknown)}.");
+        var missing = Required.Except(ticked).ToList();
+        if (missing.Count > 0)
+            throw new ValidationException($"Chưa kiểm đủ bản scan đã ký: {string.Join(", ", missing)}.");
+        return ticked;
+    }
+}
 
 /// <summary>L4.</summary>
 public sealed record LotContractReasonRequest(string? Reason);
@@ -156,7 +183,7 @@ internal static class LotContractSupport
 
     /// <summary>Giá trị placeholder của mẫu hợp đồng bãi (định dạng kiểu Việt Nam).</summary>
     public static IReadOnlyDictionary<string, string> Values(LotContract c, int version, ContractTerms terms, PlatformParty platform,
-        DateTime nowUtc)
+        DateTime nowUtc, string? representativeIdNumber = null)
     {
         static string Date(DateOnly d) => d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         var today = ContractSupport.TodayInVietnam(nowUtc);
@@ -173,6 +200,8 @@ internal static class LotContractSupport
         {
             ["ContractNumber"] = c.ContractNumber,
             ["Version"] = version.ToString(CultureInfo.InvariantCulture),
+            ["VerificationCode"] = ContractVerification.Code(c.ContractNumber, version, terms.CommissionRate, terms.EffectiveFrom,
+                terms.TermMonths, terms.SpecialTerms),
             ["VersionNote"] = versionNote,
             ["IssuedDate"] = Date(today),
             ["IssuedDateLong"] = $"ngày {today.Day:00} tháng {today.Month:00} năm {today.Year}",
@@ -182,6 +211,11 @@ internal static class LotContractSupport
             ["BusinessAddress"] = c.BusinessAddress,
             ["LegalRepresentativeName"] = c.LegalRepresentativeName,
             ["LegalRepresentativePosition"] = c.LegalRepresentativePosition ?? "Người đại diện theo pháp luật",
+            // Hồ sơ cũ / Admin nhập hộ chưa có số → chừa chỗ điền tay trên bản in.
+            ["LegalRepresentativeIdNumber"] = representativeIdNumber ?? "………………………",
+            ["LegalRepresentativeIdIssueDate"] = c.LegalRepresentativeIdIssueDate is { } issued ? Date(issued) : "………………",
+            ["LegalRepresentativeIdIssuePlace"] = c.LegalRepresentativeIdIssuePlace ?? "………………………",
+            ["LegalRepresentativeAddress"] = c.LegalRepresentativeAddress ?? "………………………………………………",
             ["Email"] = c.Email,
             ["Phone"] = c.Phone,
             ["LotName"] = c.LotName,
@@ -410,14 +444,13 @@ public interface ISignLotContractUseCase
 }
 
 /// <summary>
-/// US-116 (L3, design v9): ký hợp đồng = duyệt KYB. Pending → Signed, KYB Approved, bãi Active.
-/// 1. Kiểm tra trạng thái, phiên bản xác nhận == phiên bản chờ ký, ghi chú ≤ 1000, bản scan hợp lệ.
-/// 2. Lưu bản scan, gọi ParkingService approve kèm số hợp đồng (idempotent). Lỗi (vd. chưa khảo sát thực địa) → xóa bản scan,
-///    hợp đồng giữ Pending (409 / 503).
-/// 3. Hợp đồng Signed + AuditLog trong 1 SaveChanges; lưu lỗi → xóa bản scan, thử lại an toàn vì approve idempotent.
+/// US-116 L3 (tách khỏi duyệt KYB theo quyết định 30/11, thay design v9): lưu bản hợp đồng đã ký. Pending → Signed.
+/// Không đụng KYB / bãi, không cần bảng giá hay khảo sát → Admin lưu được bản ký ngay khi nhận, duyệt sau (L5).
+/// 1. Trạng thái + phiên bản xác nhận == phiên bản chờ ký, checklist đủ, ghi chú ≤ 1000, bản scan hợp lệ.
+/// 2. Lưu scan rồi hợp đồng Signed + AuditLog trong 1 SaveChanges; lưu lỗi → xóa scan.
 /// </summary>
-public sealed class SignLotContractUseCase(ILotContractRepository repository, ILotContractQueries queries, IParkingServiceClient parking,
-    IFileStorage storage, TimeProvider timeProvider) : ISignLotContractUseCase
+public sealed class SignLotContractUseCase(ILotContractRepository repository, ILotContractQueries queries, IFileStorage storage,
+    TimeProvider timeProvider) : ISignLotContractUseCase
 {
     public async Task<LotContractDetailDto> ExecuteAsync(int id, SignLotContractRequest request, int performedByUserId,
         CancellationToken cancellationToken = default)
@@ -426,27 +459,56 @@ public sealed class SignLotContractUseCase(ILotContractRepository repository, IL
         var contract = await LotContractSupport.LoadAsync(repository, id, cancellationToken);
         var before = LotContractAudit.Snapshot(contract);
         var current = contract.EnsureCanSign(request.ConfirmedVersion);
+        var checklist = SignedScanChecklist.Validate(request.Checklist);
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
-        if (note is { Length: > 1000 }) throw new ValidationException("Ghi chú duyệt tối đa 1000 ký tự.");
+        if (note is { Length: > 1000 }) throw new ValidationException("Ghi chú tối đa 1000 ký tự.");
         var (contentType, extension) = SignedScanRules.Detect(request.SignedFile);
         var scan = request.SignedFile!.Content;
 
+        var sha256 = ContractSupport.Sha256Hex(scan);
+        // Chống tải nhầm: một bản scan chỉ thuộc đúng một hợp đồng.
+        if (await repository.FindContractNumberBySignedHashAsync(sha256, contract.Id, cancellationToken) is { } other)
+            throw new ConflictException($"Tệp này đã được lưu làm bản ký của hợp đồng {other}. Chọn đúng bản scan của {contract.ContractNumber}.");
+
         var key = LotContractSupport.SignedScanKey(contract.ContractNumber, current.Version, extension);
         await storage.SaveAsync(key, scan, cancellationToken);
-        try
-        {
-            await parking.ApproveKybAsync(contract.KybApplicationId, contract.ContractNumber, note, cancellationToken);
-        }
-        catch
-        {
-            await storage.DeleteAsync(key, CancellationToken.None);
-            throw;
-        }
-
-        contract.Sign(performedByUserId, current.Version, new StoredFile(key, contentType, ContractSupport.Sha256Hex(scan)),
+        contract.Sign(performedByUserId, current.Version, new StoredFile(key, contentType, sha256),
             timeProvider.GetUtcNow().UtcDateTime);
+        var reason = $"Checklist: {string.Join(", ", checklist)}" + (note is null ? string.Empty : $" · {note}");
         await LotContractSupport.SaveOrDeleteAsync(repository, storage, key,
-            LotContractAudit.Build(contract, "Signed", performedByUserId, before, note), cancellationToken);
+            LotContractAudit.Build(contract, "Signed", performedByUserId, before, reason), cancellationToken);
+        return await LotContractSupport.ReloadAsync(queries, id, cancellationToken);
+    }
+}
+
+public interface IApproveKybWithContractUseCase
+{
+    Task<LotContractDetailDto> ExecuteAsync(int id, ApproveKybWithContractRequest request, int performedByUserId,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// US-116 L5: duyệt KYB bằng hợp đồng đã ký (Signed). Kiểm bảng giá đang hiệu lực (US-055 AC2) rồi gọi ParkingService
+/// approve { contractNumber } (idempotent): KYB Approved + bãi Active. Lỗi (chưa khảo sát, chưa có ô đỗ…) → 409, hợp đồng giữ Signed.
+/// </summary>
+public sealed class ApproveKybWithContractUseCase(ILotContractRepository repository, ILotContractQueries queries,
+    IParkingServiceClient parking, IRateCardLookup rateCards, TimeProvider timeProvider) : IApproveKybWithContractUseCase
+{
+    public async Task<LotContractDetailDto> ExecuteAsync(int id, ApproveKybWithContractRequest request, int performedByUserId,
+        CancellationToken cancellationToken = default)
+    {
+        LotContractSupport.EnsureIds(id, performedByUserId);
+        var contract = await LotContractSupport.LoadAsync(repository, id, cancellationToken);
+        contract.EnsureSigned("duyệt KYB");
+        var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        if (note is { Length: > 1000 }) throw new ValidationException("Ghi chú duyệt tối đa 1000 ký tự.");
+        // US-055 AC2: bãi không có bảng giá thì tài xế không đặt được → chặn trước khi gọi ParkingService.
+        if (!await rateCards.HasActiveRateCardAsync(contract.ParkingLotId, timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
+            throw new ConflictException("Bãi chưa có bảng giá đang hiệu lực, chưa thể duyệt. Chủ bãi lập bảng giá \"Áp dụng ngay\" ở mục Bảng giá.");
+
+        var before = LotContractAudit.Snapshot(contract);
+        await parking.ApproveKybAsync(contract.KybApplicationId, contract.ContractNumber, note, cancellationToken);
+        await repository.SaveWithAuditAsync(LotContractAudit.Build(contract, "KybApproved", performedByUserId, before, note), cancellationToken);
         return await LotContractSupport.ReloadAsync(queries, id, cancellationToken);
     }
 }
@@ -457,8 +519,9 @@ public interface ICancelLotContractUseCase
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>US-116 (L4): Pending → Cancelled (bãi vẫn chờ duyệt, có thể lập hợp đồng mới), lý do bắt buộc.</summary>
-public sealed class CancelLotContractUseCase(ILotContractRepository repository, ILotContractQueries queries) : ICancelLotContractUseCase
+/// <summary>US-116 (L4): Pending, hoặc Signed khi KYB chưa duyệt → Cancelled (bãi vẫn chờ duyệt, lập hợp đồng mới được), lý do bắt buộc.</summary>
+public sealed class CancelLotContractUseCase(ILotContractRepository repository, ILotContractQueries queries,
+    IParkingServiceClient parking) : ICancelLotContractUseCase
 {
     public async Task<LotContractDetailDto> ExecuteAsync(int id, LotContractReasonRequest request, int performedByUserId,
         CancellationToken cancellationToken = default)
@@ -466,6 +529,14 @@ public sealed class CancelLotContractUseCase(ILotContractRepository repository, 
         LotContractSupport.EnsureIds(id, performedByUserId);
         var contract = await LotContractSupport.LoadAsync(repository, id, cancellationToken);
         var before = LotContractAudit.Snapshot(contract);
+        // Bản đã ký nhưng KYB chưa duyệt (bị từ chối, tải nhầm bản scan…) phải hủy được, nếu không bãi kẹt vì "đã có hợp đồng".
+        if (contract.Status == LotContractStatus.Signed)
+        {
+            var kyb = await parking.GetKybAsync(contract.KybApplicationId, cancellationToken)
+                      ?? throw new NotFoundException("Hồ sơ KYB", contract.KybApplicationId);
+            if (kyb.KybStatus == nameof(ParkingManagement.SharedKernel.Enums.KybStatus.Approved))
+                throw new ConflictException($"Hợp đồng {contract.ContractNumber} đã dùng để duyệt KYB, không thể hủy.");
+        }
         contract.Cancel(performedByUserId, request.Reason ?? string.Empty);
         await repository.SaveWithAuditAsync(LotContractAudit.Build(contract, "Cancelled", performedByUserId, before, contract.CancelReason),
             cancellationToken);
@@ -477,12 +548,14 @@ public sealed class CancelLotContractUseCase(ILotContractRepository repository, 
 /// US-116 v11: sinh file một phiên bản hợp đồng bãi theo loại mẫu – mẫu form / markup → HTML (renderer, có watermark khi xem trước);
 /// mẫu DOCX gốc → bản sao file DOCX đã thay placeholder (SHA-256 file gốc được kiểm tra lại trước khi dùng).
 /// </summary>
-public sealed class LotContractDocumentBuilder(IContractRenderer renderer, IFileStorage storage, IDocxDocumentService docx)
+public sealed class LotContractDocumentBuilder(IContractRenderer renderer, IFileStorage storage, IDocxDocumentService docx,
+    IRepresentativeIdCipher cipher)
 {
     public async Task<RenderedContract> BuildAsync(ContractTemplate template, LotContract contract, int version, ContractTerms terms,
         DateTime nowUtc, bool preview, CancellationToken ct)
     {
-        var values = LotContractSupport.Values(contract, version, terms, template.Platform, nowUtc);
+        var idNumber = contract.LegalRepresentativeIdNumberEncrypted is { } encrypted ? cipher.Decrypt(encrypted) : null;
+        var values = LotContractSupport.Values(contract, version, terms, template.Platform, nowUtc, idNumber);
         if (template.Kind != ContractTemplateKind.Document) return renderer.Render(template.Body, template.Version, values, preview);
 
         var source = template.SourceFile

@@ -81,6 +81,11 @@ export const notificationSlice = createSlice({
   name: 'notification',
   initialState,
   reducers: {
+    inboxCleared: (state) => {
+      state.items = [];
+      state.unreadCount = 0;
+      state.error = null;
+    },
     clearMessages: (state) => {
       state.error = null;
       state.successMessage = null;
@@ -156,5 +161,5 @@ export const notificationSlice = createSlice({
   },
 });
 
-export const { clearMessages, notificationReceived } = notificationSlice.actions;
+export const { clearMessages, inboxCleared, notificationReceived } = notificationSlice.actions;
 export default notificationSlice.reducer;

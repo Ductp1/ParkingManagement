@@ -181,7 +181,7 @@ public class LotCapacityConfigTests
 
         var useCase = new GetLotCapacityConfigUseCase(lotRepo, configRepo, NullLogger<GetLotCapacityConfigUseCase>.Instance);
 
-        var result = await useCase.ExecuteAsync(3);
+        var result = await useCase.ExecuteAsync(3, ownerProfileId: 10);
 
         Assert.NotNull(result);
         Assert.Equal(IntegrationTier.PmsApi, result.IntegrationTier);
@@ -435,7 +435,7 @@ public class LotCapacityConfigTests
 
         var controller = new LotCapacityController(getUseCase, updateUseCase, currentUser);
 
-        var actionResult = await controller.Get(1, CancellationToken.None);
+        var actionResult = await controller.Get(lotId: 1, ownerProfileId: null, CancellationToken.None);
 
         var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
         var dto = Assert.IsType<LotCapacityConfigDto>(okResult.Value);
@@ -444,11 +444,23 @@ public class LotCapacityConfigTests
     }
 
     [Fact]
-    public async Task Controller_Get_WhenOwnerProfileIdComesOnlyFromToken_CannotSeeOthersLot()
+    public async Task UpdateLotCapacityConfig_WhenCallerHasNoOwnerProfileIdAndNotAdmin_ThrowsForbiddenException()
     {
-        // Fix TV5/TV6: ownerProfileId KHÔNG còn nhận từ query — luôn lấy từ claim JWT.
-        // User có claim owner 999 truy cập bãi của owner 25 → ForbiddenException (403),
-        // trước đây kiểm tra chủ sở hữu bị bỏ qua khi không có token / soi ownerProfileId client gửi.
+        var lotRepo = new FakeParkingLotRepo();
+        var configRepo = new FakeCapacityConfigRepo();
+        await lotRepo.AddAsync(CreateTestLot(id: 1, ownerProfileId: 10, totalSlots: 100));
+
+        var useCase = new UpdateLotCapacityConfigUseCase(lotRepo, configRepo, NullLogger<UpdateLotCapacityConfigUseCase>.Instance);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => useCase.ExecuteAsync(
+            new UpdateLotCapacityConfigCommand(1, OwnerProfileId: null, 50, 20, 5)));
+        await Assert.ThrowsAsync<ForbiddenException>(() => useCase.ExecuteAsync(
+            new UpdateLotCapacityConfigCommand(1, OwnerProfileId: 0, 50, 20, 5)));
+    }
+
+    [Fact]
+    public async Task Controller_Get_WhenNonAdminSpecifiesOwnerProfileIdInQuery_IgnoresQueryAndUsesToken()
+    {
         var lotRepo = new FakeParkingLotRepo();
         var configRepo = new FakeCapacityConfigRepo();
         var lot = CreateTestLot(id: 1, ownerProfileId: 25, totalSlots: 100);
@@ -456,12 +468,34 @@ public class LotCapacityConfigTests
 
         var getUseCase = new GetLotCapacityConfigUseCase(lotRepo, configRepo, NullLogger<GetLotCapacityConfigUseCase>.Instance);
         var updateUseCase = new UpdateLotCapacityConfigUseCase(lotRepo, configRepo, NullLogger<UpdateLotCapacityConfigUseCase>.Instance);
-        var currentUser = new FakeCurrentUser { OwnerProfileId = 999 }; // User khác
+        var currentUser = new FakeCurrentUser { Roles = ["LotOwner"], OwnerProfileId = 999 }; // Chủ bãi khác
 
         var controller = new LotCapacityController(getUseCase, updateUseCase, currentUser);
 
-        // Use case từ chối owner khác bằng ConflictException (409) — controller không còn bỏ qua kiểm tra chủ.
-        await Assert.ThrowsAsync<ConflictException>(() => controller.Get(1, CancellationToken.None));
+        // Truyền ?ownerProfileId=25 của chủ bãi khác phải bị bỏ qua, dùng OwnerProfileId=999 trong token → bị chặn
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            controller.Get(lotId: 1, ownerProfileId: 25, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Controller_Get_WhenAdminSpecifiesOwnerProfileIdInQuery_ReturnsOk()
+    {
+        var lotRepo = new FakeParkingLotRepo();
+        var configRepo = new FakeCapacityConfigRepo();
+        var lot = CreateTestLot(id: 1, ownerProfileId: 25, totalSlots: 100);
+        await lotRepo.AddAsync(lot);
+
+        var getUseCase = new GetLotCapacityConfigUseCase(lotRepo, configRepo, NullLogger<GetLotCapacityConfigUseCase>.Instance);
+        var updateUseCase = new UpdateLotCapacityConfigUseCase(lotRepo, configRepo, NullLogger<UpdateLotCapacityConfigUseCase>.Instance);
+        var currentUser = new FakeCurrentUser { Roles = ["Admin"], OwnerProfileId = null };
+
+        var controller = new LotCapacityController(getUseCase, updateUseCase, currentUser);
+
+        var actionResult = await controller.Get(lotId: 1, ownerProfileId: 25, CancellationToken.None);
+
+        var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
+        var dto = Assert.IsType<LotCapacityConfigDto>(okResult.Value);
+        Assert.Equal(1, dto.ParkingLotId);
     }
 
     [Fact]

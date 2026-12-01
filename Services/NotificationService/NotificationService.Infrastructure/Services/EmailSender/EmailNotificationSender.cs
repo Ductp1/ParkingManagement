@@ -55,7 +55,7 @@ public sealed class EmailNotificationSender : IEmailNotificationSender
             {
                 return ChannelSendResult.PermanentFailure(
                     $"Không tìm thấy email của userId={notification.UserId} trên UserService " +
-                    "(user chưa khai báo email, tài khoản bị khoá, hoặc UserService chưa chạy).");
+                    "(user chưa khai báo email, UserService chưa chạy, hoặc thiếu khóa Services:UserService:ApiKey).");
             }
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

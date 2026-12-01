@@ -30,14 +30,17 @@ public interface IUserNotificationSettingsPort
 /// <summary>Cổng gửi 1 thông báo qua dispatcher có sẵn (giữ retry/backoff/idempotency của TV6).</summary>
 public interface ITransactionalNotificationSender
 {
-    /// <summary>Gửi qua dispatcher; kèm DedupeKey để replay không tạo bản sao.</summary>
-    Task SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
+    /// <summary>
+    /// Gửi qua dispatcher; kèm DedupeKey để replay không tạo bản sao.
+    /// KHÔNG ném exception khi gửi lỗi (dispatcher đã retry nội bộ + persist trạng thái) để việc
+    /// sau (lên lịch nhắc, xác nhận booking) không bị chặn; caller đọc trạng thái trả về nếu cần:
+    /// <list type="bullet">
+    /// <item><see cref="NotificationStatus.Sent"/> – gửi OK (key trùng → kết quả của row cũ).</item>
+    /// <item><see cref="NotificationStatus.Pending"/> – lỗi tạm thời, còn hàng retry nền tảng.</item>
+    /// <item><see cref="NotificationStatus.Failed"/> – lỗi VĨNH VIỄN (caller như job nhắc lịch US-084
+    /// dùng để dead-letter thay vì thử lại vô hạn — fix TV6 "job nhắc lịch lặp mãi").</item>
+    /// </list>
+    /// </summary>
+    Task<NotificationStatus> SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
         string? dataJson, string? dedupeKey, CancellationToken cancellationToken = default);
 }
-
-/// <summary>
-/// Lỗi gửi thông báo VĨNH VIỄN (hết lượt retry, kênh sai cấu hình...). Caller bắt lỗi này để
-/// dead-letter job (VD ReminderJob.Status = Failed) thay vì giữ Pending thử lại vô hạn (fix TV6:
-/// "gửi trùng/lỗi thông báo khiến job nhắc lịch lặp mãi").
-/// </summary>
-public sealed class NotificationSendPermanentException(string message) : Exception(message);

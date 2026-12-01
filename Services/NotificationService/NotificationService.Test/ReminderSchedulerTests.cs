@@ -110,10 +110,10 @@ public class ReminderSchedulerTests
     [Fact]
     public async Task ProcessDue_dead_letters_job_when_send_fails_permanently()
     {
-        // Fix TV6 ("gửi trùng/lỗi thông báo khiến job nhắc lịch lặp mãi"): lỗi VĨNH VIỄN
-        // (NotificationSendPermanentException — hết lượt retry / kênh sai cấu hình / dedupe lỗi)
-        // phải dead-letter job (Status=Failed) thay vì giữ Pending → worker quét lại vô hạn.
-        var failing = new FailingPermanentSender("Gửi thông báo vĩnh viễn thất bại: kênh sai cấu hình");
+        // Fix TV6 ("gửi trùng/lỗi thông báo khiến job nhắc lịch lặp mãi"): kết quả Failed (dispatcher
+        // đã retry nội bộ hết lượt / kênh sai cấu hình) phải dead-letter job (Status=Failed) thay vì
+        // giữ Pending → worker quét lại vô hạn; đồng thời KHÔNG đánh dấu Sent khi chưa gửi được.
+        var failing = new FailedStatusSender();
         SetupRendererAndSettings();
         var scheduler = new BookingReminderScheduler(_repo, _renderer, _settings,
             failing, new ReminderOptions(), new FixedClock(Now));
@@ -131,7 +131,7 @@ public class ReminderSchedulerTests
     [Fact]
     public async Task ProcessDue_keeps_job_pending_on_transient_error()
     {
-        // Lỗi TẠM THỜI (throw Exception thường) → giữ Pending để vòng poll sau thử lại (không đổi).
+        // Lỗi TẠM THỜI (exception hạ tầng: renderer/DB) → giữ Pending để vòng poll sau thử lại (không đổi).
         var failing = new TransientFailingSender();
         SetupRendererAndSettings();
         var scheduler = new BookingReminderScheduler(_repo, _renderer, _settings,
@@ -174,31 +174,31 @@ public class ReminderSchedulerTests
     {
         public List<(int UserId, NotificationChannel Channel, string TemplateKey, string Title, string Body, string? DataJson, string? DedupeKey)> Sent { get; } = sink;
 
-        public Task SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
+        public Task<NotificationStatus> SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
             string? dataJson, string? dedupeKey, CancellationToken cancellationToken = default)
         {
             Sent.Add((userId, channel, templateKey, title, body, dataJson, dedupeKey));
-            return Task.CompletedTask;
+            return Task.FromResult(NotificationStatus.Sent);
         }
     }
 
-    /// <summary>Gửi luôn lỗi VĨNH VIỄN (mô phỏng dispatcher chốt Failed) — đếm số lần bị gọi.</summary>
-    private sealed class FailingPermanentSender(string message) : ITransactionalNotificationSender
+    /// <summary>Gửi luôn trả Failed (dispatcher chốt lỗi vĩnh viễn) — đếm số lần bị gọi, không ném exception.</summary>
+    private sealed class FailedStatusSender : ITransactionalNotificationSender
     {
         public int Attempts { get; private set; }
 
-        public Task SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
+        public Task<NotificationStatus> SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
             string? dataJson, string? dedupeKey, CancellationToken cancellationToken = default)
         {
             Attempts++;
-            throw new NotificationSendPermanentException(message);
+            return Task.FromResult(NotificationStatus.Failed);
         }
     }
 
-    /// <summary>Gửi lỗi TẠM THỜI (exception thường — mô phỏng SMTP/SMS chớp mắt) → job phải giữ Pending.</summary>
+    /// <summary>Gửi lỗi TẠM THỜI (exception hạ tầng — mô phỏng SMTP/SMS chớp mắt) → job phải giữ Pending.</summary>
     private sealed class TransientFailingSender : ITransactionalNotificationSender
     {
-        public Task SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
+        public Task<NotificationStatus> SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
             string? dataJson, string? dedupeKey, CancellationToken cancellationToken = default)
             => throw new IOException("SMTP tạm thời không phản hồi");
     }

@@ -1,70 +1,39 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { getLotLayout } from '@/components/parking3d/lotLayouts';
-import { resolveTarget } from '@/components/parking3d/routePlanner';
 
 // Xem 3D đường đi tới ô đã đặt – tải riêng (three.js) chỉ khi tài xế mở.
 const ParkingRoute3DViewer = lazy(() => import('@/components/parking3d/ParkingRoute3DViewer'));
 import { useAppSelector, useAppDispatch } from '@/store';
 import { sendBookingConfirmedNotification } from '@/store/slices/notificationSlice';
+import { fetchVehicles } from '@/store/slices/vehicleSlice';
+import { useParkingHub, type SlotStateChangedEvent } from '@/realtime/useParkingHub';
 import { parkingApi } from '@/api/parkingApi';
 import { bookingApi } from '@/api/bookingApi';
-import type { ParkingLotDto, LotOperationalStatusDto } from '@/types/parking';
+import { paymentApi } from '@/api/paymentApi';
+import { supportApi } from '@/api/supportApi';
+import type {
+  ParkingLotDto,
+  LotOperationalStatusDto,
+  FloorLayoutDto,
+  LayoutCellDto,
+  SlotHierarchyDto,
+} from '@/types/parking';
 import type { BookingDetailDto } from '@/types/booking';
+import type { AppliedPromotionDto, VietQrPaymentDto } from '@/types/payment';
+import type { LotReviewsDto } from '@/types/support';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
+import { useParkingQuote } from '../hooks/useParkingQuote';
+import { useFromPrices } from '../hooks/useFromPrices';
+import { QuoteLines } from '../components/QuoteLines';
 
-interface SpotInfo {
-  code: string;
-  desc: string;
-  isEv: boolean;
-  status: 'available' | 'occupied' | 'selected';
-  x: string;
-  y: string;
-  badgeText: string;
-  typeText: string;
+interface FloorOption {
+  id: number;
+  name: string;
+  level: number;
+  zoneName: string;
+  isClosed: boolean;
+  slots: SlotHierarchyDto[];
 }
-
-const AVAILABLE_SPOTS: SpotInfo[] = [
-  {
-    code: 'B-02',
-    desc: 'Khu B • Vị trí VIP sát sảnh thang máy Landmark 81 • 25 mét',
-    isEv: false,
-    status: 'available',
-    x: '28%',
-    y: '38%',
-    badgeText: 'VIP Gần thang máy',
-    typeText: 'VIP Thang máy',
-  },
-  {
-    code: 'B-04',
-    desc: 'Khu B • Cạnh trụ B-12 • Sạc nhanh 120kW • Cách thang máy 45m',
-    isEv: true,
-    status: 'selected',
-    x: '38%',
-    y: '48%',
-    badgeText: 'Đã chọn (Sạc EV 120kW)',
-    typeText: 'Sạc EV 120kW',
-  },
-  {
-    code: 'B-05',
-    desc: 'Khu B • Trạm sạc EV siêu nhanh 120kW • Cạnh cổng kiểm soát • Cách thang máy 55m',
-    isEv: true,
-    status: 'available',
-    x: '52%',
-    y: '48%',
-    badgeText: 'Trống (Sạc EV)',
-    typeText: 'Sạc EV 120kW',
-  },
-  {
-    code: 'B-06',
-    desc: 'Khu B • Ô đậu tiêu chuẩn SUV/Sedan • Cạnh trụ B-14 • Cách thang máy 60m',
-    isEv: false,
-    status: 'available',
-    x: '66%',
-    y: '48%',
-    badgeText: 'Trống (SUV)',
-    typeText: 'SUV/Sedan',
-  },
-];
 
 /** Định dạng Date thành value cho input datetime-local (giờ máy). */
 const toLocalInput = (d: Date): string => {
@@ -73,6 +42,7 @@ const toLocalInput = (d: Date): string => {
 };
 
 export const LotDetailPage: React.FC = () => {
+  const vnpayEnabled = useFeatureFlag('FEATURE_VNPAY');
   const { id } = useParams<{ id: string }>();
   const lotId = id ? parseInt(id, 10) : 1;
   const navigate = useNavigate();
@@ -82,14 +52,28 @@ export const LotDetailPage: React.FC = () => {
   const { user } = useAppSelector((state) => state.auth);
   const userId = user?.id || 5;
 
+  useEffect(() => {
+    if (vehicles.length === 0) {
+      void dispatch(fetchVehicles(userId));
+    }
+  }, [dispatch, userId, vehicles.length]);
+
   const [lot, setLot] = useState<ParkingLotDto | null>(null);
-  const [selectedFloor, setSelectedFloor] = useState<'B1' | 'B2' | 'B3' | 'F1'>('B2');
-  const [selectedSpotCode, setSelectedSpotCode] = useState<string>('B-04');
-  const [hasEvService, setHasEvService] = useState<boolean>(true);
-  const [hasWashService, setHasWashService] = useState<boolean>(false);
-  const [hasInsurance] = useState<boolean>(true);
+  const [availableFloors, setAvailableFloors] = useState<FloorOption[]>([]);
+  const [selectedFloorId, setSelectedFloorId] = useState<number | null>(null);
+  const [floorLayout, setFloorLayout] = useState<FloorLayoutDto | null>(null);
+  const [isLoadingLayout, setIsLoadingLayout] = useState<boolean>(false);
+  const [selectedSpotCode, setSelectedSpotCode] = useState<string>('');
+  const [slotConflictNotice, setSlotConflictNotice] = useState<string | null>(null);
   const [bookingNote, setBookingNote] = useState<string>('');
-  const [paymentMethod, setPaymentMethod] = useState<'wallet' | 'momo' | 'card' | 'etc'>('wallet');
+  const [paymentMethod, setPaymentMethod] = useState<'gate' | 'vnpay' | 'vietqr'>('gate');
+  const [promoCodeInput, setPromoCodeInput] = useState<string>('');
+  const [appliedPromo, setAppliedPromo] = useState<AppliedPromotionDto | null>(null);
+  const [promoBusy, setPromoBusy] = useState<boolean>(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [vietQrData, setVietQrData] = useState<VietQrPaymentDto | null>(null);
+  const [paymentInitError, setPaymentInitError] = useState<string | null>(null);
+  const [lotReviews, setLotReviews] = useState<LotReviewsDto | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState<boolean>(false);
   const [notifySent, setNotifySent] = useState<boolean>(false);
   const [showStickyStepper, setShowStickyStepper] = useState<boolean>(false);
@@ -107,7 +91,7 @@ export const LotDetailPage: React.FC = () => {
   const [bookingResult, setBookingResult] = useState<BookingDetailDto | null>(null);
   const [showRoute3D, setShowRoute3D] = useState(false);
 
-  // Fetch lot info from API
+  // Fetch lot info, hierarchy & reviews from API
   useEffect(() => {
     parkingApi
       .getById(lotId)
@@ -115,7 +99,94 @@ export const LotDetailPage: React.FC = () => {
       .catch(() => {
         // Fallback default
       });
+    parkingApi
+      .getLotHierarchy(lotId)
+      .then((hierarchy) => {
+        const floors: FloorOption[] = hierarchy.zones.flatMap((z) =>
+          z.floors.map((f) => ({
+            id: f.id,
+            name: f.name,
+            level: f.level,
+            zoneName: z.name,
+            isClosed: f.isClosed || z.isClosed,
+            slots: f.slots ?? [],
+          }))
+        );
+        setAvailableFloors(floors);
+        const firstOpen = floors.find((f) => !f.isClosed) || floors[0];
+        if (firstOpen) {
+          setSelectedFloorId(firstOpen.id);
+        }
+      })
+      .catch(() => setAvailableFloors([]));
+    supportApi
+      .getLotReviews(lotId, 5)
+      .then((rev) => setLotReviews(rev))
+      .catch(() => setLotReviews(null));
   }, [lotId]);
+
+  // Fetch published 2D floor layout (fallback to floor.slots if owner hasn't published layout yet)
+  useEffect(() => {
+    if (!selectedFloorId) return;
+    let cancelled = false;
+    const loadFloorLayout = async () => {
+      setIsLoadingLayout(true);
+      try {
+        const layout = await parkingApi.getFloorLayout(selectedFloorId);
+        if (!cancelled && layout && layout.cells?.length > 0) {
+          setFloorLayout(layout);
+          const firstAvail = layout.cells.find((c) => c.type === 'slot' && c.state === 'Available' && c.code);
+          if (firstAvail?.code) {
+            setSelectedSpotCode(firstAvail.code);
+          }
+          setIsLoadingLayout(false);
+          return;
+        }
+      } catch {
+        // Fallback to hierarchy slots below
+      }
+
+      if (!cancelled) {
+        const floor = availableFloors.find((f) => f.id === selectedFloorId);
+        if (floor && floor.slots.length > 0) {
+          const maxCol = Math.max(8, ...floor.slots.map((s) => s.gridX + (s.widthCells || 1)));
+          const maxRow = Math.max(5, ...floor.slots.map((s) => s.gridY + (s.heightCells || 1)));
+          const cells: LayoutCellDto[] = floor.slots.map((s) => ({
+            x: s.gridX,
+            y: s.gridY,
+            type: 'slot',
+            code: s.code,
+            slotType: s.slotType,
+            maxVehicleType: s.maxVehicleType,
+            state: s.state,
+            widthCells: s.widthCells || 1,
+            heightCells: s.heightCells || 1,
+          }));
+          setFloorLayout({
+            floorId: floor.id,
+            floorName: floor.name,
+            level: floor.level,
+            versionNo: 1,
+            isPublished: false,
+            columns: maxCol,
+            rows: maxRow,
+            cells,
+          });
+          const firstAvail = floor.slots.find((s) => s.state === 'Available');
+          if (firstAvail) {
+            setSelectedSpotCode(firstAvail.code);
+          }
+        } else {
+          setFloorLayout(null);
+        }
+        setIsLoadingLayout(false);
+      }
+    };
+    void loadFloorLayout();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedFloorId, availableFloors]);
 
   // US-068: độ tươi dữ liệu bãi (heartbeat & stale) – tự làm mới mỗi 30 giây để cảnh báo kịp thời
   const [opStatus, setOpStatus] = useState<LotOperationalStatusDto | null>(null);
@@ -164,10 +235,83 @@ export const LotDetailPage: React.FC = () => {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  const currentSpot = AVAILABLE_SPOTS.find((s) => s.code === selectedSpotCode) || AVAILABLE_SPOTS[1];
-  // Chỉ hiện nút "Xem đường đi 3D" khi bãi có mô hình và tìm được tầng của ô đã đặt trong mô hình.
-  const route3DLayout = getLotLayout(bookingResult?.parkingLotId ?? lot?.id);
-  const canShowRoute3D = !!route3DLayout && !!resolveTarget(route3DLayout, bookingResult?.slotCode || currentSpot.code, selectedFloor);
+  const activeFloor = availableFloors.find((f) => f.id === selectedFloorId) || null;
+  const selectedFloorLabel = activeFloor ? `${activeFloor.zoneName} · ${activeFloor.name}` : 'Tầng mặc định';
+
+  // Real-time SignalR: khi có khách khác đặt/hủy ô đỗ → cập nhật màu đỏ ngay & đẩy Khách A sang ô xanh gần nhất
+  const handleSlotStateChanged = (event: SlotStateChangedEvent) => {
+    let affectedCode: string | null = null;
+    setAvailableFloors((prev) =>
+      prev.map((fl) => ({
+        ...fl,
+        slots: fl.slots.map((s) => {
+          if (s.id === event.slotId) {
+            affectedCode = s.code;
+            return { ...s, state: event.newState };
+          }
+          return s;
+        }),
+      }))
+    );
+
+    if (!affectedCode && activeFloor) {
+      const found = activeFloor.slots.find((s) => s.id === event.slotId);
+      if (found) affectedCode = found.code;
+    }
+    if (!affectedCode) return;
+
+    setFloorLayout((prev) => {
+      if (!prev) return prev;
+      const nextCells = prev.cells.map((c) =>
+        c.type === 'slot' && c.code === affectedCode ? { ...c, state: event.newState } : c
+      );
+
+      if (event.newState !== 'Available' && selectedSpotCode === affectedCode) {
+        const takenCell = nextCells.find((c) => c.type === 'slot' && c.code === affectedCode);
+        const availCells = nextCells.filter((c) => c.type === 'slot' && c.state === 'Available' && c.code);
+        if (availCells.length > 0 && takenCell) {
+          availCells.sort((a, b) => {
+            const distA = (a.x - takenCell.x) ** 2 + (a.y - takenCell.y) ** 2;
+            const distB = (b.x - takenCell.x) ** 2 + (b.y - takenCell.y) ** 2;
+            return distA - distB;
+          });
+          const nearest = availCells[0];
+          setSelectedSpotCode(nearest.code!);
+          setSlotConflictNotice(
+            `Ô ${affectedCode} vừa được khách khác đặt — hệ thống đã tự động chuyển bạn sang ô trống gần nhất: ${nearest.code}.`
+          );
+        } else {
+          setSelectedSpotCode('');
+          setSlotConflictNotice(`Ô ${affectedCode} vừa được khách khác đặt và tầng này hiện không còn ô trống.`);
+        }
+      }
+      return { ...prev, cells: nextCells };
+    });
+  };
+
+  useParkingHub(lotId, undefined, undefined, handleSlotStateChanged);
+
+  const floorSlotCells = (floorLayout?.cells ?? []).filter(
+    (c): c is LayoutCellDto & { code: string } => c.type === 'slot' && Boolean(c.code)
+  );
+  const availableFloorSpots = floorSlotCells.filter((c) => c.state === 'Available');
+  const selectedCell = floorSlotCells.find((c) => c.code === selectedSpotCode) || availableFloorSpots[0] || null;
+  const currentSpot = {
+    code: selectedCell?.code || selectedSpotCode || 'Tự động',
+    isEv: selectedCell?.slotType === 'EVCharging',
+    typeText:
+      selectedCell?.slotType === 'EVCharging'
+        ? 'Sạc EV'
+        : selectedCell?.slotType === 'Oversized'
+        ? 'Xe lớn / SUV'
+        : selectedCell?.maxVehicleType || 'Tiêu chuẩn',
+    desc: selectedCell
+      ? `${selectedFloorLabel} • Loại ô: ${selectedCell.slotType || 'Standard'} • Phù hợp: ${selectedCell.maxVehicleType || 'Mọi xe'}`
+      : `${selectedFloorLabel} • Hệ thống tự động phân bổ ô trống phù hợp khi vào cổng`,
+  };
+  // Hiện nút "Xem đường đi 3D" cho mọi bãi có lotId và mã ô hợp lệ (tự động dùng GLB nếu có, hoặc dựng 3D động từ API 2D + A*).
+  const target3DSlotCode = bookingResult?.slotCode || (currentSpot.code !== 'Tự động' ? currentSpot.code : '');
+  const canShowRoute3D = Boolean((bookingResult?.parkingLotId ?? lot?.id) && target3DSlotCode);
 
   // Default vehicle selection (from real user vehicles in Redux or fallback)
   const defaultVehicle = vehicles.find((v) => v.isDefault) || vehicles[0];
@@ -184,50 +328,78 @@ export const LotDetailPage: React.FC = () => {
     Math.ceil((new Date(endAtLocal).getTime() - new Date(startAtLocal).getTime()) / 3600000)
   );
 
-  // US-070/071: báo giá THẬT từ bảng giá của bãi (GET /api/v1/pricing/quote — PaymentService).
-  // Lỗi quote → null → fallback giá client bên dưới (không chặn UI).
-  const [quoteFinalAmount, setQuoteFinalAmount] = useState<number | null>(null);
+  // US-070/071: giá luôn từ bảng giá của bãi (PaymentService); không báo giá được thì không đặt.
+  const { quote, error: quoteError, isLoading: isQuoting } = useParkingQuote(lotId, vehicleTypeStr, startAtLocal, endAtLocal);
+  const fromPrice = useFromPrices([lotId]);
+  const promoDiscount = appliedPromo?.discountAmount ?? 0;
+  const totalAmount = quote ? Math.max(0, quote.finalAmount - promoDiscount) : null;
+  const totalLabel = totalAmount === null ? '—' : `${totalAmount.toLocaleString('vi-VN')} đ`;
+  const selectedPayment = paymentMethod === 'vnpay' && !vnpayEnabled ? 'gate' : paymentMethod;
+
+  // Mã đã áp dụng tính theo giá cũ → đổi giá thì phải áp dụng lại.
   useEffect(() => {
-    if (!startAtLocal || !endAtLocal) return;
-    const startUtc = new Date(startAtLocal).toISOString();
-    const endUtc = new Date(endAtLocal).toISOString();
-    bookingApi
-      .getQuote(lotId, vehicleTypeStr, startUtc, endUtc)
-      .then((q) => setQuoteFinalAmount(q.finalAmount))
-      .catch(() => setQuoteFinalAmount(null));
-  }, [lotId, startAtLocal, endAtLocal, vehicleTypeStr]);
+    setAppliedPromo(null);
+  }, [quote?.finalAmount]);
 
-  // Pricing calculations
-  const hourlyRate = 30000;
-  const parkingFee = quoteFinalAmount ?? hourlyRate * durationHours; // giá thật từ PaymentService, fallback theo giờ client
-  const techFee = 10000;
-  const vipDiscount = 24000; // -20%
-  const evFee = hasEvService ? 50000 : 0;
-  const washFee = hasWashService ? 80000 : 0;
-  const totalAmount = parkingFee + techFee - vipDiscount + evFee + washFee;
-
-  const handleSpotSelect = (spotCode: string) => {
-    setSelectedSpotCode(spotCode);
-    const spot = AVAILABLE_SPOTS.find((s) => s.code === spotCode);
-    if (spot) {
-      setHasEvService(spot.isEv);
+  const handleApplyPromo = async () => {
+    const code = promoCodeInput.trim();
+    if (!quote) {
+      setPromoError('Chưa có giá để áp dụng mã khuyến mãi.');
+      return;
+    }
+    if (!code) {
+      setPromoError('Vui lòng nhập mã khuyến mãi.');
+      return;
+    }
+    setPromoBusy(true);
+    setPromoError(null);
+    try {
+      const applied = await paymentApi.applyPromotion({
+        code,
+        parkingLotId: lotId,
+        originalAmount: quote.finalAmount,
+      });
+      setAppliedPromo(applied);
+    } catch (err) {
+      const axiosErr = err as { response?: { data?: { detail?: string; title?: string } } };
+      setAppliedPromo(null);
+      setPromoError(
+        axiosErr?.response?.data?.detail ||
+          axiosErr?.response?.data?.title ||
+          (err instanceof Error && err.message) ||
+          'Mã khuyến mãi không hợp lệ hoặc đã hết hạn.'
+      );
+    } finally {
+      setPromoBusy(false);
     }
   };
 
-  // US-022: xác nhận đặt chỗ → POST /api/v1/bookings (BookingService) → hiện modal vé THẬT
-  // (mã vé + QrToken từ backend) → gửi thông báo InApp "Đặt chỗ thành công" qua NotificationService.
+  const handleClearPromo = () => {
+    setAppliedPromo(null);
+    setPromoCodeInput('');
+    setPromoError(null);
+  };
+
+  const handleSpotSelect = (spotCode: string) => {
+    setSelectedSpotCode(spotCode);
+  };
+
+  // US-022 + US-032/034: xác nhận đặt chỗ → POST /api/v1/bookings → khởi tạo thanh toán nếu chọn VNPAY/VietQR
   const handleConfirmBooking = async () => {
     setBookingError(null);
+    setPaymentInitError(null);
+    setVietQrData(null);
     if (!defaultVehicle) {
       setBookingError('Vui lòng thêm xe của bạn trong mục "Xe của tôi" trước khi đặt chỗ.');
       return;
     }
-    if (new Date(endAtLocal).getTime() <= new Date(startAtLocal).getTime()) {
-      setBookingError('Giờ ra dự kiến phải sau giờ vào dự kiến.');
+    if (!quote) {
+      setBookingError(quoteError ?? 'Đang lấy giá, vui lòng thử lại sau giây lát.');
       return;
     }
 
     setBookingBusy(true);
+    const selectedSlotObj = activeFloor?.slots.find((s) => s.code === selectedSpotCode);
     try {
       const result = await bookingApi.createBooking({
         userId,
@@ -237,23 +409,36 @@ export const LotDetailPage: React.FC = () => {
         parkingLotId: lotId,
         ownerProfileId: lot?.ownerProfileId ?? 0,
         parkingLotName: lot?.name || 'Bãi đỗ xe',
-        slotCode: selectedSpotCode,
+        slotId: selectedSlotObj?.id ?? null,
+        slotCode: selectedSpotCode || undefined,
         allocationMode: 'Dynamic',
         startAtUtc: new Date(startAtLocal).toISOString(),
         endAtUtc: new Date(endAtLocal).toISOString(),
-        totalAmount,
+        promotionCode: appliedPromo?.code ?? null,
         requiresOwnerApproval: false,
+        payAtGate: selectedPayment === 'gate',
       });
       setBookingResult(result);
-      setShowSuccessModal(true);
+      if (selectedSlotObj) {
+        setFloorLayout((prev) =>
+          prev
+            ? {
+                ...prev,
+                cells: prev.cells.map((c) =>
+                  c.type === 'slot' && c.code === selectedSlotObj.code ? { ...c, state: 'Reserved' } : c
+                ),
+              }
+            : prev
+        );
+      }
 
       try {
         await dispatch(
           sendBookingConfirmedNotification({
             userId,
             parkingLotName: result.parkingLotName || (lot?.name || ''),
-            slotCode: result.slotCode || selectedSpotCode,
-            floor: `Hầm ${selectedFloor}`,
+            slotCode: result.slotCode || currentSpot.code,
+            floor: selectedFloorLabel,
             bookingCode: result.code,
           })
         ).unwrap();
@@ -261,11 +446,58 @@ export const LotDetailPage: React.FC = () => {
       } catch {
         setNotifySent(false);
       }
+
+      if (selectedPayment === 'vnpay') {
+        try {
+          const vnpay = await paymentApi.createVnpayPayment({
+            bookingId: result.id,
+            bookingCode: result.code,
+            parkingLotId: lotId,
+            ownerProfileId: lot?.ownerProfileId ?? 0,
+            userId,
+            amount: result.totalAmount,
+          });
+          window.location.href = vnpay.paymentUrl;
+          return;
+        } catch (payErr) {
+          const axiosErr = payErr as { response?: { data?: { detail?: string; title?: string } } };
+          setPaymentInitError(
+            axiosErr?.response?.data?.detail ||
+              axiosErr?.response?.data?.title ||
+              'Đã tạo booking nhưng chưa khởi tạo được cổng VNPAY — bạn có thể thanh toán lại từ Lịch sử đặt chỗ.'
+          );
+        }
+      } else if (selectedPayment === 'vietqr') {
+        try {
+          const qr = await paymentApi.createVietQrPayment({
+            bookingId: result.id,
+            bookingCode: result.code,
+            parkingLotId: lotId,
+            ownerProfileId: lot?.ownerProfileId ?? 0,
+            userId,
+            amount: result.totalAmount,
+            bankBin: '970436',
+            bankAccountNumber: '1012345678',
+            bankAccountName: 'PARKMASTER VIETNAM',
+          });
+          setVietQrData(qr);
+        } catch (payErr) {
+          const axiosErr = payErr as { response?: { data?: { detail?: string; title?: string } } };
+          setPaymentInitError(
+            axiosErr?.response?.data?.detail ||
+              axiosErr?.response?.data?.title ||
+              'Đã tạo booking nhưng chưa tạo được mã VietQR.'
+          );
+        }
+      }
+
+      setShowSuccessModal(true);
     } catch (err) {
       const axiosErr = err as { response?: { data?: { detail?: string; title?: string } } };
       setBookingError(
         axiosErr?.response?.data?.detail ||
           axiosErr?.response?.data?.title ||
+          (err instanceof Error && err.message) ||
           'Không tạo được booking — vui lòng thử lại sau.'
       );
     } finally {
@@ -326,7 +558,7 @@ export const LotDetailPage: React.FC = () => {
             <div className="flex flex-col min-w-0">
               <span className="text-xs font-bold text-blue-600 truncate">2. Chọn vị trí</span>
               <span className="text-[11px] text-blue-600 font-medium truncate">
-                Tầng Hầm {selectedFloor} • Ô {selectedSpotCode}
+                {selectedFloorLabel} • Ô {currentSpot.code}
               </span>
             </div>
           </div>
@@ -343,7 +575,7 @@ export const LotDetailPage: React.FC = () => {
             </div>
             <div className="flex flex-col min-w-0 text-left">
               <span className="text-xs font-semibold text-slate-600 truncate">3. Thanh toán</span>
-              <span className="text-[11px] text-slate-400 truncate">{totalAmount.toLocaleString('vi-VN')} đ</span>
+              <span className="text-[11px] text-slate-400 truncate">{totalLabel}</span>
             </div>
           </div>
         </div>
@@ -471,219 +703,291 @@ export const LotDetailPage: React.FC = () => {
           </div>
         </div>
 
-        {/* 4. Floor Selector Tabs */}
+        {/* 4. Floor Selector Tabs (Real Zones & Floors from ParkingService) */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-3 bg-white rounded-2xl shadow-xs border border-slate-200 mb-6">
           <div className="flex flex-wrap items-center gap-2 p-1 bg-slate-100 rounded-xl">
-            <button
-              onClick={() => setSelectedFloor('B1')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                selectedFloor === 'B1' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Tầng Hầm B1 (Kín 95%)
-            </button>
-            <button
-              onClick={() => setSelectedFloor('B2')}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5 ${
-                selectedFloor === 'B2' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-              Tầng Hầm B2 (Đang xem • 42 chỗ trống)
-            </button>
-            <button
-              onClick={() => setSelectedFloor('B3')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                selectedFloor === 'B3' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Tầng Hầm B3 (38 chỗ trống)
-            </button>
-            <button
-              onClick={() => setSelectedFloor('F1')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                selectedFloor === 'F1' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Tầng 1 (Khu VIP)
-            </button>
+            {availableFloors.length === 0 ? (
+              <span className="px-3 py-1.5 text-xs text-slate-500 font-medium">
+                Đang tải danh sách tầng...
+              </span>
+            ) : (
+              availableFloors.map((fl) => {
+                const isActive = fl.id === selectedFloorId;
+                const availCount = fl.slots.filter((s) => s.state === 'Available').length;
+                return (
+                  <button
+                    key={fl.id}
+                    type="button"
+                    disabled={fl.isClosed}
+                    onClick={() => setSelectedFloorId(fl.id)}
+                    className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                      isActive ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        fl.isClosed ? 'bg-rose-400' : availCount > 0 ? 'bg-emerald-400' : 'bg-amber-400'
+                      }`}
+                    />
+                    <span>
+                      {fl.zoneName} · {fl.name}
+                    </span>
+                    <span className={`text-[11px] ${isActive ? 'text-blue-100' : 'text-slate-400'}`}>
+                      ({fl.isClosed ? 'Đóng' : `${availCount} trống`})
+                    </span>
+                  </button>
+                );
+              })
+            )}
           </div>
 
-          <div className="flex items-center gap-4 px-3 py-1">
+          <div className="flex flex-wrap items-center gap-4 px-3 py-1">
             <div className="flex items-center gap-1.5 text-xs text-slate-500">
-              <span className="w-3 h-3 rounded-full bg-slate-300"></span>
+              <span className="w-3 h-3 rounded bg-emerald-500"></span>
               Đang trống
             </div>
             <div className="flex items-center gap-1.5 text-xs text-slate-500">
-              <span className="w-3 h-3 rounded-full bg-blue-600"></span>
+              <span className="w-3 h-3 rounded bg-blue-600"></span>
               Đang chọn
             </div>
             <div className="flex items-center gap-1.5 text-xs text-slate-500">
-              <span className="w-3 h-3 rounded-full bg-emerald-600"></span>
+              <span className="w-3 h-3 rounded bg-amber-500"></span>
               Trạm sạc EV
             </div>
             <div className="flex items-center gap-1.5 text-xs text-slate-500">
-              <span className="w-3 h-3 rounded-full bg-slate-400"></span>
-              Đã đỗ
+              <span className="w-3 h-3 rounded bg-rose-500"></span>
+              Đã đặt / Có xe
             </div>
           </div>
         </div>
 
-        {/* 5. Technical Blueprint / Parking Map Section */}
+        {/* 5. Technical Blueprint / Real 2D Floor Layout Matrix */}
         <section className="rounded-2xl bg-white p-6 shadow-md border border-slate-100 mb-10 scroll-mt-36" id="map-section">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 gap-2 border-b border-slate-100">
             <div>
               <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
                 <span className="material-symbols-outlined text-blue-600">view_quilt</span>
-                Sơ đồ Kỹ thuật Tầng Hầm B2 - Phân khu B (EV Priority)
+                Sơ đồ 2D · {selectedFloorLabel}
+                {floorLayout?.isPublished && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                    Bản vẽ v{floorLayout.versionNo}
+                  </span>
+                )}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Nhấp trực tiếp vào bất kỳ vị trí ô đỗ hoặc danh sách bên dưới để tự động cuộn xuống đặt chỗ & thanh toán
+                Dữ liệu sơ đồ &amp; trạng thái ô đỗ đồng bộ trực tiếp từ cấu hình bãi của chủ bãi
               </p>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 font-bold flex items-center gap-1.5 border border-emerald-200">
-                <span className="material-symbols-outlined text-[16px]">sensors</span> Cảm biến đỗ xe: Hoạt động tốt
+                <span className="material-symbols-outlined text-[16px]">sensors</span>
+                Trống {availableFloorSpots.length}/{floorSlotCells.length} ô
               </span>
             </div>
           </div>
 
-          {/* Blueprint Visual Canvas */}
-          <div className="relative w-full rounded-2xl overflow-hidden shadow-sm bg-slate-900 min-h-[380px] flex items-center justify-center mt-5 select-none border border-slate-800">
-            {/* SVG Background Floor Grid Blueprint */}
-            <svg className="w-full h-80 opacity-60" viewBox="0 0 1000 400" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-                  <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#334155" strokeWidth="0.8" />
-                </pattern>
-              </defs>
-              <rect width="1000" height="400" fill="url(#grid)" />
-              {/* Lane Markings */}
-              <rect x="50" y="40" width="900" height="320" rx="16" stroke="#475569" strokeWidth="2" strokeDasharray="8 8" />
-              <line x1="50" y1="200" x2="950" y2="200" stroke="#3b82f6" strokeWidth="3" strokeDasharray="12 12" />
-              {/* Parking slots visual boundaries */}
-              <rect x="180" y="80" width="120" height="90" rx="8" fill="#1e293b" stroke="#64748b" strokeWidth="1.5" />
-              <rect x="320" y="80" width="120" height="90" rx="8" fill="#1e293b" stroke="#3b82f6" strokeWidth="2" />
-              <rect x="460" y="80" width="120" height="90" rx="8" fill="#1e293b" stroke="#10b981" strokeWidth="2" />
-              <rect x="600" y="80" width="120" height="90" rx="8" fill="#1e293b" stroke="#64748b" strokeWidth="1.5" />
+          {slotConflictNotice && (
+            <div className="mt-4 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[18px] text-amber-600">swap_horiz</span>
+                <span>{slotConflictNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSlotConflictNotice(null)}
+                className="text-amber-600 hover:text-amber-900 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+          )}
 
-              <rect x="180" y="230" width="120" height="90" rx="8" fill="#1e293b" stroke="#475569" strokeWidth="1" />
-              <rect x="320" y="230" width="120" height="90" rx="8" fill="#1e293b" stroke="#475569" strokeWidth="1" />
-              <rect x="460" y="230" width="120" height="90" rx="8" fill="#1e293b" stroke="#475569" strokeWidth="1" />
-              <rect x="600" y="230" width="120" height="90" rx="8" fill="#1e293b" stroke="#475569" strokeWidth="1" />
+          {/* 2D Matrix Visual Canvas */}
+          <div className="w-full rounded-2xl overflow-auto bg-slate-900 min-h-[320px] p-5 flex items-center justify-center mt-5 select-none border border-slate-800">
+            {isLoadingLayout ? (
+              <div className="py-16 text-center text-xs text-slate-300 space-y-2">
+                <span className="material-symbols-outlined text-[32px] text-blue-400 animate-spin">progress_activity</span>
+                <p>Đang tải sơ đồ 2D của tầng từ hệ thống...</p>
+              </div>
+            ) : floorLayout && floorLayout.cells.length > 0 ? (
+              <div
+                className="grid gap-2 p-2"
+                style={{
+                  gridTemplateColumns: `repeat(${floorLayout.columns}, minmax(52px, 1fr))`,
+                  gridTemplateRows: `repeat(${floorLayout.rows}, minmax(52px, 1fr))`,
+                }}
+              >
+                {floorLayout.cells.map((cell, idx) => {
+                  const posStyle: React.CSSProperties = {
+                    gridColumn: `${cell.x + 1} / span ${cell.widthCells || 1}`,
+                    gridRow: `${cell.y + 1} / span ${cell.heightCells || 1}`,
+                  };
 
-              <text x="500" y="215" fill="#94a3b8" fontSize="12" fontFamily="sans-serif" textAnchor="middle" letterSpacing="4">
-                LÀN XE LƯU THÔNG KHU B (CHIỀU CAO TỐI ĐA 2.2M)
-              </text>
-            </svg>
-
-            {/* Interactive Pins */}
-            {AVAILABLE_SPOTS.map((spot) => {
-              const isSelected = selectedSpotCode === spot.code;
-              return (
-                <button
-                  key={spot.code}
-                  style={{ top: spot.y, left: spot.x }}
-                  onClick={() => handleSpotSelect(spot.code)}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer group focus:outline-hidden transition-transform duration-200 z-20 ${
-                    isSelected ? 'scale-110 z-30' : 'hover:scale-105'
-                  }`}
-                  title={`Nhấp để chọn ${spot.code}`}
-                  type="button"
-                >
-                  <div
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold shadow-lg flex items-center gap-1.5 transition-all ${
-                      isSelected
-                        ? 'bg-blue-600 text-white ring-4 ring-blue-400/40 shadow-blue-500/50'
-                        : spot.isEv
-                        ? 'bg-emerald-600 text-white ring-2 ring-emerald-300'
-                        : 'bg-white text-slate-800 ring-1 ring-slate-300 hover:bg-blue-50'
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-[15px]">
-                      {isSelected ? 'local_parking' : spot.isEv ? 'electric_car' : 'check_circle'}
-                    </span>
-                    <span>{isSelected ? `Vị trí ${spot.code} (Đã chọn)` : `${spot.code} (${spot.typeText})`}</span>
-                    {isSelected && <span className="material-symbols-outlined text-[14px]">arrow_forward</span>}
-                  </div>
-                  <div
-                    className={`relative w-5 h-5 rounded-full flex items-center justify-center mt-1 ${
-                      isSelected ? 'bg-blue-400/40 animate-pulse' : 'bg-white/30'
-                    }`}
-                  >
-                    <div
-                      className={`w-2.5 h-2.5 rounded-full ${
-                        isSelected ? 'bg-blue-500' : spot.isEv ? 'bg-emerald-500' : 'bg-slate-300'
-                      }`}
-                    ></div>
-                  </div>
-                </button>
-              );
-            })}
+                  if (cell.type === 'road') {
+                    return (
+                      <div
+                        key={`${cell.x}-${cell.y}-${idx}`}
+                        style={posStyle}
+                        className="min-w-12 min-h-12 rounded bg-slate-800/80 border border-dashed border-slate-700 flex items-center justify-center text-[10px] font-mono text-slate-500"
+                      >
+                        ══
+                      </div>
+                    );
+                  }
+                  if (cell.type === 'entry') {
+                    return (
+                      <div
+                        key={`${cell.x}-${cell.y}-${idx}`}
+                        style={posStyle}
+                        className="min-w-12 min-h-12 rounded bg-blue-900/60 border border-blue-500/60 flex items-center justify-center text-[10px] font-bold text-blue-200 gap-0.5"
+                      >
+                        <span>VÀO</span>
+                        <span className="material-symbols-outlined text-[12px]">east</span>
+                      </div>
+                    );
+                  }
+                  if (cell.type === 'exit') {
+                    return (
+                      <div
+                        key={`${cell.x}-${cell.y}-${idx}`}
+                        style={posStyle}
+                        className="min-w-12 min-h-12 rounded bg-rose-900/60 border border-rose-500/60 flex items-center justify-center text-[10px] font-bold text-rose-200 gap-0.5"
+                      >
+                        <span className="material-symbols-outlined text-[12px]">east</span>
+                        <span>RA</span>
+                      </div>
+                    );
+                  }
+                  if (cell.type === 'wall' || cell.type === 'pillar') {
+                    return (
+                      <div
+                        key={`${cell.x}-${cell.y}-${idx}`}
+                        style={posStyle}
+                        className="min-w-12 min-h-12 rounded bg-slate-700/80 border border-slate-600 flex items-center justify-center text-[9px] text-slate-400 font-bold"
+                      >
+                        {cell.type === 'pillar' ? 'CỘT' : ''}
+                      </div>
+                    );
+                  }
+                  if (cell.type === 'slot' && cell.code) {
+                    const isSelected = selectedSpotCode === cell.code;
+                    const isAvailable = cell.state === 'Available';
+                    const isEv = cell.slotType === 'EVCharging';
+                    return (
+                      <button
+                        key={`${cell.code}-${idx}`}
+                        type="button"
+                        style={posStyle}
+                        disabled={!isAvailable}
+                        onClick={() => handleSpotSelect(cell.code!)}
+                        title={
+                          isAvailable
+                            ? `Chọn ô ${cell.code} (${cell.slotType || 'Standard'})`
+                            : `Ô ${cell.code} (${cell.state || 'Không trống'})`
+                        }
+                        className={`min-w-12 min-h-12 rounded-lg flex flex-col items-center justify-center text-center transition-all border font-bold text-[10.5px] relative ${
+                          isSelected
+                            ? 'bg-blue-600 text-white border-blue-400 shadow-lg scale-105 ring-2 ring-blue-300 z-10 cursor-pointer'
+                            : isAvailable
+                            ? 'bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-200 border-emerald-500/60 cursor-pointer'
+                            : 'bg-rose-500/25 text-rose-200 border-rose-500/75 cursor-not-allowed'
+                        }`}
+                      >
+                        <span>{cell.code}</span>
+                        {isEv && (
+                          <span className="material-symbols-outlined text-[11px] text-amber-400 absolute top-0.5 right-0.5">
+                            bolt
+                          </span>
+                        )}
+                        {!isAvailable && (
+                          <span className="material-symbols-outlined text-[12px] opacity-70">directions_car</span>
+                        )}
+                      </button>
+                    );
+                  }
+                  return <div key={`${cell.x}-${cell.y}-${idx}`} style={posStyle} className="min-w-12 min-h-12" />;
+                })}
+              </div>
+            ) : (
+              <div className="py-12 text-center text-xs text-slate-400 space-y-1">
+                <span className="material-symbols-outlined text-[32px] text-slate-500">grid_off</span>
+                <p>Chủ bãi chưa xuất bản sơ đồ 2D cho tầng này.</p>
+                <p className="text-[11px] text-slate-500">Bạn vẫn có thể đặt chỗ ở bên dưới (hệ thống tự động phân bổ ô trống).</p>
+              </div>
+            )}
           </div>
 
-          {/* 6. Quick Selection Cards (Danh sách ô trống gợi ý) */}
+          {/* 6. Quick Selection Cards (Danh sách ô trống gợi ý từ API thật) */}
           <div className="mt-6 flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                Danh sách ô trống gợi ý (Nhấp để chọn & cuộn xuống thanh toán)
+                Ô trống gợi ý trên tầng ({availableFloorSpots.length} ô khả dụng)
               </span>
               <span className="text-xs text-blue-600 flex items-center gap-1 font-semibold">
                 <span className="material-symbols-outlined text-[15px]">touch_app</span> Chạm vào ô để chọn
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              {AVAILABLE_SPOTS.map((spot) => {
-                const isSelected = selectedSpotCode === spot.code;
-                return (
-                  <div
-                    key={spot.code}
-                    onClick={() => handleSpotSelect(spot.code)}
-                    className={`p-4 rounded-xl cursor-pointer transition-all duration-200 group shadow-xs flex flex-col justify-between ${
-                      isSelected
-                        ? 'border-2 border-blue-600 bg-blue-50/60 ring-2 ring-blue-100'
-                        : 'border border-slate-200 bg-white hover:border-blue-400 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <span
-                          className={`px-2.5 py-0.5 rounded font-bold text-sm ${
-                            isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-800'
-                          }`}
-                        >
-                          {spot.code}
-                        </span>
-                        {spot.isEv ? (
-                          <span className="text-emerald-700 font-semibold text-xs flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px]">bolt</span> Sạc EV 120kW
-                          </span>
-                        ) : (
-                          <span className="text-slate-500 font-semibold text-xs flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px]">check_circle</span> Trống
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-500">{spot.desc}</p>
-                    </div>
-
+            {availableFloorSpots.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                Hiện chưa có ô trống cụ thể hiển thị trên tầng này — hệ thống sẽ tự động phân bổ ô trống khi bạn xác nhận đặt chỗ.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {availableFloorSpots.slice(0, 8).map((spot) => {
+                  const isSelected = selectedSpotCode === spot.code;
+                  const isEv = spot.slotType === 'EVCharging';
+                  return (
                     <div
-                      className={`mt-3 pt-2.5 border-t flex items-center justify-between text-xs font-bold ${
+                      key={spot.code}
+                      onClick={() => handleSpotSelect(spot.code)}
+                      className={`p-4 rounded-xl cursor-pointer transition-all duration-200 group shadow-xs flex flex-col justify-between ${
                         isSelected
-                          ? 'border-blue-200 text-blue-600'
-                          : 'border-slate-100 text-slate-500 group-hover:text-blue-600'
+                          ? 'border-2 border-blue-600 bg-blue-50/60 ring-2 ring-blue-100'
+                          : 'border border-slate-200 bg-white hover:border-blue-400 hover:bg-slate-50'
                       }`}
                     >
-                      <span>{isSelected ? 'Vị trí đang chọn' : 'Chọn & Đặt chỗ'}</span>
-                      <span className="material-symbols-outlined text-[16px] group-hover:translate-x-1 transition-transform">
-                        south
-                      </span>
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <span
+                            className={`px-2.5 py-0.5 rounded font-bold text-sm ${
+                              isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-800'
+                            }`}
+                          >
+                            {spot.code}
+                          </span>
+                          {isEv ? (
+                            <span className="text-emerald-700 font-semibold text-xs flex items-center gap-1">
+                              <span className="material-symbols-outlined text-[14px]">bolt</span> Sạc EV
+                            </span>
+                          ) : (
+                            <span className="text-slate-500 font-semibold text-xs flex items-center gap-1">
+                              <span className="material-symbols-outlined text-[14px]">check_circle</span> Trống
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          {selectedFloorLabel} • {spot.maxVehicleType || 'Tiêu chuẩn'}
+                        </p>
+                      </div>
+
+                      <div
+                        className={`mt-3 pt-2.5 border-t flex items-center justify-between text-xs font-bold ${
+                          isSelected
+                            ? 'border-blue-200 text-blue-600'
+                            : 'border-slate-100 text-slate-500 group-hover:text-blue-600'
+                        }`}
+                      >
+                        <span>{isSelected ? 'Vị trí đang chọn' : 'Chọn & Đặt chỗ'}</span>
+                        <span className="material-symbols-outlined text-[16px] group-hover:translate-x-1 transition-transform">
+                          south
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Selected Spot Summary Banner */}
@@ -727,7 +1031,7 @@ export const LotDetailPage: React.FC = () => {
                   Hoàn tất thông tin đặt chỗ & Thanh toán cho vị trí đã chọn
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Vị trí đang chọn: <strong className="text-blue-600 font-bold">{currentSpot.code} (Hầm {selectedFloor})</strong> • Hệ thống tự động mở barrier bằng biển số xe
+                  Vị trí đang chọn: <strong className="text-blue-600 font-bold">{currentSpot.code} ({selectedFloorLabel})</strong> • Hệ thống tự động mở barrier bằng biển số xe
                 </p>
               </div>
             </div>
@@ -828,76 +1132,6 @@ export const LotDetailPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* 7c. Dịch vụ tiện ích cộng thêm */}
-              <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-200">
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 mb-4">
-                  <span className="material-symbols-outlined text-blue-600 text-[20px]">tune</span>
-                  Dịch vụ tiện ích cộng thêm
-                </h3>
-
-                <div className="flex flex-col gap-3">
-                  {/* Service 1: EV Fast-charge */}
-                  <label className="flex items-center justify-between p-4 rounded-xl bg-slate-50 hover:bg-slate-100 cursor-pointer transition-colors border border-slate-200">
-                    <div className="flex items-center gap-3.5">
-                      <input
-                        type="checkbox"
-                        checked={hasEvService}
-                        onChange={(e) => setHasEvService(e.target.checked)}
-                        className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
-                      />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-slate-900">
-                            Sạc pin xe điện Fast-charge DC 120kW (Trụ {currentSpot.code})
-                          </span>
-                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                            Tự ngắt an toàn
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-500">Công suất tối đa 120kW, sạc từ 20% lên 80% chỉ trong 35 phút</p>
-                      </div>
-                    </div>
-                    <span className="text-sm font-bold text-blue-600 whitespace-nowrap">+50.000 đ</span>
-                  </label>
-
-                  {/* Service 2: Car wash */}
-                  <label className="flex items-center justify-between p-4 rounded-xl bg-slate-50 hover:bg-slate-100 cursor-pointer transition-colors border border-slate-200">
-                    <div className="flex items-center gap-3.5">
-                      <input
-                        type="checkbox"
-                        checked={hasWashService}
-                        onChange={(e) => setHasWashService(e.target.checked)}
-                        className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
-                      />
-                      <div>
-                        <span className="text-sm font-bold text-slate-900">Rửa xe bọt tuyết & Hút bụi nội thất VIP</span>
-                        <p className="text-xs text-slate-500">Kỹ thuật viên phục vụ tận ô đỗ xe {currentSpot.code} trước giờ hẹn</p>
-                      </div>
-                    </div>
-                    <span className="text-sm font-bold text-slate-900 whitespace-nowrap">+80.000 đ</span>
-                  </label>
-
-                  {/* Service 3: Insurance */}
-                  <label className="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="flex items-center gap-3.5">
-                      <input
-                        type="checkbox"
-                        checked={hasInsurance}
-                        readOnly
-                        className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
-                      />
-                      <div>
-                        <span className="text-sm font-bold text-slate-900">
-                          Bảo hiểm trầy xước & rủi ro bãi đỗ ParkMaster Care
-                        </span>
-                        <p className="text-xs text-slate-500">Đền bù 100% rủi ro trầy xước với hệ thống AI giám sát 360° liên tục</p>
-                      </div>
-                    </div>
-                    <span className="text-sm font-bold text-emerald-700 whitespace-nowrap">0 đ (VIP Miễn phí)</span>
-                  </label>
-                </div>
-              </div>
-
               {/* 7d. Ghi chú điều phối */}
               <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-200">
                 <label className="text-base font-bold text-slate-900 flex items-center gap-2 mb-3">
@@ -911,6 +1145,41 @@ export const LotDetailPage: React.FC = () => {
                   rows={3}
                   className="w-full px-4 py-3 rounded-xl bg-slate-50 text-slate-900 placeholder:text-slate-400 border border-slate-200 focus:outline-hidden focus:border-blue-600 focus:bg-white transition-colors text-sm resize-none"
                 />
+              </div>
+
+              {/* 7d. Đánh giá từ tài xế (GET /api/v1/reviews?parkingLotId=...) */}
+              <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-200">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <span className="material-symbols-outlined text-amber-500 text-[20px]">star</span>
+                    Đánh giá từ tài xế
+                  </h3>
+                  {lotReviews && lotReviews.reviewCount > 0 && (
+                    <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-bold border border-amber-200">
+                      {lotReviews.averageRating.toFixed(1)} ★ ({lotReviews.reviewCount} lượt)
+                    </span>
+                  )}
+                </div>
+                {!lotReviews || lotReviews.latest.length === 0 ? (
+                  <p className="text-xs text-slate-500">Chưa có đánh giá nào cho bãi đỗ này.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {lotReviews.latest.map((rev) => (
+                      <div key={rev.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-800">{rev.reviewerName}</span>
+                          <span className="text-amber-500 font-bold">{'★'.repeat(rev.rating)}</span>
+                        </div>
+                        {rev.comment && <p className="text-slate-600">{rev.comment}</p>}
+                        {rev.ownerReply && (
+                          <div className="mt-1.5 pl-3 border-l-2 border-blue-400 text-[11px] text-slate-600">
+                            <strong className="text-blue-700">Phản hồi từ bãi:</strong> {rev.ownerReply}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -932,7 +1201,7 @@ export const LotDetailPage: React.FC = () => {
                     </div>
                     <div>
                       <span className="text-xs font-bold text-slate-900">
-                        Vị trí {currentSpot.code} • Hầm {selectedFloor}
+                        Vị trí {currentSpot.code} • {selectedFloorLabel}
                       </span>
                       <p className="text-[11px] text-slate-500">{lot?.name || 'Landmark 81 Garage'}</p>
                     </div>
@@ -946,143 +1215,146 @@ export const LotDetailPage: React.FC = () => {
                 <div className="flex flex-col gap-2.5 text-xs pt-2">
                   <div className="flex items-center justify-between text-slate-500">
                     <span>Đơn giá gửi</span>
-                    <span className="text-slate-900 font-semibold">{hourlyRate.toLocaleString('vi-VN')} đ/h</span>
+                    <span className="text-slate-900 font-semibold">{fromPrice(lotId)}</span>
                   </div>
-                  <div className="flex items-center justify-between text-slate-500">
-                    <span>Tạm tính 4 giờ gửi xe</span>
-                    <span className="text-slate-900 font-semibold">{parkingFee.toLocaleString('vi-VN')} đ</span>
-                  </div>
-                  <div className="flex items-center justify-between text-slate-500">
-                    <span>Phí công nghệ ANPR & IoT</span>
-                    <span className="text-slate-900 font-semibold">{techFee.toLocaleString('vi-VN')} đ</span>
-                  </div>
-                  <div className="flex items-center justify-between text-emerald-700 font-medium">
-                    <span className="flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[15px]">stars</span>
-                      Chiết khấu VIP (-20%)
-                    </span>
-                    <span className="font-bold">-{vipDiscount.toLocaleString('vi-VN')} đ</span>
-                  </div>
-                  {hasEvService && (
-                    <div className="flex items-center justify-between text-slate-500">
-                      <span>Dịch vụ sạc xe EV Fast (120kW)</span>
-                      <span className="text-slate-900 font-semibold">+{evFee.toLocaleString('vi-VN')} đ</span>
-                    </div>
+                  {isQuoting && <p className="text-slate-500">Đang lấy giá cho khung giờ đã chọn…</p>}
+                  {quoteError && (
+                    <p role="alert" className="text-rose-700 font-semibold">{quoteError}</p>
                   )}
-                  {hasWashService && (
-                    <div className="flex items-center justify-between text-slate-500">
-                      <span>Rửa xe bọt tuyết & Hút bụi</span>
-                      <span className="text-slate-900 font-semibold">+{washFee.toLocaleString('vi-VN')} đ</span>
-                    </div>
-                  )}
+                  {quote && <QuoteLines quote={quote} />}
                 </div>
 
                 <div className="h-px w-full bg-slate-200 my-1"></div>
 
+                {/* Promotion Code */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] uppercase font-bold text-slate-400">Mã khuyến mãi</span>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={promoCodeInput}
+                      onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
+                      disabled={Boolean(appliedPromo)}
+                      placeholder="Nhập mã giảm giá..."
+                      className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-slate-50 focus:outline-hidden focus:ring-2 focus:ring-blue-600/20"
+                    />
+                    {appliedPromo ? (
+                      <button
+                        type="button"
+                        onClick={handleClearPromo}
+                        className="px-3 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300 cursor-pointer"
+                      >
+                        Gỡ
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={promoBusy}
+                        onClick={handleApplyPromo}
+                        className="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                      >
+                        {promoBusy ? '…' : 'Áp dụng'}
+                      </button>
+                    )}
+                  </div>
+                  {appliedPromo && (
+                    <div className="flex items-center justify-between text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5 font-semibold">
+                      <span>{appliedPromo.name} ({appliedPromo.code})</span>
+                      <span>-{appliedPromo.discountAmount.toLocaleString('vi-VN')} đ</span>
+                    </div>
+                  )}
+                  {promoError && (
+                    <span className="text-[11px] text-rose-600 font-medium">{promoError}</span>
+                  )}
+                </div>
+
                 {/* Total */}
                 <div className="flex items-baseline justify-between">
                   <span className="text-sm font-bold text-slate-900">TỔNG THANH TOÁN:</span>
-                  <span className="text-2xl font-extrabold text-blue-600 tracking-tight">
-                    {totalAmount.toLocaleString('vi-VN')} đ
+                  <span className="text-2xl font-extrabold text-rose-600 tracking-tight">
+                    {totalLabel}
                   </span>
                 </div>
 
                 {/* Payment Methods */}
                 <div className="flex flex-col gap-2 pt-1">
                   <span className="text-[11px] uppercase font-bold text-slate-400">Phương thức thanh toán</span>
-                  
-                  <label
-                    onClick={() => setPaymentMethod('wallet')}
-                    className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-colors border ${
-                      paymentMethod === 'wallet' ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600' : 'bg-slate-50 border-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="radio"
-                        name="paymethod"
-                        checked={paymentMethod === 'wallet'}
-                        onChange={() => setPaymentMethod('wallet')}
-                        className="w-4 h-4 text-blue-600 focus:ring-blue-500"
-                      />
-                      <span className="text-xs font-bold text-slate-900">Ví ParkMaster Pay</span>
-                    </div>
-                    <span className="text-[11px] text-emerald-700 font-bold">Số dư: 2.450.000đ</span>
-                  </label>
 
                   <label
-                    onClick={() => setPaymentMethod('momo')}
+                    onClick={() => setPaymentMethod('gate')}
                     className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-colors border ${
-                      paymentMethod === 'momo' ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600' : 'bg-slate-50 border-slate-200'
+                      selectedPayment === 'gate' ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600' : 'bg-slate-50 border-slate-200'
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <input
                         type="radio"
                         name="paymethod"
-                        checked={paymentMethod === 'momo'}
-                        onChange={() => setPaymentMethod('momo')}
+                        checked={selectedPayment === 'gate'}
+                        onChange={() => setPaymentMethod('gate')}
                         className="w-4 h-4 text-blue-600 focus:ring-blue-500"
                       />
-                      <span className="text-xs font-medium text-slate-900">MoMo / VNPay QR</span>
+                      <span className="text-xs font-bold text-slate-900">Trả tại cổng khi ra bãi (Pay at Gate)</span>
+                    </div>
+                    <span className="material-symbols-outlined text-emerald-600 text-[18px]">local_atm</span>
+                  </label>
+
+                  {vnpayEnabled && (
+                  <label
+                    onClick={() => setPaymentMethod('vnpay')}
+                    className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-colors border ${
+                      paymentMethod === 'vnpay' ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="paymethod"
+                        checked={paymentMethod === 'vnpay'}
+                        onChange={() => setPaymentMethod('vnpay')}
+                        className="w-4 h-4 text-blue-600 focus:ring-blue-500"
+                      />
+                      <span className="text-xs font-medium text-slate-900">Cổng thanh toán VNPAY-QR</span>
+                    </div>
+                    <span className="material-symbols-outlined text-blue-600 text-[18px]">payments</span>
+                  </label>
+                  )}
+
+                  <label
+                    onClick={() => setPaymentMethod('vietqr')}
+                    className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-colors border ${
+                      paymentMethod === 'vietqr' ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="paymethod"
+                        checked={paymentMethod === 'vietqr'}
+                        onChange={() => setPaymentMethod('vietqr')}
+                        className="w-4 h-4 text-blue-600 focus:ring-blue-500"
+                      />
+                      <span className="text-xs font-medium text-slate-900">Chuyển khoản nhanh VietQR</span>
                     </div>
                     <span className="material-symbols-outlined text-slate-500 text-[18px]">qr_code_2</span>
-                  </label>
-
-                  <label
-                    onClick={() => setPaymentMethod('card')}
-                    className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-colors border ${
-                      paymentMethod === 'card' ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600' : 'bg-slate-50 border-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="radio"
-                        name="paymethod"
-                        checked={paymentMethod === 'card'}
-                        onChange={() => setPaymentMethod('card')}
-                        className="w-4 h-4 text-blue-600 focus:ring-blue-500"
-                      />
-                      <span className="text-xs font-medium text-slate-900">Thẻ Visa / MasterCard</span>
-                    </div>
-                    <span className="material-symbols-outlined text-slate-500 text-[18px]">credit_card</span>
-                  </label>
-
-                  <label
-                    onClick={() => setPaymentMethod('etc')}
-                    className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-colors border ${
-                      paymentMethod === 'etc' ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600' : 'bg-slate-50 border-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="radio"
-                        name="paymethod"
-                        checked={paymentMethod === 'etc'}
-                        onChange={() => setPaymentMethod('etc')}
-                        className="w-4 h-4 text-blue-600 focus:ring-blue-500"
-                      />
-                      <span className="text-xs font-medium text-slate-900">Ví VETC / ePass ETC</span>
-                    </div>
-                    <span className="material-symbols-outlined text-slate-500 text-[18px]">toll</span>
                   </label>
                 </div>
 
                 {/* CTA Button (AC3: Disable khi bãi không khả dụng / đang xử lý) */}
                 <button
                   type="button"
-                  disabled={bookingBusy || lot?.canBook === false}
+                  disabled={bookingBusy || lot?.canBook === false || !quote}
                   onClick={handleConfirmBooking}
                   className={`w-full py-4 rounded-xl font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2 mt-2 ${
                     lot?.canBook === false
                       ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
                       : bookingBusy
-                        ? 'bg-blue-400 text-white cursor-wait shadow-none'
-                        : 'bg-blue-600 text-white hover:bg-blue-700 shadow-blue-500/20 cursor-pointer'
+                        ? 'bg-rose-400 text-white cursor-wait shadow-none'
+                        : 'bg-rose-600 text-white hover:bg-rose-700 shadow-rose-500/20 cursor-pointer'
                   }`}
                 >
                   <span className="material-symbols-outlined text-[20px]">{lot?.canBook === false ? 'block' : bookingBusy ? 'hourglass_top' : 'lock'}</span>
-                  <span>{lot?.canBook === false ? 'Tạm ngừng nhận đặt chỗ' : bookingBusy ? 'Đang tạo booking...' : `Xác nhận & Thanh toán (${totalAmount.toLocaleString('vi-VN')}đ)`}</span>
+                  <span>{lot?.canBook === false ? 'Tạm ngừng nhận đặt chỗ' : bookingBusy ? 'Đang tạo booking...' : `Xác nhận & Thanh toán (${totalLabel})`}</span>
                 </button>
 
                 {bookingError && (
@@ -1126,7 +1398,7 @@ export const LotDetailPage: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Vị trí đỗ:</span>
-                <span className="font-bold text-emerald-600">Ô {bookingResult?.slotCode || currentSpot.code} (Hầm {selectedFloor})</span>
+                <span className="font-bold text-emerald-600">Ô {bookingResult?.slotCode || currentSpot.code} ({selectedFloorLabel})</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Thời gian:</span>
@@ -1134,7 +1406,9 @@ export const LotDetailPage: React.FC = () => {
               </div>
               <div className="flex justify-between border-t pt-2">
                 <span className="text-slate-500">Tổng thanh toán:</span>
-                <span className="font-extrabold text-blue-600">{totalAmount.toLocaleString('vi-VN')} đ</span>
+                <span className="font-extrabold text-blue-600">
+                  {bookingResult ? `${bookingResult.totalAmount.toLocaleString('vi-VN')} đ` : totalLabel}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Giữ chỗ đến:</span>
@@ -1157,6 +1431,24 @@ export const LotDetailPage: React.FC = () => {
               </div>
             )}
 
+            {vietQrData && (
+              <div className="w-full p-3.5 rounded-xl bg-blue-50 border border-blue-200 mb-4 flex flex-col items-center gap-2 text-xs">
+                <span className="font-bold text-blue-900">Quét mã VietQR để hoàn tất thanh toán</span>
+                <img src={vietQrData.qrImageUrl} alt="VietQR" className="w-40 h-40 rounded-lg border border-white shadow-xs bg-white" />
+                <div className="w-full text-left space-y-0.5 text-[11px] text-slate-700">
+                  <div>Ngân hàng: <strong>{vietQrData.bankAccountName}</strong> ({vietQrData.bankAccountNumber})</div>
+                  <div>Nội dung CK: <strong className="font-mono text-blue-700">{vietQrData.transferContent}</strong></div>
+                  <div>Số tiền: <strong className="text-blue-700">{vietQrData.amount.toLocaleString('vi-VN')} đ</strong></div>
+                </div>
+              </div>
+            )}
+
+            {paymentInitError && (
+              <div className="w-full px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold mb-4 text-left">
+                {paymentInitError}
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row gap-2.5 w-full">
               <button
                 type="button"
@@ -1164,13 +1456,13 @@ export const LotDetailPage: React.FC = () => {
                   navigate(
                     `/driver/payment-result?code=${encodeURIComponent(
                       bookingResult?.code || ''
-                    )}&method=${paymentMethod}&amount=${totalAmount}&status=success`
+                    )}`
                   )
                 }
                 className="flex-1 py-3 rounded-xl bg-blue-600 text-white font-bold text-xs hover:bg-blue-700 transition-colors shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[18px]">receipt_long</span>
-                <span>Xem Biên nhận & Vé QR (UI-12)</span>
+                <span>Xem Biên nhận & Hóa đơn</span>
               </button>
               <button
                 type="button"
@@ -1199,7 +1491,7 @@ export const LotDetailPage: React.FC = () => {
           <ParkingRoute3DViewer
             lotId={bookingResult?.parkingLotId ?? lot?.id ?? 0}
             slotCode={bookingResult?.slotCode || currentSpot.code}
-            floorHint={selectedFloor}
+            floorHint={activeFloor?.name}
             lotName={bookingResult?.parkingLotName || lot?.name}
             onClose={() => setShowRoute3D(false)}
           />

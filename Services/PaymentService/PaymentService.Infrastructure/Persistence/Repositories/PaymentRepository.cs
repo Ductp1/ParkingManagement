@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ParkingManagement.SharedKernel.Domain;
+using ParkingManagement.SharedKernel.Exceptions;
 using PaymentService.Application.Interfaces;
 using PaymentService.Domain.Entities;
 using PaymentService.Infrastructure.Persistence;
@@ -56,8 +57,18 @@ public sealed class PaymentRepository(PaymentDbContext db) : IPaymentRepository
             await db.Set<OutboxMessage>().AddAsync(outboxMessage, cancellationToken);
         }
 
-        // 4. Xác nhận toàn bộ thay đổi xuống PostgreSQL pm_payment
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            // 4. Xác nhận toàn bộ thay đổi xuống PostgreSQL pm_payment
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Chặn xung đột khi vnpay-return và vnpay-ipn cập nhật cùng 1 Payment tại cùng thời điểm
+            throw new ConflictException(
+                "Trạng thái giao dịch thanh toán vừa được cập nhật bởi luồng callback khác.",
+                "PAYMENT_CALLBACK_CONFLICT");
+        }
     }
 }
 

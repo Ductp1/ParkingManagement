@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { tr } from '@/i18n';
 import { AdminIcon } from './AdminIcon';
 import { ADMIN_ICONS } from './adminIcons';
-import { FutureTag } from './FutureTag';
 import { formatNumber } from '../utils/format';
 import { animate, motionMs, motionPx, motionVar } from '../utils/motion';
 
@@ -27,15 +27,14 @@ interface FieldShellProps {
   label: string;
   htmlFor: string;
   required?: boolean;
-  future?: boolean;
   counter?: string;
   helper?: string;
   error?: string | null;
   children: React.ReactNode;
 }
 
-/** Khung chung của Input/Select/Textarea/Date (Figma): nhãn body/strong (+ * + Future), hộp 32px, message body/small. */
-const FieldShell: React.FC<FieldShellProps> = ({ label, htmlFor, required, future, counter, helper, error, children }) => {
+/** Khung chung của Input/Select/Textarea/Date (Figma): nhãn body/strong (+ *), hộp 32px, message body/small. */
+const FieldShell: React.FC<FieldShellProps> = ({ label, htmlFor, required, counter, helper, error, children }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   useShakeOnError(rootRef, error);
   return (
@@ -45,7 +44,6 @@ const FieldShell: React.FC<FieldShellProps> = ({ label, htmlFor, required, futur
           {label}
         </label>
         {required && <span className="adm-type-body-strong text-(--admin-status-danger)">*</span>}
-        {future && <FutureTag />}
         {counter && <span className="adm-type-body-small ml-auto text-(--admin-text-secondary)">{counter}</span>}
       </div>
       {children}
@@ -82,19 +80,18 @@ interface TextFieldProps {
   placeholder?: string;
   helper?: string;
   error?: string | null;
-  type?: 'text' | 'number' | 'email';
+  type?: 'text' | 'number' | 'email' | 'date';
   readOnly?: boolean;
   disabled?: boolean;
   maxLength?: number;
-  future?: boolean;
   suffix?: string;
 }
 
 /** Shell/Input – Default / Focus / Error / Disabled / Read-only. */
-export const TextField: React.FC<TextFieldProps> = ({ label, value, onChange, required, placeholder, helper, error, type = 'text', readOnly, disabled, maxLength, future, suffix }) => {
+export const TextField: React.FC<TextFieldProps> = ({ label, value, onChange, required, placeholder, helper, error, type = 'text', readOnly, disabled, maxLength, suffix }) => {
   const id = useId();
   return (
-    <FieldShell label={label} htmlFor={id} required={required} helper={helper} error={error} future={future}>
+    <FieldShell label={label} htmlFor={id} required={required} helper={helper} error={error}>
       <div className="relative flex">
         <input
           id={id}
@@ -172,7 +169,7 @@ interface SelectFieldProps {
 }
 
 /** Shell/Select – native select trong hộp 32px + chevron. */
-export const SelectField: React.FC<SelectFieldProps> = ({ label, value, onChange, options, required, placeholder = 'Select…', helper, error, disabled }) => {
+export const SelectField: React.FC<SelectFieldProps> = ({ label, value, onChange, options, required, placeholder = tr('Select…'), helper, error, disabled }) => {
   const id = useId();
   return (
     <FieldShell label={label} htmlFor={id} required={required} helper={helper} error={error}>
@@ -307,7 +304,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({ label, required, accept 
 
   const pick = (f: File | null) => {
     if (f && f.size > maxBytes) {
-      setSizeError('File is larger than 10 MB.');
+      setSizeError(tr('File is larger than 10 MB.'));
       onChange(null);
       return;
     }
@@ -352,15 +349,15 @@ export const UploadZone: React.FC<UploadZoneProps> = ({ label, required, accept 
         {file ? (
           <>
             <span className="adm-type-body-regular-12 min-w-0 flex-1 truncate">
-              {file.name} · {formatNumber(Math.round(file.size / 1024))} KB
+              {file.name} · {formatNumber(Math.round(file.size / 1024))}{' '}{tr('KB')}
             </span>
-            <button type="button" aria-label="Remove file" onClick={() => pick(null)}>
+            <button type="button" aria-label={tr('Remove file')} onClick={() => pick(null)}>
               <AdminIcon icon={ADMIN_ICONS.x} />
             </button>
           </>
         ) : (
           <button type="button" onClick={() => inputRef.current?.click()} className="adm-type-body-regular-12 text-left">
-            Drop file here or browse (PDF, JPG, PNG · max 10 MB)
+            {tr('Drop file here or browse (PDF, JPG, PNG · max 10 MB)')}
           </button>
         )}
         <input

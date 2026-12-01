@@ -4,13 +4,65 @@ using ParkingManagement.SharedKernel.Domain;
 using ParkingManagement.SharedKernel.Enums;
 using ParkingManagement.SharedKernel.Exceptions;
 using ParkingService.Application.Abstractions;
+using ParkingManagement.SharedKernel.Contracts;
 using ParkingService.Application.Features.Kyb;
+using ParkingService.Application.Features.LotOperations;
 using ParkingService.Domain.Entities;
 
 namespace ParkingService.Test;
 
 public class KybApplicationTests
 {
+    private readonly RecordingEvents Events = new();
+
+    private sealed class RecordingEvents : ILotEventPublisher
+    {
+        public List<IntegrationEvent> Enqueued { get; } = [];
+        public void Enqueue(IntegrationEvent integrationEvent) => Enqueued.Add(integrationEvent);
+    }
+
+    // ==================== Q7: ĐKKD từ hồ sơ đối tác + thông báo Admin khi nộp ====================
+
+    [Fact]
+    public async Task SubmitKyb_UsingPartnerBusinessLicense_SkipsUpload_AndRaisesSubmittedAudit()
+    {
+        var lotRepo = new FakeLotManagementRepo();
+        await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 30));
+        var kybRepo = new FakeKybRepo();
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
+
+        var result = await useCase.ExecuteAsync(new SubmitKybApplicationCommand(1, 10, "/stale-upload.pdf", ["/photo1.jpg"], null, null,
+            "/pccc.pdf", null, null, UsePartnerBusinessLicense: true, ActorUserId: 55));
+
+        Assert.True(result.BusinessLicenseFromPartner);
+        Assert.Null(result.BusinessLicenseUrl);
+        var audit = Assert.IsType<AuditRecorded>(Assert.Single(Events.Enqueued));
+        Assert.Equal("KybApplication.Submitted", audit.Action);
+        Assert.Equal(55, audit.UserId);
+        var snapshot = System.Text.Json.JsonDocument.Parse(audit.NewValuesJson!).RootElement;
+        Assert.Equal("Submitted", snapshot.GetProperty("status").GetString());
+        Assert.Equal("Bãi xe #1", snapshot.GetProperty("lotName").GetString());
+        Assert.Equal(30, snapshot.GetProperty("totalSlots").GetInt32());
+    }
+
+    [Fact]
+    public async Task SaveDraft_TogglingPartnerBusinessLicense_ClearsUploadedUrl()
+    {
+        var lotRepo = new FakeLotManagementRepo();
+        await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 30));
+        var kybRepo = new FakeKybRepo();
+        var useCase = new SaveKybDraftUseCase(kybRepo, lotRepo, NullLogger<SaveKybDraftUseCase>.Instance);
+
+        await useCase.ExecuteAsync(new SaveKybDraftCommand(1, 10, BusinessLicenseUrl: "/dkkd.pdf"));
+        var dto = await useCase.ExecuteAsync(new SaveKybDraftCommand(1, 10, UsePartnerBusinessLicense: true));
+        Assert.True(dto.BusinessLicenseFromPartner);
+        Assert.Null(dto.BusinessLicenseUrl);
+
+        dto = await useCase.ExecuteAsync(new SaveKybDraftCommand(1, 10, BusinessLicenseUrl: "/dkkd-moi.pdf", UsePartnerBusinessLicense: false));
+        Assert.False(dto.BusinessLicenseFromPartner);
+        Assert.Equal("/dkkd-moi.pdf", dto.BusinessLicenseUrl);
+    }
+
     private static T WithId<T>(T entity, int id) where T : BaseEntity
     {
         typeof(BaseEntity).GetProperty(nameof(BaseEntity.Id), BindingFlags.Public | BindingFlags.Instance)!
@@ -168,7 +220,7 @@ public class KybApplicationTests
         await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 30));
 
         var kybRepo = new FakeKybRepo();
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
@@ -192,7 +244,7 @@ public class KybApplicationTests
         await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 30));
 
         var kybRepo = new FakeKybRepo();
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
@@ -210,16 +262,16 @@ public class KybApplicationTests
     }
 
     [Fact]
-    public async Task SubmitKyb_PhotoGpsTooFarFromLot_ThrowsValidationException()
+    public async Task SubmitKyb_PhotoGpsFarFromLot_IsAcceptedForAdminToReview()
     {
         var lotRepo = new FakeLotManagementRepo();
         // Bãi ở Quận 1 (10.7719, 106.7044)
         await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 30, lat: 10.7719, lng: 106.7044));
 
         var kybRepo = new FakeKybRepo();
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
-        // Ảnh chụp cách xa ~10km (10.8500, 106.7800)
+        // Ảnh chụp cách xa ~10km (10.8500, 106.7800) nhưng không bị chặn khoảng cách
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
             OwnerProfileId: 10,
@@ -231,8 +283,10 @@ public class KybApplicationTests
             FieldSurveyAtUtc: null,
             FieldSurveyNote: null);
 
-        var ex = await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(command));
-        Assert.Contains("500 m", ex.Message);
+        // Quyết định 30/11: lệch xa chỉ là cảnh báo cho Admin, không chặn nộp.
+        var result = await useCase.ExecuteAsync(command);
+        Assert.Equal("Submitted", result.Status);
+        Assert.Equal(10.8500, result.PhotoLatitude);
     }
 
     [Fact]
@@ -242,7 +296,7 @@ public class KybApplicationTests
         await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 30));
 
         var kybRepo = new FakeKybRepo();
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
@@ -266,7 +320,7 @@ public class KybApplicationTests
         await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 100)); // Bãi lớn > 50 chỗ
 
         var kybRepo = new FakeKybRepo();
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
@@ -290,7 +344,7 @@ public class KybApplicationTests
         await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 35)); // Bãi <= 50 chỗ
 
         var kybRepo = new FakeKybRepo();
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
@@ -319,7 +373,7 @@ public class KybApplicationTests
         await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 120, lat: 10.7719, lng: 106.7044));
 
         var kybRepo = new FakeKybRepo();
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var futureDate = DateTime.UtcNow.AddDays(3);
         var command = new SubmitKybApplicationCommand(
@@ -355,7 +409,7 @@ public class KybApplicationTests
         var kybRepo = new FakeKybRepo();
         await kybRepo.AddAsync(WithId(new KybApplication { ParkingLotId = 1, Status = lockedStatus }, 1));
 
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
@@ -388,7 +442,7 @@ public class KybApplicationTests
         }, 1);
         await kybRepo.AddAsync(existingDraft);
 
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
@@ -459,7 +513,7 @@ public class KybApplicationTests
         }, 1);
         await kybRepo.AddAsync(rejectedApp);
 
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
@@ -497,7 +551,7 @@ public class KybApplicationTests
         }, 1);
         await kybRepo.AddAsync(needsInfoApp);
 
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
@@ -560,7 +614,7 @@ public class KybApplicationTests
         await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 50));
 
         var kybRepo = new FakeKybRepo();
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
@@ -588,7 +642,7 @@ public class KybApplicationTests
         await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 51));
 
         var kybRepo = new FakeKybRepo();
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         var command = new SubmitKybApplicationCommand(
             ParkingLotId: 1,
@@ -613,7 +667,7 @@ public class KybApplicationTests
         await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 30, lat: 10.7719, lng: 106.7044));
 
         var kybRepo = new FakeKybRepo();
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         // Độ lệch vĩ độ dLat = 0.0044 -> Khoảng cách Haversine ~ 0.489 km (<= 0.5 km / 500m)
         var command = new SubmitKybApplicationCommand(
@@ -634,14 +688,14 @@ public class KybApplicationTests
     }
 
     [Fact]
-    public async Task Boundary_PhotoGpsDistance_Over500m_ThrowsValidationException()
+    public async Task Boundary_PhotoGpsDistance_Over500m_IsAccepted()
     {
         var lotRepo = new FakeLotManagementRepo();
         // Bãi tại tọa độ (10.7719, 106.7044)
         await lotRepo.AddAsync(CreateLot(1, ownerProfileId: 10, totalSlots: 30, lat: 10.7719, lng: 106.7044));
 
         var kybRepo = new FakeKybRepo();
-        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, NullLogger<SubmitKybApplicationUseCase>.Instance);
+        var useCase = new SubmitKybApplicationUseCase(kybRepo, lotRepo, Events, NullLogger<SubmitKybApplicationUseCase>.Instance);
 
         // Độ lệch vĩ độ dLat = 0.0046 -> Khoảng cách Haversine ~ 0.511 km (> 0.5 km / 500m)
         var command = new SubmitKybApplicationCommand(
@@ -655,9 +709,8 @@ public class KybApplicationTests
             FieldSurveyAtUtc: null,
             FieldSurveyNote: null);
 
-        var ex = await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(command));
-        Assert.Contains("500 m", ex.Message);
-        Assert.Contains("vượt quá bán kính cho phép", ex.Message);
+        var result = await useCase.ExecuteAsync(command);
+        Assert.Equal("Submitted", result.Status);
     }
 
     // ==================== FAKE REPOSITORIES ====================

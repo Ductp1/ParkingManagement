@@ -5,15 +5,17 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using ParkingManagement.ServiceDefaults;
+using ParkingService.API.Authorization;
 using ParkingService.API.Controllers;
 
 namespace ParkingService.Test;
 
 /// <summary>
 /// US-055: ParkingService bật JWT (RS256, public key của UserService) để controller admin dùng policy RequireAdmin.
-/// Endpoint hiện có của US-053/US-054 phải giữ nguyên, không yêu cầu token (tương thích ngược).
+/// Endpoint hiện có của US-053/US-054 giữ nguyên, không yêu cầu token (tương thích ngược), trừ API ghi sơ đồ / cấu trúc bãi (H16).
 /// </summary>
 public class JwtAuthenticationSetupTests
 {
@@ -47,23 +49,31 @@ public class JwtAuthenticationSetupTests
     }
 
     [Fact]
-    public void LotBrowsingControllers_StayPublic_AfterTv5Tv6SecurityFix()
+    public void ExistingPublicControllers_DoNotRequireAuthentication()
     {
-        // Endpoint DUYỆT bãi cho tài xế/khách vẫn ẩn danh (US-053/US-054): xem bãi, cấu trúc,
-        // trạng thái slot, closures, heartbeat riêng, tích hợp, thay đổi vật lý, chế tài.
-        Type[] publicControllers =
+        Type[] ownerProtectedControllers =
         [
-            typeof(ParkingLotsController),
+            typeof(FloorLayoutsController),
             typeof(ParkingLotStructureController),
-            typeof(SlotStatesController),
+            typeof(KybApplicationsController),
+            typeof(ParkingLotsController),
+            typeof(LotCapacityController),
+            typeof(LotOperationsController),
+            typeof(LotDetailsController),
+            typeof(LotOperatingHoursController),
+            typeof(LotPhysicalChangesController),
             typeof(LotClosuresController),
             typeof(LotHeartbeatController),
-            typeof(LotIntegrationsController),
-            typeof(LotPhysicalChangesController),
-            typeof(LotSanctionStatusController),
         ];
 
-        foreach (var controller in publicControllers)
+        var controllers = typeof(ParkingLotsController).Assembly.GetTypes()
+            .Where(t => typeof(ControllerBase).IsAssignableFrom(t)
+                     && !t.IsAbstract
+                     && !t.Name.StartsWith("Admin", StringComparison.Ordinal)
+                     && !ownerProtectedControllers.Contains(t))
+            .ToList();
+
+        foreach (var controller in controllers)
         {
             Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
             var protectedActions = controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
@@ -73,46 +83,54 @@ public class JwtAuthenticationSetupTests
         }
     }
 
+    /// <summary>H16: xem cấu trúc bãi vẫn công khai; tạo / sửa / xóa khu, tầng, ô chỉ cho Admin hoặc đúng chủ bãi.</summary>
     [Fact]
-    public void LotManagementControllers_RequireAuthentication_AfterTv5Tv6SecurityFix()
+    public void ParkingLotStructureController_ReadsArePublic_AndWritesRequireTheLotOwner()
     {
-        // Fix TV5/TV6 (SEC): LotOperations, LotCapacity, LotOperatingHours yêu cầu đăng nhập.
-        foreach (var controller in new[] { typeof(LotOperationsController), typeof(LotCapacityController), typeof(LotOperatingHoursController) })
-            Assert.NotNull(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        var controller = typeof(ParkingLotStructureController);
+        Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
 
-        // Ngoại lệ nội bộ service-to-service: BookingService/GateService pull operations-status không token.
-        var operationalStatus = typeof(LotOperationsController).GetMethod(nameof(LotOperationsController.OperationalStatus));
-        Assert.NotNull(operationalStatus);
-        Assert.NotNull(operationalStatus.GetCustomAttribute<AllowAnonymousAttribute>(inherit: true));
+        var actions = controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttribute<HttpMethodAttribute>() is not null)
+            .ToList();
+        foreach (var action in actions)
+        {
+            var authorize = action.GetCustomAttribute<AuthorizeAttribute>(inherit: true);
+            var ownerCheck = action.GetCustomAttribute<RequireLotOwnerAttribute>(inherit: true);
+            if (action.GetCustomAttribute<HttpGetAttribute>() is not null)
+            {
+                Assert.Null(authorize);
+                Assert.Null(ownerCheck);
+            }
+            else
+            {
+                Assert.Equal("LotOwner,Admin", authorize?.Roles);
+                Assert.NotNull(ownerCheck);
+            }
+        }
+        Assert.Equal(10, actions.Count(a => a.GetCustomAttribute<HttpGetAttribute>() is null));
+    }
 
-        // LotDetails: GET công khai (amenities/photos/attributes/catalog cho tài xế),
-        // mọi action GHI yêu cầu [Authorize].
-        var details = typeof(LotDetailsController);
-        Assert.Null(details.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
-        string[] writeActions =
+    /// <summary>Đọc / tìm bãi công khai; tạo, sửa bãi và rời nền tảng chỉ cho chủ bãi (chủ bãi lấy từ token) hoặc Admin.</summary>
+    [Fact]
+    public void ParkingLotsController_ReadsArePublic_AndOwnerActionsRequireLotOwnerOrAdmin()
+    {
+        var controller = typeof(ParkingLotsController);
+        Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+
+        string[] ownerActions =
         [
-            nameof(LotDetailsController.UpdateAmenities), nameof(LotDetailsController.AddAmenity),
-            nameof(LotDetailsController.DeleteAmenity), nameof(LotDetailsController.AddPhoto),
-            nameof(LotDetailsController.UpdatePhoto), nameof(LotDetailsController.SetCover),
-            nameof(LotDetailsController.ReorderPhotos), nameof(LotDetailsController.DeletePhoto),
-            nameof(LotDetailsController.UpdateAttributes),
+            nameof(ParkingLotsController.Create), nameof(ParkingLotsController.Update),
+            nameof(ParkingLotsController.GetOwnerExitImpact), nameof(ParkingLotsController.SuspendOwnerLots),
         ];
-        foreach (var actionName in writeActions)
+        foreach (var action in controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                     .Where(m => m.GetCustomAttribute<HttpMethodAttribute>() is not null))
         {
-            var method = details.GetMethod(actionName);
-            Assert.NotNull(method);
-            Assert.NotNull(method.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+            var authorize = action.GetCustomAttribute<AuthorizeAttribute>(inherit: true);
+            if (ownerActions.Contains(action.Name)) Assert.Equal("LotOwner,Admin", authorize?.Roles);
+            else Assert.Null(authorize);
         }
-
-        // GET của LotDetails vẫn công khai.
-        string[] readActions = [nameof(LotDetailsController.GetCatalog), nameof(LotDetailsController.GetAmenities),
-            nameof(LotDetailsController.GetPhotos), nameof(LotDetailsController.GetAttributes)];
-        foreach (var actionName in readActions)
-        {
-            var method = details.GetMethod(actionName);
-            Assert.NotNull(method);
-            Assert.Null(method.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
-        }
+        Assert.NotNull(controller.GetMethod(nameof(ParkingLotsController.Update))!.GetCustomAttribute<RequireLotOwnerAttribute>());
     }
 
     [Fact]
@@ -120,6 +138,8 @@ public class JwtAuthenticationSetupTests
     {
         var controller = typeof(KybApplicationsController);
         Assert.NotNull(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        // Nộp hồ sơ từng để [AllowAnonymous] – chủ bãi lấy từ body nên ai cũng nộp hộ được.
+        Assert.DoesNotContain(controller.GetMethods(), m => m.GetCustomAttribute<AllowAnonymousAttribute>() is not null);
     }
 
     [Fact]
@@ -147,6 +167,56 @@ public class JwtAuthenticationSetupTests
             var method = controller.GetMethod(actionName);
             Assert.NotNull(method);
             Assert.NotNull(method.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        }
+    }
+
+    [Fact]
+    public void OwnerLotManagementControllers_RequireOwnerOrAdminAndOwnershipCheck()
+    {
+        (Type Controller, string[] PublicActions, string[] AdminOnlyActions)[] specs =
+        [
+            (typeof(LotCapacityController), [], []),
+            (typeof(LotOperationsController), [nameof(LotOperationsController.OperationalStatus)], []),
+            (typeof(LotHeartbeatController), [nameof(LotHeartbeatController.GetStatus)], []),
+            (typeof(LotDetailsController), [
+                nameof(LotDetailsController.GetCatalog),
+                nameof(LotDetailsController.GetAmenities),
+                nameof(LotDetailsController.GetPhotos),
+                nameof(LotDetailsController.GetAttributes),
+            ], []),
+            (typeof(LotOperatingHoursController), [nameof(LotOperatingHoursController.Get)], []),
+            (typeof(LotPhysicalChangesController), [], [nameof(LotPhysicalChangesController.ReportBookingError)]),
+            (typeof(LotClosuresController), [], []),
+        ];
+
+        foreach (var (controller, publicActions, adminOnlyActions) in specs)
+        {
+            var actions = controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                .Where(m => m.GetCustomAttribute<HttpMethodAttribute>() is not null)
+                .ToList();
+
+            foreach (var action in actions)
+            {
+                var authorize = action.GetCustomAttribute<AuthorizeAttribute>(inherit: true);
+                var allowAnonymous = action.GetCustomAttribute<AllowAnonymousAttribute>(inherit: true);
+                var ownerCheck = action.GetCustomAttribute<RequireLotOwnerAttribute>(inherit: true);
+
+                if (publicActions.Contains(action.Name))
+                {
+                    Assert.Null(authorize);
+                    Assert.NotNull(allowAnonymous);
+                    Assert.Null(ownerCheck);
+                }
+                else if (adminOnlyActions.Contains(action.Name))
+                {
+                    Assert.Equal("Admin", authorize?.Roles);
+                }
+                else
+                {
+                    Assert.Equal("LotOwner,Admin", authorize?.Roles);
+                    Assert.NotNull(ownerCheck);
+                }
+            }
         }
     }
 }

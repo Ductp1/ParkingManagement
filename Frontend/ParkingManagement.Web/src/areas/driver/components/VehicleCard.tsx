@@ -33,7 +33,6 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({ vehicle, onEdit }) => 
     const t = String(type).toLowerCase();
     if (t === 'sedan' || t === '0') return 'Sedan (4 chỗ)';
     if (t === 'suv' || t === '1') return 'SUV (5-7 chỗ)';
-    if (t === 'hatchback' || t === '2') return 'Hatchback';
     if (t === 'van' || t === '3') return 'Xe Van / 16 chỗ';
     if (t === 'pickup' || t === '4') return 'Bán tải (Pickup)';
     if (t === 'oversized' || t === '5') return 'Xe quá khổ (Limousine)';

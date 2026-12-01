@@ -10,6 +10,12 @@ const h = vi.hoisted(() => ({
   regenerate: vi.fn(), submit: vi.fn(), approve: vi.fn(), reject: vi.fn(), markPaid: vi.fn(), exportList: vi.fn(), exportLines: vi.fn(),
 }));
 vi.mock('@/api/adminSettlementsApi', () => ({ adminSettlementsApi: h }));
+vi.mock('@/api/adminUsersApi', () => ({
+  adminUsersApi: {
+    list: async () => ({ items: [{ id: 3, fullName: 'Owner User' }] }),
+    getById: async () => ({ id: 3, fullName: 'Owner User', ownerProfile: { id: 1, businessName: 'Công ty Bãi Xanh' } }),
+  },
+}));
 
 const PATH = '/admin/finance/settlements';
 const location = () => screen.getByTestId('location').textContent ?? '';
@@ -44,7 +50,7 @@ describe('SettlementsPage (US-080)', () => {
     renderPage(PATH, PATH, <SettlementsPage />);
 
     expect(await screen.findByText('Công ty Bãi Xanh')).toBeTruthy();
-    expect(screen.getByText('OwnerProfile #2')).toBeTruthy();                                    // chưa có hồ sơ đối tác → không bịa tên
+    expect(screen.getByText('Owner 2')).toBeTruthy();                                    // chưa có hồ sơ đối tác → không bịa tên
     const row = screen.getByText('STL-20261102-0001').closest('tr') as HTMLElement;
     expect(within(row).getByText('₫150.000')).toBeTruthy();
     expect(within(row).getByText('₫85.000')).toBeTruthy();
@@ -71,7 +77,7 @@ describe('SettlementsPage (US-080)', () => {
     renderPage(PATH, `${PATH}?settlement=6`, <SettlementsPage />);
 
     const reasons = await screen.findByTestId('blocked-reasons');
-    expect(within(reasons).getByText(/Dispute holds not loaded/)).toBeTruthy();
+    expect(within(reasons).getByText(/Dispute holds are not loaded yet/)).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Submit for review' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('button', { name: 'Regenerate' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
@@ -145,7 +151,7 @@ describe('SettlementsPage (US-080)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
     const d = dialog(/Generate settlements/);
-    const select = within(d).getByRole('combobox') as HTMLSelectElement;
+    const select = within(d).getAllByRole('combobox')[0] as HTMLSelectElement;
     expect([...select.options].map((o) => o.value)).toEqual(['', '2026-11-02']);                 // kỳ đang chạy không được chọn
     fireEvent.click(within(d).getByRole('button', { name: 'Generate' }));
 
@@ -154,16 +160,17 @@ describe('SettlementsPage (US-080)', () => {
     await waitFor(() => expect(h.list).toHaveBeenCalledTimes(2));
   });
 
-  it('Generate validates the optional owner ID', async () => {
+  it('Generate can be limited to one owner chosen by name', async () => {
+    h.generate.mockResolvedValue({ periodStart: '2026-11-02', periodEnd: '2026-11-08', cycle: 'WEEKLY', owners: [] });
     renderPage(PATH, PATH, <SettlementsPage />);
     await screen.findByText('Công ty Bãi Xanh');
 
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
     const d = dialog(/Generate settlements/);
-    fireEvent.change(within(d).getByRole('spinbutton'), { target: { value: '-2' } });
+    await within(d).findByRole('option', { name: 'Công ty Bãi Xanh · Owner User' });
+    fireEvent.change(within(d).getByLabelText(/Lot owner/), { target: { value: '1' } });
     fireEvent.click(within(d).getByRole('button', { name: 'Generate' }));
-    expect(await within(d).findByText(/positive whole number/)).toBeTruthy();
-    expect(h.generate).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.generate).toHaveBeenCalledWith('2026-11-02', 1));
   });
 
   it('shows the service error with Retry instead of fake zeros', async () => {

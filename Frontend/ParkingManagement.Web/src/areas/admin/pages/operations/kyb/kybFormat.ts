@@ -1,4 +1,5 @@
 import { formatDate } from '../../../utils/format';
+import { tr } from '@/i18n';
 
 export const KYB_BASE = '/admin/operations/kyb-review';
 
@@ -6,11 +7,11 @@ export const KYB_BASE = '/admin/operations/kyb-review';
 export const kybCode = (id: number) => `#${id}`;
 
 /** Chủ bãi: tên doanh nghiệp thuộc UserService, ParkingService chỉ trả OwnerProfileId. */
-export const ownerLabel = (ownerProfileId: number) => `OwnerProfile #${ownerProfileId}`;
+export const ownerLabel = (ownerProfileId: number) => tr('Owner {0}', ownerProfileId);
 
 /** "Done · 16/10/2026" / "Yes · 16/10/2026" / "No" cho cột Field survey. */
 export const surveyText = (required: boolean, at: string | null, completedAt: string | null) =>
-  completedAt ? `Done · ${formatDate(completedAt)}` : required ? `Yes · ${formatDate(at)}` : 'No';
+  completedAt ? tr('Done · {0}', formatDate(completedAt)) : required ? tr('Yes · {0}', formatDate(at)) : tr('No');
 
 /** "Thủ Đức, TP.HCM" – quận/huyện có thể trống. */
 export const cityText = (city: string, district: string | null) => (district ? `${district}, ${city}` : city);

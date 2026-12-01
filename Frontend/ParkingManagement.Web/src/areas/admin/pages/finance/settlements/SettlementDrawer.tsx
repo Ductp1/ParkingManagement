@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { useLotOptions } from '../../../hooks/useLotOptions';
+import { usePersonNames } from '../../../hooks/usePersonNames';
 import { Link } from 'react-router-dom';
 import { adminSettlementsApi } from '@/api/adminSettlementsApi';
 import type { SettlementAction, SettlementDetailDto, SettlementLineType, SettlementSummaryDto } from '@/types/adminSettlements';
@@ -58,7 +61,7 @@ const FormulaBreakdown: React.FC<{ detail: SettlementDetailDto }> = ({ detail })
     ))}
     <div className="flex items-center gap-3 bg-(--admin-surface-page) px-3 py-2">
       <span aria-hidden="true" className="adm-type-body-strong w-3 text-center">=</span>
-      <span className="adm-type-body-bold flex-1 text-(--admin-text-primary)">Net payout</span>
+      <span className="adm-type-body-bold flex-1 text-(--admin-text-primary)">{tr('Net payout')}</span>
       <span
         className={`adm-type-body-bold tabular-nums ${detail.formula.netPayout < 0 ? 'text-(--admin-status-danger)' : 'text-(--admin-text-primary)'}`}
         data-testid="net-payout"
@@ -69,15 +72,17 @@ const FormulaBreakdown: React.FC<{ detail: SettlementDetailDto }> = ({ detail })
   </div>
 );
 
-const timelineEntries = (detail: SettlementDetailDto): TimelineEntry[] =>
+const timelineEntries = (detail: SettlementDetailDto, nameOf: (id: number) => string): TimelineEntry[] =>
   detail.timeline.map((e, i) => ({
     key: `${e.event}-${i}`,
-    title: e.event === 'Generated' ? 'Generated' : e.event === 'Paid' ? `Paid · ${e.note ?? ''}` : e.event,
-    meta: [formatDateTimeIct(e.atUtc), e.byUserId === null ? 'by system' : `by Admin #${e.byUserId}`, e.event === 'Rejected' ? e.note : null]
+    title: e.event === 'Generated' ? tr('Generated') : e.event === 'Paid' ? tr('Paid · {0}', e.note ?? '') : e.event,
+    meta: [formatDateTimeIct(e.atUtc), e.byUserId === null ? 'by system' : tr('by {0}', nameOf(e.byUserId)), e.event === 'Rejected' ? e.note : null]
       .filter(Boolean)
       .join(' · '),
     state: e.event === 'Rejected' ? 'danger' : i === detail.timeline.length - 1 ? 'current' : 'done',
   }));
+
+const SOURCE_NAMES: Record<string, string> = { Manual: tr('Manual adjustment'), CompensationVoucher: tr('Compensation voucher'), Sanction: tr('SLA sanction') };
 
 type PendingAction = Exclude<SettlementAction, 'MarkPaid'> | 'MarkPaid' | null;
 
@@ -92,6 +97,8 @@ export const SettlementDrawer: React.FC<{
 }> = ({ settlementId, onClose, onChanged }) => {
   const toast = useAdminToast();
   const detail = useAdminQuery(() => adminSettlementsApi.get(settlementId), [settlementId]);
+  const lots = useLotOptions();
+  const nameOf = usePersonNames(detail.data?.timeline.map((e) => e.byUserId) ?? []);
   const [lineType, setLineType] = useState<SettlementLineType | ''>('');
   const [linePage, setLinePage] = useState(1);
   const lines = useAdminQuery(
@@ -130,7 +137,7 @@ export const SettlementDrawer: React.FC<{
     try {
       saveFile(await adminSettlementsApi.exportLines(s.id), `${s.code}.csv`);
     } catch (err: unknown) {
-      toast.show({ type: 'error', title: 'Export failed', message: actionError(err).message });
+      toast.show({ type: 'error', title: tr('Export failed'), message: actionError(err).message });
     } finally {
       setExporting(false);
     }
@@ -142,13 +149,13 @@ export const SettlementDrawer: React.FC<{
     <AdminDrawer
       open
       width={760}
-      title={s ? s.code : 'Settlement'}
+      title={s ? s.code : tr('Settlement')}
       description={s ? `${ownerLabel(s.ownerProfileId, account)} · ${formatPeriod(s.periodStart, s.periodEnd)}` : undefined}
       onClose={onClose}
       actions={
         s && (
           <AdminButton variant="secondary" icon="download" onClick={exportLines} disabled={exporting}>
-            {exporting ? 'Exporting…' : 'Lines CSV'}
+            {exporting ? tr('Exporting…') : tr('Lines CSV')}
           </AdminButton>
         )
       }
@@ -158,14 +165,14 @@ export const SettlementDrawer: React.FC<{
           status={detail.status}
           error={detail.error}
           onRetry={detail.refetch}
-          copy={{ emptyTitle: 'Settlement not found', emptyMessage: '', errorTitle: 'Could not load the settlement', service: 'PaymentService' }}
+          copy={{ emptyTitle: tr('Settlement not found'), emptyMessage: '', errorTitle: tr('Could not load the settlement'), service: 'PaymentService' }}
         />
       ) : (
         <div className="flex flex-col gap-5">
           {s.isBlocked && (
             <Banner tone="warning">
               <span className="flex flex-col gap-1">
-                <strong>Cannot be submitted yet</strong>
+                <strong>{tr('Cannot be submitted yet')}</strong>
                 <ul className="m-0 pl-4" data-testid="blocked-reasons">
                   {s.blockedReasons.map((r) => (
                     <li key={r}>{blockReasonLabel(r)}</li>
@@ -175,66 +182,66 @@ export const SettlementDrawer: React.FC<{
             </Banner>
           )}
           {s.status === 'Approved' && s.netPayout <= 0 && (
-            <Banner tone="info">Net payout is {formatSignedVnd(s.netPayout)} – nothing to transfer; the negative amount is carried over to the next period.</Banner>
+            <Banner tone="info">{tr('Net payout is')}{' '}{formatSignedVnd(s.netPayout)}{' '}{tr('– nothing to transfer; the negative amount is carried over to the next period.')}</Banner>
           )}
 
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Settlement actions">
+          <div className="flex flex-wrap gap-2" role="group" aria-label={tr('Settlement actions')}>
             {allowed.has('Regenerate') && (
-              <AdminButton variant="secondary" icon="refresh" onClick={() => setPending('Regenerate')}>Regenerate</AdminButton>
+              <AdminButton variant="secondary" icon="refresh" onClick={() => setPending('Regenerate')}>{tr('Regenerate')}</AdminButton>
             )}
             {s.status === 'Draft' && (
               <AdminButton
                 variant="primary"
                 onClick={() => setPending('Submit')}
                 disabled={!allowed.has('Submit')}
-                title={allowed.has('Submit') ? undefined : 'Resolve the blocking reasons and regenerate first'}
+                title={allowed.has('Submit') ? undefined : tr('Resolve the blocking reasons and regenerate first')}
               >
-                Submit for review
+                {tr('Submit for review')}
               </AdminButton>
             )}
-            {allowed.has('Approve') && <AdminButton variant="primary" onClick={() => setPending('Approve')}>Approve</AdminButton>}
-            {allowed.has('Reject') && <AdminButton variant="destructive" onClick={() => setPending('Reject')}>Reject</AdminButton>}
-            {allowed.has('MarkPaid') && <AdminButton variant="primary" onClick={() => setPending('MarkPaid')}>Mark as paid</AdminButton>}
+            {allowed.has('Approve') && <AdminButton variant="primary" onClick={() => setPending('Approve')}>{tr('Approve')}</AdminButton>}
+            {allowed.has('Reject') && <AdminButton variant="destructive" onClick={() => setPending('Reject')}>{tr('Reject')}</AdminButton>}
+            {allowed.has('MarkPaid') && <AdminButton variant="primary" onClick={() => setPending('MarkPaid')}>{tr('Mark as paid')}</AdminButton>}
           </div>
 
-          <Section title="Summary">
+          <Section title={tr('Summary')}>
             <div className="rounded-[2px] border border-(--admin-border-default)">
-              <DetailRow label="Status">
+              <DetailRow label={tr('Status')}>
                 <StatusIndicator value={s.status} />
               </DetailRow>
-              <DetailRow label="Owner">
+              <DetailRow label={tr('Owner')}>
                 {ownerLink(account) ? <CellLink to={ownerLink(account)!}>{ownerLabel(s.ownerProfileId, account)}</CellLink> : ownerLabel(s.ownerProfileId, account)}
               </DetailRow>
-              <DetailRow label="Period">
+              <DetailRow label={tr('Period')}>
                 {formatPeriod(s.periodStart, s.periodEnd)}
                 {s.cycle ? ` · ${s.cycle.toLowerCase()}` : ''}
               </DetailRow>
-              <DetailRow label="Payout account">{bankLabel(account) ?? EMPTY}</DetailRow>
-              <DetailRow label="Payout reference">{s.payoutReference ?? EMPTY}</DetailRow>
-              <DetailRow label="Commission">
+              <DetailRow label={tr('Payout account')}>{bankLabel(account) ?? EMPTY}</DetailRow>
+              <DetailRow label={tr('Payout reference')}>{s.payoutReference ?? EMPTY}</DetailRow>
+              <DetailRow label={tr('Commission')}>
                 <Link to={commissionLink(s)} className="adm-type-link-small text-(--admin-brand-navy-900) hover:underline focus-visible:outline-2 focus-visible:outline-(--admin-brand-navy-900)">
-                  View commission for this period
+                  {tr('View commission for this period')}
                 </Link>
               </DetailRow>
             </div>
           </Section>
 
-          <Section title="Net payout">
+          <Section title={tr('Net payout')}>
             <FormulaBreakdown detail={detail.data} />
           </Section>
 
-          <Section title="Status history">
-            <Timeline entries={timelineEntries(detail.data)} />
+          <Section title={tr('Status history')}>
+            <Timeline entries={timelineEntries(detail.data, nameOf)} />
           </Section>
 
           <Section
-            title="Lines"
+            title={tr('Lines')}
             aside={
               <ToolbarSelect
-                label="Type"
+                label={tr('Type')}
                 value={lineType}
                 width={170}
-                options={[{ value: '', label: 'All' }, ...LINE_TYPES.map((t) => ({ value: t, label: LINE_TYPE_LABEL[t] }))]}
+                options={[{ value: '', label: tr('All') }, ...LINE_TYPES.map((t) => ({ value: t, label: LINE_TYPE_LABEL[t] }))]}
                 onChange={(v) => {
                   setLineType(v as SettlementLineType | '');
                   setLinePage(1);
@@ -244,7 +251,7 @@ export const SettlementDrawer: React.FC<{
           >
             <p className="adm-type-body-small m-0 text-(--admin-text-secondary)">
               {detail.data.lineTotals.length === 0
-                ? 'No lines.'
+                ? tr('No lines.')
                 : detail.data.lineTotals.map((t) => `${LINE_TYPE_LABEL[t.lineType]} ${formatNumber(t.count)} · ${formatVnd(t.amount)}`).join('  |  ')}
             </p>
             <DataTable
@@ -253,21 +260,21 @@ export const SettlementDrawer: React.FC<{
               rows={lines.data?.items ?? []}
               rowKey={(l) => l.id}
               columns={[
-                { key: 'type', header: 'Type', width: 110, render: (l) => <CellMuted>{LINE_TYPE_LABEL[l.lineType]}</CellMuted> },
-                { key: 'ref', header: 'Reference', render: (l) => <CellMono>{l.referenceCode ?? EMPTY}</CellMono> },
-                { key: 'lot', header: 'Lot', width: 80, render: (l) => <CellLink to={lotLink(l.parkingLotId)}>#{l.parkingLotId}</CellLink> },
-                { key: 'at', header: 'Occurred (ICT)', width: 150, render: (l) => <CellMuted>{formatDateTimeIct(l.occurredAtUtc)}</CellMuted> },
-                { key: 'amount', header: 'Amount', width: 110, align: 'right', render: (l) => <CellAmount>{formatSignedVnd(l.amount)}</CellAmount> },
-                { key: 'commission', header: 'Commission', width: 100, align: 'right', render: (l) => <CellAmount>{formatSignedVnd(l.commissionAmount)}</CellAmount> },
+                { key: 'type', header: tr('Type'), width: 110, render: (l) => <CellMuted>{LINE_TYPE_LABEL[l.lineType]}</CellMuted> },
+                { key: 'ref', header: tr('Reference'), render: (l) => <CellMono>{l.referenceCode ?? EMPTY}</CellMono> },
+                { key: 'lot', header: tr('Lot'), width: 160, render: (l) => <CellLink to={lotLink(l.parkingLotId)}>{lots.byId(l.parkingLotId)?.name ?? tr('Lot {0}', l.parkingLotId)}</CellLink> },
+                { key: 'at', header: tr('Occurred (ICT)'), width: 150, render: (l) => <CellMuted>{formatDateTimeIct(l.occurredAtUtc)}</CellMuted> },
+                { key: 'amount', header: tr('Amount'), width: 110, align: 'right', render: (l) => <CellAmount>{formatSignedVnd(l.amount)}</CellAmount> },
+                { key: 'commission', header: tr('Commission'), width: 100, align: 'right', render: (l) => <CellAmount>{formatSignedVnd(l.commissionAmount)}</CellAmount> },
                 {
                   key: 'note',
                   header: '',
                   width: 120,
                   render: (l) =>
                     l.blockedReason ? (
-                      <span className="adm-type-body-small text-(--admin-status-warning)" title={blockReasonLabel(l.blockedReason)}>{l.blockedReason}</span>
+                      <span className="adm-type-body-small text-(--admin-status-warning-text)" title={blockReasonLabel(l.blockedReason)}>{l.blockedReason}</span>
                     ) : l.isOwnerCollected ? (
-                      <CellMuted>Owner collected</CellMuted>
+                      <CellMuted>{tr('Owner collected')}</CellMuted>
                     ) : null,
                 },
               ]}
@@ -276,7 +283,7 @@ export const SettlementDrawer: React.FC<{
                   status={lines.status}
                   error={lines.error}
                   onRetry={lines.refetch}
-                  copy={{ emptyTitle: 'No lines', emptyMessage: 'No lines of this type.', errorTitle: 'Could not load lines', service: 'PaymentService' }}
+                  copy={{ emptyTitle: tr('No lines'), emptyMessage: tr('No lines of this type.'), errorTitle: tr('Could not load lines'), service: 'PaymentService' }}
                 />
               }
               footer={
@@ -287,13 +294,13 @@ export const SettlementDrawer: React.FC<{
             />
           </Section>
 
-          <Section title="Adjustments attached">
+          <Section title={tr('Adjustments attached')}>
             {detail.data.adjustments.length === 0 ? (
-              <p className="adm-type-body-small m-0 text-(--admin-text-secondary)">No adjustments attached to this period.</p>
+              <p className="adm-type-body-small m-0 text-(--admin-text-secondary)">{tr('No adjustments attached to this period.')}</p>
             ) : (
               <div className="rounded-[2px] border border-(--admin-border-default)">
                 {detail.data.adjustments.map((a) => (
-                  <DetailRow key={a.id} label={`#${a.id} · ${a.sourceType}`}>
+                  <DetailRow key={a.id} label={SOURCE_NAMES[a.sourceType] ?? a.sourceType}>
                     <span className="flex flex-col">
                       <span className="tabular-nums">{formatSignedVnd(a.amount)}</span>
                       <span className="adm-type-body-small text-(--admin-text-secondary)">{a.reason}</span>
@@ -309,43 +316,43 @@ export const SettlementDrawer: React.FC<{
       {s && pending === 'Regenerate' && (
         <ActionDialog
           open
-          title={`Regenerate ${s.code}?`}
-          description="Recalculates this Draft with the latest payments, commission, refunds, dispute holds and approved adjustments."
-          confirmLabel="Regenerate"
+          title={tr('Regenerate {0}?', s.code)}
+          description={tr('Recalculates this Draft with the latest payments, commission, refunds, dispute holds and approved adjustments.')}
+          confirmLabel={tr('Regenerate')}
           onClose={() => setPending(null)}
-          onSubmit={() => run('Settlement regenerated', () => adminSettlementsApi.regenerate(s.id, s.rowVersion))}
+          onSubmit={() => run(tr('Settlement regenerated'), () => adminSettlementsApi.regenerate(s.id, s.rowVersion))}
         />
       )}
       {s && pending === 'Submit' && (
         <ActionDialog
           open
-          title={`Submit ${s.code} for review?`}
-          description={`Net payout ${formatVnd(s.netPayout)}. Once submitted the numbers are frozen until approved or rejected.`}
-          confirmLabel="Submit"
+          title={tr('Submit {0} for review?', s.code)}
+          description={tr('Net payout {0}. Once submitted the numbers are frozen until approved or rejected.', formatVnd(s.netPayout))}
+          confirmLabel={tr('Submit')}
           onClose={() => setPending(null)}
-          onSubmit={() => run('Submitted for review', () => adminSettlementsApi.submit(s.id, s.rowVersion))}
+          onSubmit={() => run(tr('Submitted for review'), () => adminSettlementsApi.submit(s.id, s.rowVersion))}
         />
       )}
       {s && pending === 'Approve' && (
         <ActionDialog
           open
-          title={`Approve ${s.code}?`}
-          description="Closes the period. After approval it can only be corrected through financial adjustments in a later period."
-          confirmLabel="Approve"
+          title={tr('Approve {0}?', s.code)}
+          description={tr('Closes the period. After approval it can only be corrected through financial adjustments in a later period.')}
+          confirmLabel={tr('Approve')}
           onClose={() => setPending(null)}
-          onSubmit={() => run('Settlement approved', () => adminSettlementsApi.approve(s.id, s.rowVersion))}
+          onSubmit={() => run(tr('Settlement approved'), () => adminSettlementsApi.approve(s.id, s.rowVersion))}
         />
       )}
       {s && pending === 'Reject' && (
         <ActionDialog
           open
           destructive
-          title={`Reject ${s.code}?`}
-          description="Returns the settlement to Draft so it can be fixed and regenerated."
-          confirmLabel="Reject"
-          field={{ label: 'Reason', required: true, requiredMessage: 'A reason is required.', maxLength: 500 }}
+          title={tr('Reject {0}?', s.code)}
+          description={tr('Returns the settlement to Draft so it can be fixed and regenerated.')}
+          confirmLabel={tr('Reject')}
+          field={{ label: tr('Reason'), required: true, requiredMessage: tr('A reason is required.'), maxLength: 500 }}
           onClose={() => setPending(null)}
-          onSubmit={(reason) => run('Settlement rejected', () => adminSettlementsApi.reject(s.id, s.rowVersion, reason))}
+          onSubmit={(reason) => run(tr('Settlement rejected'), () => adminSettlementsApi.reject(s.id, s.rowVersion, reason))}
         />
       )}
       {s && pending === 'MarkPaid' && (
@@ -356,7 +363,7 @@ export const SettlementDrawer: React.FC<{
           onConflict={reloadAll}
           onDone={(updated: SettlementSummaryDto) => {
             setPending(null);
-            toast.show({ type: 'success', title: 'Marked as paid', message: updated.payoutReference ?? undefined });
+            toast.show({ type: 'success', title: tr('Marked as paid'), message: updated.payoutReference ?? undefined });
             reloadAll();
           }}
         />

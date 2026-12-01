@@ -16,6 +16,10 @@ public class QuotePriceUseCaseTests
     {
         public Task<RateCard?> GetActiveAsync(int parkingLotId, DateTime atUtc, CancellationToken cancellationToken)
             => Task.FromResult(card);
+
+        public Task<IReadOnlyList<RateCard>> GetActiveByLotsAsync(IReadOnlyCollection<int> parkingLotIds, DateTime atUtc,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<RateCard>>(card is null ? [] : [card]);
     }
 
     private sealed class FakeHolidayRepository(IReadOnlyCollection<DateOnly>? holidays = null) : IHolidayRepository

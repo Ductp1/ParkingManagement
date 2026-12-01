@@ -8,7 +8,8 @@ import {
   FileCheck2,
   RefreshCw,
 } from 'lucide-react';
-import { fileUploadApi } from '@/api/fileUploadApi';
+import { fileUploadApi, type KybDocumentType, type UploadedDocumentInfo } from '@/api/fileUploadApi';
+import { openAuthorizedFile, useAuthorizedFileUrl } from '@/utils/authorizedFile';
 import { DocumentStatusBadge } from './DocumentStatusBadge';
 import type { KybStatus } from '@/types/ownerKyb';
 
@@ -18,13 +19,16 @@ interface DocumentUploadCardProps {
   value: string;
   fileName?: string;
   fileSize?: string;
-  onChange: (value: string, fileName?: string, fileSize?: string) => void;
+  onChange: (value: string, fileName?: string, fileSize?: string, uploaded?: UploadedDocumentInfo) => void;
+  /** Loại tài liệu gửi kèm khi upload; quyết định định dạng / dung lượng server chấp nhận. */
+  documentType: KybDocumentType;
   required?: boolean;
   disabled?: boolean;
   accept?: string;
   helpText?: string;
   kybStatus?: KybStatus | string;
   lotId?: number;
+  ownerProfileId?: number;
 }
 
 export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({
@@ -34,12 +38,18 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({
   fileName,
   fileSize,
   onChange,
+  documentType,
   required = false,
   disabled = false,
-  accept = 'image/*,application/pdf',
-  helpText = 'Hỗ trợ định dạng PDF, JPG, PNG. Tối đa 10 MB.',
+  accept = documentType === 'SitePhoto'
+    ? 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif'
+    : 'application/pdf,image/jpeg,image/png',
+  helpText = documentType === 'SitePhoto'
+    ? 'Hỗ trợ JPG, PNG, WEBP, HEIC (ảnh iPhone). Tối đa 5 MB mỗi ảnh. Vị trí chụp trong ảnh được đọc tự động.'
+    : 'Hỗ trợ định dạng PDF, JPG, PNG. Tối đa 10 MB.',
   kybStatus,
   lotId = 0,
+  ownerProfileId,
 }) => {
   const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -65,6 +75,7 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({
       /\.(jpeg|jpg|png|webp|gif)($|\?)/i.test(value) ||
       value.includes('/images/') ||
       value.includes('/kyb/'));
+  const preview = useAuthorizedFileUrl(isImage ? value : null);
 
   // Xử lý khi người dùng chọn hoặc kéo thả tệp thật từ máy tính
   const handleFileSelect = async (file: File) => {
@@ -73,8 +84,8 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({
     setUploading(true);
 
     try {
-      const result = await fileUploadApi.uploadKybDocument(file, lotId);
-      onChange(result.url, result.fileName, result.fileSizeFormatted);
+      const result = await fileUploadApi.uploadKybDocument(file, lotId, documentType, ownerProfileId);
+      onChange(result.url, result.fileName, result.fileSizeFormatted, result);
     } catch (err: unknown) {
       setUploadError(
         err instanceof Error
@@ -130,12 +141,16 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({
         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col sm:flex-row items-center gap-4">
           {/* Khung thumbnail / icon tài liệu */}
           <div className="w-full sm:w-28 h-24 rounded-xl bg-white overflow-hidden flex items-center justify-center shrink-0 border border-slate-200/90 shadow-2xs">
-            {isImage ? (
+            {isImage && preview.src ? (
               <img
-                src={value}
+                src={preview.src}
                 alt={label}
                 className="w-full h-full object-cover"
               />
+            ) : isImage ? (
+              <span className="text-[10px] text-slate-400 text-center p-2">
+                {preview.failed ? 'Không tải được bản xem trước' : 'Đang tải ảnh…'}
+              </span>
             ) : (
               <div className="flex flex-col items-center text-slate-600 text-xs text-center p-2">
                 <FileText size={30} className="text-rose-600 mb-1" />
@@ -168,15 +183,18 @@ export const DocumentUploadCard: React.FC<DocumentUploadCardProps> = ({
             <div className="flex items-center gap-2 mt-3 flex-wrap">
               {/* Nút xem file */}
               {!value.startsWith('data:') && (
-                <a
-                  href={value}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:text-blue-600 hover:border-blue-300 flex items-center gap-1.5 shadow-2xs transition-colors"
+                <button
+                  type="button"
+                  onClick={() =>
+                    openAuthorizedFile(value).catch(() =>
+                      setUploadError('Không mở được tệp. Vui lòng tải lại trang và thử lại.')
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:text-blue-600 hover:border-blue-300 flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
                 >
                   <ExternalLink size={13} />
                   Xem tệp gốc
-                </a>
+                </button>
               )}
 
               {/* Nút chọn lại / thay thế tệp khác */}

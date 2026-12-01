@@ -14,12 +14,16 @@ import {
   ownerPricingApi,
   type CreateRateRuleRequest,
 } from '@/api/ownerPricingApi';
+import { earliestEffectiveDate, vnMidnightIso, vnToday } from '@/utils/rateCardPhase';
+import { findRateRuleGap, RATE_VEHICLE_TYPES } from '../../utils/rateRuleGap';
 
 interface RateCardModalProps {
   isOpen: boolean;
   onClose: () => void;
   parkingLotId: number;
   ownerProfileId: number;
+  /** Bãi chưa từng có giá hiệu lực → cho chọn "Áp dụng ngay" (đổi giá về sau phải báo trước 12 giờ – US-072). */
+  canStartNow?: boolean;
   onSuccess: () => void;
 }
 
@@ -28,12 +32,14 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
   onClose,
   parkingLotId,
   ownerProfileId,
+  canStartNow = false,
   onSuccess,
 }) => {
   const [name, setName] = useState('Bảng giá tiêu chuẩn');
-  const [effectiveFrom, setEffectiveFrom] = useState(
-    new Date().toISOString().split('T')[0]
-  );
+  const [startNow, setStartNow] = useState(true);
+  // Bãi đã có giá thì hôm nay luôn bị server từ chối → mặc định ngày sớm nhất chọn được.
+  const earliestDate = canStartNow ? vnToday() : earliestEffectiveDate();
+  const [effectiveFrom, setEffectiveFrom] = useState(earliestDate);
   const [overnightSurcharge, setOvernightSurcharge] = useState<number>(20000);
   const [weekendMultiplier, setWeekendMultiplier] = useState<number>(1.2);
   const [holidayMultiplier, setHolidayMultiplier] = useState<number>(1.5);
@@ -44,7 +50,7 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
   // Progressive Blocks Rules
   const [rules, setRules] = useState<CreateRateRuleRequest[]>([
     {
-      vehicleType: 1, // Car
+      vehicleType: 'Sedan',
       fromMinute: 0,
       toMinute: 60,
       blockMinutes: 60,
@@ -52,7 +58,7 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
       sortOrder: 1,
     },
     {
-      vehicleType: 1, // Car
+      vehicleType: 'Sedan',
       fromMinute: 60,
       toMinute: 240,
       blockMinutes: 60,
@@ -60,7 +66,7 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
       sortOrder: 2,
     },
     {
-      vehicleType: 1, // Car
+      vehicleType: 'Sedan',
       fromMinute: 240,
       toMinute: null,
       blockMinutes: 60,
@@ -74,15 +80,30 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
 
   if (!isOpen) return null;
 
+  // Cảnh báo ngay khi đang nhập, cùng luật server (CreateRateCardUseCase) – còn lỗi thì không cho kích hoạt.
+  const multipliers = [weekendMultiplier, holidayMultiplier, oversizedMultiplier, overstayMultiplier];
+  const problems = [
+    !name.trim() ? 'Chưa nhập tên bảng giá.' : null,
+    findRateRuleGap(rules),
+    rules.some((r) => r.pricePerBlock < 0) || overnightSurcharge < 0 ? 'Giá và phụ thu không được âm.' : null,
+    rules.some((r) => r.blockMinutes <= 0) ? 'Block (phút) phải lớn hơn 0.' : null,
+    multipliers.some((m) => m < 1 || m > 3) ? 'Các hệ số phải nằm trong khoảng 1.0 đến 3.0.' : null,
+    !(canStartNow && startNow) && effectiveFrom < earliestDate
+      ? `Ngày hiệu lực sớm nhất là ${earliestDate.split('-').reverse().join('/')}${canStartNow ? '' : ' (phải báo khách trước 12 giờ)'}.`
+      : null,
+  ].filter((p): p is string => p !== null);
+
   const handleAddRule = () => {
+    // Bậc mới nối tiếp bậc cuối: bậc cuối cũ được đóng lại, bậc mới không có phút kết thúc.
     const lastRule = rules[rules.length - 1];
-    const newFrom = lastRule?.toMinute ?? 60;
+    const newFrom = lastRule.toMinute ?? lastRule.fromMinute + 60;
     setRules([
-      ...rules,
+      ...rules.slice(0, -1),
+      { ...lastRule, toMinute: newFrom },
       {
-        vehicleType: 1,
+        vehicleType: lastRule.vehicleType,
         fromMinute: newFrom,
-        toMinute: newFrom + 60,
+        toMinute: null,
         blockMinutes: 60,
         pricePerBlock: 20000,
         sortOrder: rules.length + 1,
@@ -107,20 +128,14 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
-      setError('Vui lòng nhập tên bảng giá.');
-      return;
-    }
-    if (rules.length === 0) {
-      setError('Bảng giá phải có ít nhất 1 quy tắc tính block giờ.');
-      return;
-    }
+    if (problems.length > 0) return;
 
     setSubmitting(true);
     setError(null);
 
     try {
-      const fromUtc = new Date(effectiveFrom).toISOString();
+      // Ngày chọn là 00:00 giờ VN (new Date('yyyy-MM-dd') là 00:00 UTC = 07:00 sáng giờ VN).
+      const fromUtc = canStartNow && startNow ? new Date().toISOString() : vnMidnightIso(effectiveFrom);
       await ownerPricingApi.createRateCard({
         parkingLotId,
         ownerProfileId,
@@ -179,13 +194,6 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6 overflow-y-auto text-xs">
-          {error && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2.5">
-              <AlertCircle size={16} className="shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
-
           {/* Thông tin cơ bản */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -207,14 +215,35 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
               <label className="block font-semibold text-slate-700 mb-1">
                 Ngày bắt đầu hiệu lực <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="date"
-                required
-                disabled={submitting}
-                value={effectiveFrom}
-                onChange={(e) => setEffectiveFrom(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900"
-              />
+              {canStartNow && (
+                <label className="flex items-center gap-2 mb-1.5 text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={startNow}
+                    disabled={submitting}
+                    onChange={(e) => setStartNow(e.target.checked)}
+                  />
+                  Áp dụng ngay (bãi chưa có bảng giá nào đang chạy)
+                </label>
+              )}
+              {!(canStartNow && startNow) && (
+                <>
+                  <input
+                    type="date"
+                    required
+                    disabled={submitting}
+                    min={earliestDate}
+                    value={effectiveFrom}
+                    onChange={(e) => setEffectiveFrom(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Hiệu lực từ 00:00 ngày đã chọn (giờ Việt Nam).
+                    {!canStartNow &&
+                      ' Bãi đang có bảng giá nên phải báo khách trước ít nhất 12 giờ, không áp dụng ngay được.'}
+                  </p>
+                </>
+              )}
             </div>
           </div>
 
@@ -236,17 +265,39 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
               </button>
             </div>
 
+            <p className="text-[11px] text-slate-500">
+              Mỗi loại xe: bậc đầu từ phút 0, bậc sau nối tiếp bậc trước, bậc cuối để trống “Đến phút”. Loại xe không có
+              bậc riêng dùng giá SUV; bãi không có giá SUV thì loại đó không đặt chỗ được.
+            </p>
+
             <div className="space-y-2.5">
               {rules.map((rule, idx) => (
                 <div
                   key={idx}
-                  className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-wrap sm:flex-nowrap items-center gap-2.5"
+                  className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-2.5"
                 >
                   <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-[10px] shrink-0">
                     {idx + 1}
                   </span>
 
-                  <div className="flex-1 min-w-[120px]">
+                  <div className="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 block">Loại xe:</span>
+                    <select
+                      aria-label={`Loại xe của bậc ${idx + 1}`}
+                      value={rule.vehicleType}
+                      onChange={(e) => handleRuleChange(idx, 'vehicleType', e.target.value)}
+                      className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
+                    >
+                      {RATE_VEHICLE_TYPES.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="min-w-0">
                     <span className="text-[10px] text-slate-400 block">Từ phút:</span>
                     <input
                       type="number"
@@ -260,8 +311,8 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
                     />
                   </div>
 
-                  <div className="flex-1 min-w-[120px]">
-                    <span className="text-[10px] text-slate-400 block">Đến phút (trống = vô hạn):</span>
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 block">Đến phút:</span>
                     <input
                       type="number"
                       min={rule.fromMinute + 1}
@@ -273,12 +324,12 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
                           e.target.value ? parseInt(e.target.value, 10) : null
                         )
                       }
-                      placeholder="Không giới hạn"
+                      placeholder="Vô hạn"
                       className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
                     />
                   </div>
 
-                  <div className="flex-1 min-w-[100px]">
+                  <div className="min-w-0">
                     <span className="text-[10px] text-slate-400 block">Block (phút):</span>
                     <input
                       type="number"
@@ -292,8 +343,8 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
                     />
                   </div>
 
-                  <div className="flex-1 min-w-[130px]">
-                    <span className="text-[10px] text-slate-400 block">Giá mỗi block (VNĐ):</span>
+                  <div className="min-w-0 col-span-2 sm:col-span-1">
+                    <span className="text-[10px] text-slate-400 block">Giá/block (đ):</span>
                     <input
                       type="number"
                       min={0}
@@ -306,12 +357,14 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
                       className="w-full px-2 py-1 text-xs font-bold text-blue-600 rounded-lg border border-slate-200 bg-white"
                     />
                   </div>
+                  </div>
 
                   {rules.length > 1 && (
                     <button
                       type="button"
                       onClick={() => handleRemoveRule(idx)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors mt-3 sm:mt-0"
+                      aria-label={`Xóa bậc ${idx + 1}`}
+                      className="shrink-0 p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
                     >
                       <Trash2 size={15} />
                     </button>
@@ -409,7 +462,7 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
                 <input
                   type="number"
                   min={1.0}
-                  max={5.0}
+                  max={3.0}
                   step={0.1}
                   value={overstayMultiplier}
                   onChange={(e) => setOverstayMultiplier(parseFloat(e.target.value) || 1.0)}
@@ -418,6 +471,18 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
               </div>
             </div>
           </div>
+
+          {(problems.length > 0 || error) && (
+            <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2.5">
+              <AlertCircle size={16} className="shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                {problems.length > 0 && <p className="font-bold">Chưa kích hoạt được bảng giá:</p>}
+                {(problems.length > 0 ? problems : [error]).map((p) => (
+                  <p key={p}>{p}</p>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
@@ -431,7 +496,7 @@ export const RateCardModal: React.FC<RateCardModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || problems.length > 0}
               className="inline-flex items-center gap-1.5 px-5 py-2.5 font-bold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-xl shadow-sm transition-all disabled:opacity-50"
             >
               {submitting ? (

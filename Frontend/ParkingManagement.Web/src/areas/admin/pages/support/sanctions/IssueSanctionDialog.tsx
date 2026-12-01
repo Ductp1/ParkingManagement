@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
+import { tr } from '@/i18n';
 import { adminSanctionsApi } from '@/api/adminSanctionsApi';
 import { adminUsersApi } from '@/api/adminUsersApi';
 import { adminOperationsApi } from '@/api/adminOperationsApi';
@@ -54,7 +55,7 @@ const EMPTY_FORM: IssueForm = {
   confirmOwner: '',
 };
 
-const ownerLabel = (u: AdminUserSummaryDto) => `${u.businessName || u.fullName} · U#${u.id}`;
+const ownerLabel = (u: AdminUserSummaryDto) => (u.businessName && u.businessName !== u.fullName ? `${u.businessName} · ${u.fullName}` : u.fullName);
 
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -100,28 +101,27 @@ const LotPicker: React.FC<{
   const toggle = (id: number) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   return (
     <fieldset className="m-0 flex flex-col gap-1 border-0 p-0" aria-describedby={`${groupId}-msg`}>
-      <legend className="adm-type-body-strong mb-1 text-(--admin-text-primary)">Lots</legend>
-      {loading && <span className="adm-type-body-small text-(--admin-text-secondary)">Loading lots…</span>}
-      {lots !== null && lots.length === 0 && <span className="adm-type-body-small text-(--admin-text-secondary)">This owner has no lots.</span>}
+      <legend className="adm-type-body-strong mb-1 text-(--admin-text-primary)">{tr('Lots')}</legend>
+      {loading && <span className="adm-type-body-small text-(--admin-text-secondary)">{tr('Loading lots…')}</span>}
+      {lots !== null && lots.length === 0 && <span className="adm-type-body-small text-(--admin-text-secondary)">{tr('This owner has no lots.')}</span>}
       {lots !== null && lots.length > 0 && (
         <div className="flex max-h-44 flex-col gap-1.5 overflow-y-auto border border-(--admin-border-default) p-2">
           <label className="adm-type-body-strong inline-flex cursor-pointer items-center gap-2">
             <input type="checkbox" checked={all} onChange={() => onChange(all ? [] : lots.map((l) => l.id))} />
-            Select all lots of this owner ({lots.length})
+            {tr('Select all lots of this owner (')}{lots.length})
           </label>
           {lots.map((l) => (
             <label key={l.id} className="adm-type-body-default inline-flex cursor-pointer items-center gap-2">
               <input type="checkbox" checked={selected.includes(l.id)} onChange={() => toggle(l.id)} />
               <span>
-                {l.name} <span className="text-(--admin-text-secondary)">· Lot #{l.id}</span>
-              </span>
+                {l.name}               </span>
               <StatusIndicator value={l.status} />
             </label>
           ))}
         </div>
       )}
       <span id={`${groupId}-msg`} className={`adm-type-body-small ${error ? 'text-(--admin-status-danger)' : 'text-(--admin-text-secondary)'}`}>
-        {error ?? (selected.length === 0 ? emptyMeaning : `${selected.length} lot(s) selected · one sanction per lot`)}
+        {error ?? (selected.length === 0 ? emptyMeaning : tr('{0} lot(s) selected · one sanction per lot', selected.length))}
       </span>
     </fieldset>
   );
@@ -208,7 +208,7 @@ export const IssueSanctionDialog: React.FC<IssueSanctionDialogProps> = ({ preset
     try {
       const user = await adminUsersApi.getById(Number(userId));
       if (user.ownerProfile) set({ ownerUserId: user.id, ownerProfileId: user.ownerProfile.id });
-      else setApiError(`User U#${user.id} has no owner profile.`);
+      else setApiError(tr('{0} has no owner profile.', user.fullName));
     } catch (err: unknown) {
       setApiError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -232,8 +232,8 @@ export const IssueSanctionDialog: React.FC<IssueSanctionDialogProps> = ({ preset
       const failed = result.sanctions.filter((s) => s.parkingSyncStatus === 'Failed' || s.userServiceSyncStatus === 'Failed' || s.notificationSyncStatus === 'Failed');
       toast.show({
         type: failed.length > 0 ? 'error' : 'success',
-        title: `${result.sanctions.length} sanction(s) issued`,
-        message: failed.length > 0 ? 'Saved, but some services were not updated. Use “Retry sync” on the sanction.' : undefined,
+        title: tr('{0} sanction(s) issued', result.sanctions.length),
+        message: failed.length > 0 ? tr('Saved, but some services were not updated. Use “Retry sync” on the sanction.') : undefined,
       });
       onIssued(result);
       close();
@@ -251,24 +251,24 @@ export const IssueSanctionDialog: React.FC<IssueSanctionDialogProps> = ({ preset
     <AdminDialog
       open
       size={640}
-      title="Issue sanction"
-      description="SLA sanctions · Partner contract Art. 7. Saved first, then pushed to ParkingService / UserService and the owner is notified."
+      title={tr('Issue sanction')}
+      description={tr('SLA sanctions under Art. 7 of the partner contract. The sanction takes effect on the lot or account and the owner is notified.')}
       onClose={close}
       onConfirm={confirm}
-      confirmLabel={form.level === SanctionLevel.PermanentBan ? 'Terminate partner' : 'Issue sanction'}
+      confirmLabel={form.level === SanctionLevel.PermanentBan ? tr('Terminate partner') : tr('Issue sanction')}
       destructive={form.level === SanctionLevel.TemporarySuspension || form.level === SanctionLevel.PermanentBan}
       confirmDisabled={resolving}
       submitting={submitting}
       error={apiError ?? ownersError}
     >
       <SelectField
-        label="Owner"
+        label={tr('Owner')}
         required
         value={ownerUser}
         onChange={(v) => void chooseOwner(v)}
         options={ownerOptions}
-        placeholder={owners ? 'Select an owner…' : 'Loading owners…'}
-        helper={form.ownerProfileId !== null ? `OwnerProfile #${form.ownerProfileId}` : resolving ? 'Resolving owner profile…' : undefined}
+        placeholder={owners ? tr('Select an owner…') : tr('Loading owners…')}
+        helper={resolving ? tr('Loading the owner profile…') : undefined}
         error={visible('owner')}
       />
 
@@ -278,19 +278,19 @@ export const IssueSanctionDialog: React.FC<IssueSanctionDialogProps> = ({ preset
           action={
             suggestion.suggestedLevel !== form.level ? (
               <AdminButton variant="ghost" onClick={() => chooseLevel(String(suggestion.suggestedLevel))}>
-                Use suggestion
+                {tr('Use suggestion')}
               </AdminButton>
             ) : undefined
           }
         >
           <span data-testid="sanction-suggestion">
-            Suggested: <strong>{levelLabel(String(suggestion.suggestedLevel))}</strong> · {suggestion.basis.length} sanction(s) in the last{' '}
-            {suggestion.windowDays} days. {suggestion.rationale}
+            {tr('Suggested:')}{' '}<strong>{levelLabel(String(suggestion.suggestedLevel))}</strong> · {suggestion.basis.length}{' '}{tr('sanction(s) in the last')}{' '}
+            {suggestion.windowDays}{' '}{tr('days.')}{' '}{suggestion.rationale}
           </span>
         </Banner>
       )}
 
-      <SelectField label="Level" required value={form.level} onChange={chooseLevel} options={LEVEL_OPTIONS} error={visible('level')} />
+      <SelectField label={tr('Level')} required value={form.level} onChange={chooseLevel} options={LEVEL_OPTIONS} error={visible('level')} />
 
       {form.level && show.lots && (
         <LotPicker
@@ -301,71 +301,71 @@ export const IssueSanctionDialog: React.FC<IssueSanctionDialogProps> = ({ preset
           error={visible('lots')}
           emptyMeaning={
             form.level === SanctionLevel.TemporarySuspension
-              ? 'No lot selected → temporary account lock of the whole owner.'
-              : 'No lot selected → applies to the whole owner.'
+              ? tr('No lot selected → temporary account lock of the whole owner.')
+              : tr('No lot selected → applies to the whole owner.')
           }
         />
       )}
       {isAccountLock && (
         <Banner tone="warning">
-          Temporary account lock: the owner cannot sign in or operate any lot until the end time (same flow as Users › Lock owner).
+          {tr('Temporary account lock: the owner cannot sign in or operate any lot until the end time (same flow as Users › Lock owner).')}
         </Banner>
       )}
 
       {show.correctionDue && (
         <DateTimeField
-          label="Correction deadline (ICT)"
+          label={tr('Correction deadline (ICT)')}
           required
           value={form.correctionDue}
           onChange={(correctionDue) => set({ correctionDue })}
-          helper="The warning ends at this deadline."
+          helper={tr('The warning ends at this deadline.')}
           error={visible('correctionDue')}
         />
       )}
       {show.endsAt && (
         <DateTimeField
-          label="Ends at (ICT)"
+          label={tr('Ends at (ICT)')}
           required
           value={form.endsAt}
           onChange={(endsAt) => set({ endsAt })}
-          helper={form.level === SanctionLevel.RankingPenalty ? 'At most 30 days from now.' : 'Starts now; ends automatically at this time.'}
+          helper={form.level === SanctionLevel.RankingPenalty ? tr('At most 30 days from now.') : tr('Starts now; ends automatically at this time.')}
           error={visible('endsAt')}
         />
       )}
       {form.level === SanctionLevel.PermanentBan && (
-        <Banner tone="danger">Termination is permanent and applies to the whole owner: the account is locked with no end date.</Banner>
+        <Banner tone="danger">{tr('Termination is permanent and applies to the whole owner: the account is locked with no end date.')}</Banner>
       )}
 
       <TextAreaField
-        label="Reason"
+        label={tr('Reason')}
         required
         value={form.reason}
         onChange={(reason) => set({ reason })}
         maxLength={REASON_MAX}
-        placeholder="Which SLA was breached (e.g. 5 booking refusals this week)?"
-        helper="Sent to the owner and kept in the audit log."
+        placeholder={tr('Which SLA was breached (e.g. 5 booking refusals this week)?')}
+        helper={tr('Sent to the owner and kept in the audit log.')}
         error={visible('reason')}
       />
       <TextAreaField
-        label="Evidence"
+        label={tr('Evidence')}
         value={form.evidence}
         onChange={(evidence) => set({ evidence })}
         maxLength={EVIDENCE_MAX}
         rows={2}
-        placeholder="Booking codes, complaint IDs, links…"
+        placeholder={tr('Booking codes, complaint IDs, links…')}
       />
       <TextField
-        label="Penalty amount"
+        label={tr('Penalty amount')}
         value={form.penalty}
         onChange={(penalty) => set({ penalty })}
         suffix="₫"
-        placeholder="Optional"
-        helper="Recorded only · deducted in the owner settlement (US-080)."
+        placeholder={tr('Optional')}
+        helper={tr('Recorded here and deducted in the owner settlement.')}
         error={visible('penalty')}
       />
       {show.confirmOwner && form.ownerProfileId !== null && (
         <TextField
-          label={`Type ${form.ownerProfileId} to confirm`}
+          label={tr('Type {0} to confirm', form.ownerProfileId)}
           required
           value={form.confirmOwner}
           onChange={(confirmOwner) => set({ confirmOwner })}
@@ -375,7 +375,7 @@ export const IssueSanctionDialog: React.FC<IssueSanctionDialogProps> = ({ preset
       {form.level && (
         <p className="adm-type-body-regular-12 m-0 flex items-center gap-2 text-(--admin-text-secondary)">
           <StatusIndicator label={levelLabel(form.level, isAccountLock ? null : form.lotIds[0] ?? null)} tone={levelTone(form.level)} />
-          Starts immediately. Appeal window: 5 business days (ICT).
+          {tr('Starts immediately. Appeal window: 5 business days (ICT).')}
         </p>
       )}
     </AdminDialog>

@@ -21,7 +21,11 @@ public sealed record KybApplicationDto(
     DateTime? SubmittedAtUtc,
     DateTime? ReviewedAtUtc,
     string? RejectReason,
-    string? ReviewNote = null);
+    string? ReviewNote = null,
+    bool BusinessLicenseFromPartner = false,
+    DateTime? FieldSurveyCompletedAtUtc = null,
+    bool? FieldSurveyPassed = null,
+    string? FieldSurveyorName = null);
 
 /// <summary>Truy vấn hồ sơ KYB của bãi đỗ.</summary>
 public sealed record GetKybApplicationQuery(
@@ -38,16 +42,23 @@ public sealed record SaveKybDraftCommand(
     double? PhotoLongitude = null,
     string? FireSafetyCertificateUrl = null,
     DateTime? FieldSurveyAtUtc = null,
-    string? FieldSurveyNote = null);
+    string? FieldSurveyNote = null,
+    bool? UsePartnerBusinessLicense = null);
 
-/// <summary>Lệnh nộp chính thức hồ sơ KYB (yêu cầu kiểm tra toàn diện 4 bước).</summary>
+/// <summary>
+/// Lệnh nộp chính thức hồ sơ KYB (yêu cầu kiểm tra toàn diện 4 bước).
+/// UsePartnerBusinessLicense: dùng ĐKKD đã nộp khi đăng ký đối tác (Q7) thay cho BusinessLicenseUrl.
+/// ActorUserId: tài khoản chủ bãi trong token – ghi vào AuditRecorded để AdminService báo Admin.
+/// </summary>
 public sealed record SubmitKybApplicationCommand(
     int ParkingLotId,
     int OwnerProfileId,
-    string BusinessLicenseUrl,
+    string? BusinessLicenseUrl,
     IReadOnlyList<string> SitePhotoUrls,
     double? PhotoLatitude,
     double? PhotoLongitude,
     string FireSafetyCertificateUrl,
     DateTime? FieldSurveyAtUtc,
-    string? FieldSurveyNote);
+    string? FieldSurveyNote,
+    bool UsePartnerBusinessLicense = false,
+    int? ActorUserId = null);

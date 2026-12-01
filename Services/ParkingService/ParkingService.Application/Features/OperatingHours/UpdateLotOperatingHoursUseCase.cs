@@ -12,7 +12,7 @@ public interface IUpdateLotOperatingHoursUseCase
 
 public interface IDeleteLotOperatingHoursOverrideUseCase
 {
-    Task<LotOperatingHoursWeeklyDto> ExecuteAsync(int lotId, int year, int weekOfYear, int? ownerProfileId = null, CancellationToken cancellationToken = default);
+    Task<LotOperatingHoursWeeklyDto> ExecuteAsync(int lotId, int year, int weekOfYear, int? ownerProfileId = null, CancellationToken cancellationToken = default, bool isAdmin = false);
 }
 
 /// <summary>
@@ -36,10 +36,8 @@ public sealed class UpdateLotOperatingHoursUseCase(
         var lot = await parkingLotRepository.GetByIdAsync(command.ParkingLotId, cancellationToken)
             ?? throw new NotFoundException("Bãi đỗ xe", command.ParkingLotId);
 
-        if (command.OwnerProfileId.HasValue && command.OwnerProfileId.Value > 0 && lot.OwnerProfileId != command.OwnerProfileId.Value)
-        {
-            throw new ConflictException("Bạn không có quyền chỉnh sửa cấu hình của bãi đỗ xe này.");
-        }
+        OwnerAccessGuard.EnsureOwner(lot.OwnerProfileId, command.OwnerProfileId, command.IsAdmin,
+            "Bạn không có quyền chỉnh sửa cấu hình của bãi đỗ xe này.", useConflictOnMismatch: true);
 
         // 1. Kiểm tra tính hợp lệ của từng item
         foreach (var item in command.Schedule)
@@ -123,16 +121,14 @@ public sealed class DeleteLotOperatingHoursOverrideUseCase(
     ILogger<DeleteLotOperatingHoursOverrideUseCase> logger) : IDeleteLotOperatingHoursOverrideUseCase
 {
     public async Task<LotOperatingHoursWeeklyDto> ExecuteAsync(
-        int lotId, int year, int weekOfYear, int? ownerProfileId = null, CancellationToken cancellationToken = default)
+        int lotId, int year, int weekOfYear, int? ownerProfileId = null, CancellationToken cancellationToken = default, bool isAdmin = false)
     {
         if (lotId <= 0) throw new ValidationException("Mã bãi đỗ không hợp lệ.");
         var lot = await parkingLotRepository.GetByIdAsync(lotId, cancellationToken)
             ?? throw new NotFoundException("Bãi đỗ xe", lotId);
 
-        if (ownerProfileId.HasValue && ownerProfileId.Value > 0 && lot.OwnerProfileId != ownerProfileId.Value)
-        {
-            throw new ConflictException("Bạn không có quyền chỉnh sửa cấu hình của bãi đỗ xe này.");
-        }
+        OwnerAccessGuard.EnsureOwner(lot.OwnerProfileId, ownerProfileId, isAdmin,
+            "Bạn không có quyền chỉnh sửa cấu hình của bãi đỗ xe này.", useConflictOnMismatch: true);
 
         await operatingHourRepository.DeleteWeekOverridesAsync(lotId, year, weekOfYear, cancellationToken);
         await operatingHourRepository.SaveChangesAsync(cancellationToken);

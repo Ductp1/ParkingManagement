@@ -507,7 +507,7 @@ public class LotOperatingHourTests
 
         var controller = new LotOperatingHoursController(getUseCase, updateUseCase, currentUser);
 
-        var actionResult = await controller.Get(1, cancellationToken: CancellationToken.None);
+        var actionResult = await controller.Get(lotId: 1, ownerProfileId: null, cancellationToken: CancellationToken.None);
 
         var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
         var dto = Assert.IsType<LotOperatingHoursWeeklyDto>(okResult.Value);
@@ -516,10 +516,8 @@ public class LotOperatingHourTests
     }
 
     [Fact]
-    public async Task Controller_Get_WhenOwnerProfileIdComesOnlyFromToken_CannotSeeOthersLot()
+    public async Task Controller_Get_WhenLotOwnerSpecifiesOtherOwnerProfileIdInQuery_IgnoresQueryAndRejects()
     {
-        // Fix TV5/TV6: GET giờ mở cửa không còn nhận ownerProfileId từ query — claim trong JWT
-        // quyết định; user khác (claim owner 999) xem bãi của owner 25 → ForbiddenException.
         var lotRepo = new FakeParkingLotRepo();
         var hourRepo = new FakeOperatingHourRepo();
         var lot = CreateTestLot(id: 1, ownerProfileId: 25);
@@ -527,12 +525,34 @@ public class LotOperatingHourTests
 
         var getUseCase = new GetLotOperatingHoursUseCase(lotRepo, hourRepo, NullLogger<GetLotOperatingHoursUseCase>.Instance);
         var updateUseCase = new UpdateLotOperatingHoursUseCase(lotRepo, hourRepo, getUseCase, NullLogger<UpdateLotOperatingHoursUseCase>.Instance);
-        var currentUser = new FakeCurrentUser { OwnerProfileId = 999 };
+        var currentUser = new FakeCurrentUser { Roles = ["LotOwner"], OwnerProfileId = 999 };
 
         var controller = new LotOperatingHoursController(getUseCase, updateUseCase, currentUser);
 
-        // Use case từ chối owner khác bằng ConflictException (409) — controller không còn bỏ qua kiểm tra chủ.
-        await Assert.ThrowsAsync<ConflictException>(() => controller.Get(1, cancellationToken: CancellationToken.None));
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            controller.Get(lotId: 1, ownerProfileId: 25, cancellationToken: CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Controller_Update_WhenLotOwnerSpoofsOwnerProfileIdInBody_IgnoresBodyAndRejects()
+    {
+        var lotRepo = new FakeParkingLotRepo();
+        var hourRepo = new FakeOperatingHourRepo();
+        var lot = CreateTestLot(id: 1, ownerProfileId: 25);
+        await lotRepo.AddAsync(lot);
+
+        var getUseCase = new GetLotOperatingHoursUseCase(lotRepo, hourRepo, NullLogger<GetLotOperatingHoursUseCase>.Instance);
+        var updateUseCase = new UpdateLotOperatingHoursUseCase(lotRepo, hourRepo, getUseCase, NullLogger<UpdateLotOperatingHoursUseCase>.Instance);
+        var currentUser = new FakeCurrentUser { Roles = ["LotOwner"], OwnerProfileId = 999 };
+
+        var controller = new LotOperatingHoursController(getUseCase, updateUseCase, currentUser);
+
+        var request = new UpdateLotOperatingHoursRequest(
+            OwnerProfileId: 25,
+            Schedule: [new UpdateLotOperatingHourItemRequest(DayOfWeek.Monday, new TimeOnly(8, 0), new TimeOnly(20, 0))]);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            controller.Update(lotId: 1, request, CancellationToken.None));
     }
 
     [Fact]

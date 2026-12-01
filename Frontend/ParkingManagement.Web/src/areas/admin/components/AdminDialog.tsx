@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { tr } from '@/i18n';
 import { createPortal } from 'react-dom';
 import { AdminButton } from './AdminButton';
 import { AdminIcon } from './AdminIcon';
@@ -38,8 +39,8 @@ export const AdminDialog: React.FC<AdminDialogProps> = ({
   size = 520,
   onClose,
   onConfirm,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel = tr('Confirm'),
+  cancelLabel = tr('Cancel'),
   destructive,
   confirmDisabled,
   submitting,
@@ -98,7 +99,7 @@ export const AdminDialog: React.FC<AdminDialogProps> = ({
             </div>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={tr('Close')}
               onClick={onClose}
               disabled={submitting}
               className="adm-tr-colors text-(--admin-text-secondary) hover:text-(--admin-text-primary)"
@@ -124,7 +125,7 @@ export const AdminDialog: React.FC<AdminDialogProps> = ({
                   onClick={onConfirm}
                   disabled={confirmDisabled || submitting}
                   loading={submitting}
-                  loadingLabel="Saving…"
+                  loadingLabel={tr('Saving…')}
                 >
                   {confirmLabel}
                 </AdminButton>

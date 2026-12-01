@@ -9,8 +9,9 @@ using ParkingManagement.SharedKernel.Contracts;
 namespace AdminService.API.Controllers;
 
 /// <summary>
-/// US-053 (T1): "Trở thành đối tác chủ bãi". Người dùng phải ĐĂNG NHẬP trước (mọi vai trò trừ người đã là chủ bãi); hồ sơ gắn với
-/// tài khoản trong JWT, chờ Admin thẩm định rồi duyệt. Nằm dưới /api/v1/admin vì Gateway chỉ chuyển tiền tố đó sang AdminService.
+/// US-053 / US-116 (T1): "Trở thành đối tác chủ bãi". KHÔNG bắt buộc đăng nhập: chủ bãi chưa có tài khoản nộp hồ sơ + giấy tờ,
+/// Admin thẩm định rồi mới cấp tài khoản (link kích hoạt qua email). Nếu đang đăng nhập (vd. tài xế muốn làm chủ bãi) thì hồ sơ gắn
+/// với tài khoản trong JWT và khi duyệt chính tài khoản đó được thêm quyền chủ bãi. Nằm dưới /api/v1/admin vì Gateway chỉ chuyển tiền tố đó sang AdminService.
 /// Người nộp chỉ xem được trạng thái hồ sơ của mình (GET mine) – giấy tờ pháp lý chỉ Admin xem qua AdminPartnerApplicationsController.
 /// Giới hạn tần suất theo IP (policy "partner-registration").
 /// </summary>
@@ -29,22 +30,22 @@ public sealed class PartnerRegistrationsController(
     /// POST /api/v1/admin/partner-registrations – multipart/form-data: thông tin người đăng ký, pháp nhân, bãi dự kiến
     /// + businessLicenseFiles, lotLegalProofFiles (bắt buộc, PDF / JPG / PNG), idCardFrontFiles, idCardBackFiles (bắt buộc, đúng 1 ảnh
     /// JPG / PNG mỗi mặt), otherFiles (tùy chọn). Mỗi file ≤ 10 MB.
+    /// Cho phép khách vãng lai (Guest - không có JWT token) hoặc người dùng đã đăng nhập nộp hồ sơ.
     /// Trả mã hồ sơ; hồ sơ ở trạng thái Submitted chờ Admin thẩm định.
     /// </summary>
     [HttpPost]
+    [AllowAnonymous]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(RequestLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = RequestLimit)]
     [EnableRateLimiting(PartnerRegistrationRateLimit.PolicyName)]
     [ProducesResponseType<PartnerApplicationReceiptDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<PartnerApplicationReceiptDto>> Submit([FromForm] PartnerRegistrationForm form,
         CancellationToken cancellationToken)
     {
-        if (currentUser.UserId is not { } userId) return Unauthorized();
         var documents = new List<PartnerDocumentUpload>();
         await AddAsync(documents, PartnerDocumentType.BusinessLicense, form.BusinessLicenseFiles, cancellationToken);
         await AddAsync(documents, PartnerDocumentType.LotLegalProof, form.LotLegalProofFiles, cancellationToken);
@@ -55,8 +56,10 @@ public sealed class PartnerRegistrationsController(
         var request = new SubmitPartnerApplicationRequest(form.FullName, form.Email, form.Phone, form.Position, form.BusinessType,
             form.BusinessName, form.TaxCode, form.BusinessAddress, form.LegalRepresentativeName, form.LegalRepresentativePosition,
             form.LotCount, form.PrimaryLotAddress, form.EstimatedCarSlots, form.EstimatedMotorbikeSlots, form.OperatingHours,
-            form.ConsentAccepted);
-        var receipt = await submit.ExecuteAsync(new PartnerApplicant(userId, IsLotOwner()), request, documents, cancellationToken);
+            form.ConsentAccepted, form.LegalRepresentativeIdNumber, form.LegalRepresentativeDateOfBirth, form.PayoutBank(),
+            form.RepresentativeCard());
+        var applicant = currentUser.UserId is { } userId ? new PartnerApplicant(userId, IsLotOwner()) : null;
+        var receipt = await submit.ExecuteAsync(applicant, request, documents, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, receipt);
     }
 
@@ -105,12 +108,35 @@ public sealed class PartnerRegistrationForm
     public string? BusinessAddress { get; init; }
     public string? LegalRepresentativeName { get; init; }
     public string? LegalRepresentativePosition { get; init; }
+    public string? LegalRepresentativeIdNumber { get; init; }
+    /// <summary>yyyy-MM-dd.</summary>
+    public DateOnly? LegalRepresentativeDateOfBirth { get; init; }
+    /// <summary>Thông tin CCCD người đại diện (đọc từ QR hoặc nhập tay). Ngày dạng yyyy-MM-dd; giới tính "Nam" / "Nữ".</summary>
+    public string? LegalRepresentativeAddress { get; init; }
+    public DateOnly? LegalRepresentativeIdIssueDate { get; init; }
+    public string? LegalRepresentativeIdIssuePlace { get; init; }
+    public DateOnly? LegalRepresentativeIdExpiryDate { get; init; }
+    public string? LegalRepresentativeGender { get; init; }
     public int? LotCount { get; init; }
     public string? PrimaryLotAddress { get; init; }
     public int? EstimatedCarSlots { get; init; }
     public int? EstimatedMotorbikeSlots { get; init; }
     public string? OperatingHours { get; init; }
     public bool ConsentAccepted { get; init; }
+    public string? PayoutBankBin { get; init; }
+    public string? PayoutBankName { get; init; }
+    public string? PayoutBankAccountNumber { get; init; }
+    public string? PayoutBankAccountName { get; init; }
+
+    public RepresentativeCardInput RepresentativeCard() => new(LegalRepresentativeAddress, LegalRepresentativeIdIssueDate,
+        LegalRepresentativeIdIssuePlace, LegalRepresentativeIdExpiryDate, LegalRepresentativeGender);
+
+    /// <summary>Null khi cả 4 trường để trống (link bổ sung không yêu cầu tài khoản thì không được gửi).</summary>
+    public PartnerBankAccountRequest? PayoutBank()
+        => string.IsNullOrWhiteSpace(PayoutBankBin) && string.IsNullOrWhiteSpace(PayoutBankName)
+           && string.IsNullOrWhiteSpace(PayoutBankAccountNumber) && string.IsNullOrWhiteSpace(PayoutBankAccountName)
+            ? null
+            : new PartnerBankAccountRequest(PayoutBankBin, PayoutBankName, PayoutBankAccountNumber, PayoutBankAccountName);
     public List<IFormFile>? BusinessLicenseFiles { get; init; }
     public List<IFormFile>? LotLegalProofFiles { get; init; }
     public List<IFormFile>? IdCardFrontFiles { get; init; }

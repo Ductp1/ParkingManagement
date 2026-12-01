@@ -19,6 +19,7 @@ using PaymentService.API.Controllers;
 using PaymentService.Application;
 using PaymentService.Application.Features;
 using PaymentService.Application.Features.Commission;
+using PaymentService.Application.Features.Refunds;
 using PaymentService.Application.Features.Reports;
 using PaymentService.Application.Interfaces;
 using PaymentService.Domain.Entities;
@@ -70,18 +71,129 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
-    public async Task GateSettlement_WithoutToken_Returns200()
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData(GateKey, HttpStatusCode.OK)]
+    [InlineData(OtherKey, HttpStatusCode.Forbidden)]
+    public async Task GateSettlement_OnlyAcceptsTheGateServiceKey(string? key, HttpStatusCode expected)
     {
-        var response = await host.Client.PostAsJsonAsync("/api/v1/payments/gate-settlement",
-            new GateSettlementCommand("SS-0001", 1, LotA1, OwnerA, null, 20_000, "Cash", 5));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/internal/v1/gate-settlements")
+        {
+            Content = JsonContent.Create(new GateSettlementCommand("SS-0001", 1, LotA1, OwnerA, null, 20_000, "Cash", 5)),
+        };
+        if (key is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        using var response = await host.Client.SendAsync(request);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PublicGateSettlementRoute_IsGone()
+    {
+        var response = await host.Client.PostAsJsonAsync("/api/v1/payments/gate-settlement", new { });
+        Assert.False(response.IsSuccessStatusCode);
+    }
+
+    private const string GateKey = "gate-service-test-key-0123456789-abcdef";
+    private const string OtherKey = "support-service-test-key-0123456789-ab";
+
+    [Fact]
+    public async Task ListPaymentsByBooking_WithoutToken_Returns401()
+    {
+        var response = await host.Client.GetAsync("/api/v1/payments?bookingId=1");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListPaymentsByBooking_OtherDriver_Returns403()
+    {
+        var response = await host.GetAsync("/api/v1/payments?bookingId=1", host.MintToken("Driver", null, userId: 999));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListPaymentsByBooking_OwningDriver_Returns200()
+    {
+        var response = await host.GetAsync("/api/v1/payments?bookingId=1", host.MintToken("Driver", null, userId: 100));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
-    public async Task ListPaymentsByBooking_WithoutToken_Returns200()
+    public async Task CreateVnpayPayment_WithoutToken_Returns401()
     {
-        var response = await host.Client.GetAsync("/api/v1/payments?bookingId=1");
+        var response = await host.Client.PostAsJsonAsync("/api/v1/payments/vnpay", new
+        {
+            bookingId = 1, bookingCode = "BK-0001", parkingLotId = LotA1, ownerProfileId = OwnerA, userId = 100, amount = 50_000m
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateVnpayPayment_ClientTamperedAmount_Returns400()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, "/api/v1/payments/vnpay",
+            host.MintToken("Driver", null, userId: 100),
+            new { bookingId = 1, bookingCode = "BK-0001", parkingLotId = LotA1, ownerProfileId = OwnerA, userId = 100, amount = 1_000m });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateVnpayPayment_OtherDriversBooking_Returns403()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, "/api/v1/payments/vnpay",
+            host.MintToken("Driver", null, userId: 999),
+            new { bookingId = 1, bookingCode = "BK-0001", parkingLotId = LotA1, ownerProfileId = OwnerA, userId = 999, amount = 50_000m });
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Refunds_WithoutToken_Returns401()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await host.Client.PostAsJsonAsync("/api/v1/refunds/auto-refund", new { paymentId = 1, isLotFull = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await host.Client.PostAsJsonAsync("/api/v1/refunds/owner-refund", new { paymentId = 1, ownerProfileId = OwnerA, amount = 10_000m, reasonDescription = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await host.Client.GetAsync("/api/v1/refunds/1")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AutoRefund_NonAdmin_Returns403()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, "/api/v1/refunds/auto-refund",
+            host.MintToken("Driver", null, userId: 100), new { paymentId = 1, isLotFull = true });
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnerRefund_Driver_Returns403()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, "/api/v1/refunds/owner-refund",
+            host.MintToken("Driver", null, userId: 100),
+            new { paymentId = 1, ownerProfileId = OwnerA, amount = 10_000m, reasonDescription = "Su co" });
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnerRefund_UsesOwnerFromToken_IgnoresClaimedOwnerInBody()
+    {
+        // Payment Id = 1 thuộc về OwnerA; OwnerB cố tình gửi ownerProfileId = OwnerA trong body vẫn phải bị chặn (400)
+        var response = await host.SendAsync(HttpMethod.Post, "/api/v1/refunds/owner-refund",
+            host.MintToken("LotOwner", OwnerB, userId: 200),
+            new { paymentId = 1, ownerProfileId = OwnerA, amount = 10_000m, reasonDescription = "Su co" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetRefundById_OtherUser_Returns403()
+    {
+        var response = await host.GetAsync("/api/v1/refunds/1", host.MintToken("Driver", null, userId: 999));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetRefundById_OwningDriver_Returns200()
+    {
+        var response = await host.GetAsync("/api/v1/refunds/1", host.MintToken("Driver", null, userId: 100));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
@@ -269,12 +381,203 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
         Assert.Equal(3, text.Split("\r\n").Length);   // header + 1 dòng của OwnerA + dòng trống cuối
     }
 
+    // ----- US-071: ngày lễ – đọc công khai, thêm / xóa chỉ Admin -----
+
+    private const string HolidaysUrl = "/api/v1/holidays";
+
+    private static object NewHoliday(string date, string name = "Ngày lễ thử") => new { date, name, city = (string?)null };
+
+    [Fact]
+    public async Task ListHolidays_WithoutToken_Returns200()
+    {
+        var response = await host.Client.GetAsync($"{HolidaysUrl}?year=2027");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var items = await response.Content.ReadFromJsonAsync<List<HolidayJson>>(host.Json);
+        Assert.Contains(items!, h => h.Id == ApiHost.ReadOnlyHolidayId);
+    }
+
+    [Fact]
+    public async Task CreateHoliday_WithoutToken_Returns401AndStoresNothing()
+    {
+        var response = await host.Client.PostAsJsonAsync(HolidaysUrl, NewHoliday("2027-12-20"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.DoesNotContain(host.Holidays.Items, h => h.Date == new DateOnly(2027, 12, 20));
+    }
+
+    [Fact]
+    public async Task CreateHoliday_WithInvalidBearerToken_Returns401()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, HolidaysUrl, "not-a-jwt", NewHoliday("2027-12-21"));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("LotOwner")]
+    [InlineData("Staff")]
+    [InlineData("Driver")]
+    public async Task CreateHoliday_NonAdmin_Returns403AndStoresNothing(string role)
+    {
+        var response = await host.SendAsync(HttpMethod.Post, HolidaysUrl, host.MintToken(role, OwnerA), NewHoliday("2027-12-22"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.DoesNotContain(host.Holidays.Items, h => h.Date == new DateOnly(2027, 12, 22));
+    }
+
+    [Fact]
+    public async Task CreateHoliday_Admin_Returns201WithCreatedHoliday()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, HolidaysUrl, host.MintToken("Admin", null),
+            NewHoliday("2027-12-24", "Giáng sinh"));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<HolidayJson>(host.Json);
+        Assert.Equal((new DateOnly(2027, 12, 24), "Giáng sinh", (string?)null), (created!.Date, created.Name, created.City));
+        Assert.Contains(host.Holidays.Items, h => h.Id == created.Id);
+    }
+
+    [Fact]
+    public async Task CreateHoliday_AdminDuplicateDate_Returns400()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, HolidaysUrl, host.MintToken("Admin", null),
+            NewHoliday(ApiHost.ReadOnlyHolidayDate.ToString("yyyy-MM-dd")));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteHoliday_WithoutToken_Returns401AndKeepsHoliday()
+    {
+        var response = await host.Client.DeleteAsync($"{HolidaysUrl}/{ApiHost.ReadOnlyHolidayId}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains(host.Holidays.Items, h => h.Id == ApiHost.ReadOnlyHolidayId);
+    }
+
+    [Theory]
+    [InlineData("LotOwner")]
+    [InlineData("Staff")]
+    [InlineData("Driver")]
+    public async Task DeleteHoliday_NonAdmin_Returns403AndKeepsHoliday(string role)
+    {
+        var response = await host.SendAsync(HttpMethod.Delete, $"{HolidaysUrl}/{ApiHost.ReadOnlyHolidayId}", host.MintToken(role, OwnerA));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains(host.Holidays.Items, h => h.Id == ApiHost.ReadOnlyHolidayId);
+    }
+
+    [Fact]
+    public async Task DeleteHoliday_Admin_Returns204AndRemovesHoliday()
+    {
+        var response = await host.SendAsync(HttpMethod.Delete, $"{HolidaysUrl}/{ApiHost.DeletableHolidayId}", host.MintToken("Admin", null));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.DoesNotContain(host.Holidays.Items, h => h.Id == ApiHost.DeletableHolidayId);
+    }
+
+    [Fact]
+    public async Task DeleteHoliday_AdminUnknownId_Returns404()
+    {
+        var response = await host.SendAsync(HttpMethod.Delete, $"{HolidaysUrl}/9999", host.MintToken("Admin", null));
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private sealed record HolidayJson(int Id, DateOnly Date, string Name, string? City);
+
+    // ----- Bảng giá: xem = Admin / LotOwner, tạo / sửa = chủ bãi (US-070, US-072) -----
+
+    private const string RateCardsUrl = "/api/v1/rate-cards";
+
+    private static object NewRateCard(int lotId, int claimedOwnerId) => new
+    {
+        parkingLotId = lotId, ownerProfileId = claimedOwnerId, name = "Bảng giá API", effectiveFromUtc = DateTime.UtcNow.AddDays(1),
+        overnightSurcharge = 0, weekendMultiplier = 1, holidayMultiplier = 1, oversizedMultiplier = 1, overstayMultiplier = 1,
+        rules = new[] { new { vehicleType = (int)VehicleType.Sedan, fromMinute = 0, blockMinutes = 60, pricePerBlock = 10_000, sortOrder = 1 } },
+        changedByUserId = 999,
+    };
+
+    [Theory]
+    [InlineData("GET", RateCardsUrl + "?parkingLotId=1")]
+    [InlineData("GET", RateCardsUrl + "/1")]
+    [InlineData("GET", RateCardsUrl + "/audit-logs?parkingLotId=1")]
+    [InlineData("POST", RateCardsUrl)]
+    [InlineData("PUT", RateCardsUrl + "/1")]
+    public async Task RateCards_WithoutToken_Returns401(string method, string url)
+    {
+        var response = await host.Client.SendAsync(new HttpRequestMessage(new HttpMethod(method), url));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Admin")]
+    [InlineData("Staff")]
+    [InlineData("Driver")]
+    public async Task RateCards_WriteByNonOwner_Returns403(string role)
+    {
+        var token = host.MintToken(role, OwnerA);
+
+        var create = await host.SendAsync(HttpMethod.Post, RateCardsUrl, token, NewRateCard(LotA1, OwnerA));
+        var update = await host.SendAsync(HttpMethod.Put, $"{RateCardsUrl}/1", token, new { id = 1, name = "x" });
+
+        Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.Forbidden), (create.StatusCode, update.StatusCode));
+    }
+
+    [Fact]
+    public async Task CreateRateCard_ForAnotherOwnersLot_Returns403()
+    {
+        var response = await host.SendAsync(HttpMethod.Post, RateCardsUrl, host.MintToken("LotOwner", OwnerA), NewRateCard(LotB1, OwnerB));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.DoesNotContain(host.RateCards.RateCards, c => c.ParkingLotId == LotB1);
+    }
+
+    [Fact]
+    public async Task RateCards_OwnerAndUserComeFromToken_OtherOwnerCannotRenameOrReadLogs()
+    {
+        var ownerA = host.MintToken("LotOwner", OwnerA);
+        var ownerB = host.MintToken("LotOwner", OwnerB);
+
+        // Body khai chủ bãi B và userId 999 – server phải dùng giá trị trong token.
+        var create = await host.SendAsync(HttpMethod.Post, RateCardsUrl, ownerA, NewRateCard(LotA1, OwnerB));
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var card = Assert.Single(host.RateCards.RateCards, c => c.ParkingLotId == LotA1);
+        Assert.Equal(OwnerA, card.OwnerProfileId);
+        Assert.Equal(100, Assert.Single(host.RateCardAudit.SavedLogs).ChangedByUserId);
+
+        var rename = await host.SendAsync(HttpMethod.Put, $"{RateCardsUrl}/{card.Id}", ownerB,
+            new { id = card.Id, name = "Chiếm tên", weekendMultiplier = 1, holidayMultiplier = 1, oversizedMultiplier = 1, overstayMultiplier = 1, isActive = true });
+        Assert.Equal(HttpStatusCode.NotFound, rename.StatusCode);
+
+        var logsUrl = $"{RateCardsUrl}/audit-logs?parkingLotId={LotA1}";
+        Assert.Equal("[]", await (await host.GetAsync(logsUrl, ownerB)).Content.ReadAsStringAsync());
+        Assert.NotEqual("[]", await (await host.GetAsync(logsUrl, ownerA)).Content.ReadAsStringAsync());
+        Assert.NotEqual("[]", await (await host.GetAsync(logsUrl, host.MintToken("Admin", null))).Content.ReadAsStringAsync());
+    }
+
+    private sealed class FixedOwnerLots(params (int Owner, int Lot)[] owned) : IOwnerLotLookup
+    {
+        public Task<bool> OwnsLotAsync(int ownerProfileId, int parkingLotId, CancellationToken cancellationToken)
+            => Task.FromResult(owned.Contains((ownerProfileId, parkingLotId)));
+    }
+
     /// <summary>Host dùng chung cho cả lớp test: cặp khóa RSA test (UserService giả lập) + Kestrel cổng ngẫu nhiên.</summary>
     public sealed class ApiHost : IAsyncLifetime
     {
         private readonly RSA _signingKey = RSA.Create(2048);
         private readonly string _keyDirectory = Path.Combine(Path.GetTempPath(), "pm-payment-keys-" + Guid.NewGuid().ToString("N")[..8]);
         private WebApplication? _app;
+
+        /// <summary>US-071: ngày lễ seed – id 1 chỉ đọc (không test nào được xóa), id 2 dành cho test xóa bằng Admin.</summary>
+        public const int ReadOnlyHolidayId = 1;
+        public const int DeletableHolidayId = 2;
+        public static readonly DateOnly ReadOnlyHolidayDate = new(2027, 1, 1);
+
+        public InMemoryHolidays Holidays { get; } = new(
+            (ReadOnlyHolidayId, ReadOnlyHolidayDate, "Tết Dương lịch"),
+            (DeletableHolidayId, new DateOnly(2027, 5, 1), "Quốc tế Lao động"));
+
+        internal RateCardUseCaseTests.FakeRateCardManagementRepository RateCards { get; } = new();
+        internal RateCardPriceControlTests.InMemoryRateCardAuditLogs RateCardAudit { get; } = new();
 
         public HttpClient Client { get; private set; } = null!;
         public System.Text.Json.JsonSerializerOptions Json { get; } = new(System.Text.Json.JsonSerializerDefaults.Web)
@@ -299,11 +602,23 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
             builder.Logging.ClearProviders();
 
             builder.AddServiceDefaults("PaymentService");
+            builder.Configuration["InternalEvents:ApiKeys:GateService"] = GateKey;
+            builder.Configuration["InternalEvents:ApiKeys:SupportService"] = OtherKey;
+            builder.Services.AddSingleton<ParkingManagement.ServiceDefaults.Security.InternalApiKeyAuthenticator>();
             builder.Services.AddJwtAuth(publicKeyPath);
             builder.Services.AddPaymentApplication();
             builder.Services.AddSingleton<IRateCardRepository, FakeRateCards>();
             builder.Services.AddSingleton<IHolidayRepository, FakeHolidays>();
+            // US-070/072: chủ bãi A chỉ sở hữu LotA1.
+            builder.Services.AddSingleton<IRateCardManagementRepository>(RateCards);
+            builder.Services.AddSingleton<IRateCardAuditLogRepository>(RateCardAudit);
+            builder.Services.AddSingleton<IOwnerLotLookup>(new FixedOwnerLots((OwnerA, LotA1), (OwnerB, LotB1)));
+            builder.Services.AddSingleton<IHolidayManagementRepository>(Holidays);
             builder.Services.AddSingleton<IPaymentQueries, FakePaymentQueries>();
+            builder.Services.AddSingleton<IPaymentAccessQueries, FakePaymentAccessQueries>();
+            builder.Services.AddSingleton<IBookingPaymentLookup, FakeBookingPaymentLookup>();
+            builder.Services.AddSingleton<IRefundRepository, FakeRefundRepository>();
+            builder.Services.AddSingleton<IBookingCancelledRefundRepository, FakeBookingCancelledRefundRepository>();
             builder.Services.AddSingleton<IPaymentWriter, FakePaymentWriter>();
             builder.Services.AddSingleton<IPaymentRepository, FakePaymentRepository>();
             builder.Services.AddSingleton<IVnpayGateway, RejectingVnpayGateway>();
@@ -327,9 +642,9 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
         }
 
         /// <summary>JWT RS256 đúng hợp đồng UserService (issuer/audience của AuthExtensions, claim "role", "OwnerProfileId").</summary>
-        public string MintToken(string role, int? ownerProfileId)
+        public string MintToken(string role, int? ownerProfileId, int userId = 100)
         {
-            var claims = new List<Claim> { new("sub", "100"), new("role", role) };
+            var claims = new List<Claim> { new("sub", userId.ToString()), new("role", role) };
             if (ownerProfileId is { } owner) claims.Add(new Claim("OwnerProfileId", owner.ToString()));
             var now = DateTime.UtcNow;
             return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
@@ -351,6 +666,15 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
             return Client.SendAsync(request);
         }
 
+        /// <summary>Gửi request có Bearer token và body JSON (nếu có) – dùng cho POST / DELETE.</summary>
+        public Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, string token, object? body = null)
+        {
+            var request = new HttpRequestMessage(method, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (body is not null) request.Content = JsonContent.Create(body);
+            return Client.SendAsync(request);
+        }
+
         public async Task DisposeAsync()
         {
             Client?.Dispose();
@@ -368,6 +692,14 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
             card.Rules.Add(new RateRule { VehicleType = VehicleType.Sedan, FromMinute = 0, ToMinute = 60, BlockMinutes = 60, PricePerBlock = 30_000 });
             return Task.FromResult<RateCard?>(card);
         }
+
+        public async Task<IReadOnlyList<RateCard>> GetActiveByLotsAsync(IReadOnlyCollection<int> parkingLotIds, DateTime atUtc,
+            CancellationToken cancellationToken)
+        {
+            var cards = new List<RateCard>();
+            foreach (var id in parkingLotIds) cards.Add((await GetActiveAsync(id, atUtc, cancellationToken))!);
+            return cards;
+        }
     }
 
     private sealed class FakeHolidays : IHolidayRepository
@@ -376,16 +708,105 @@ public class PaymentApiAuthorizationTests(PaymentApiAuthorizationTests.ApiHost h
             => Task.FromResult<IReadOnlyCollection<DateOnly>>([]);
     }
 
+    /// <summary>US-071: kho ngày lễ trong bộ nhớ (thread-safe vì các test trong lớp dùng chung host).</summary>
+    public sealed class InMemoryHolidays : IHolidayManagementRepository
+    {
+        private readonly object _gate = new();
+        private readonly List<Holiday> _items = [];
+        private int _nextId = 100;
+
+        public InMemoryHolidays(params (int Id, DateOnly Date, string Name)[] seed)
+        {
+            foreach (var (id, date, name) in seed) _items.Add(new Holiday { Date = date, Name = name }.WithId(id));
+        }
+
+        public IReadOnlyList<Holiday> Items { get { lock (_gate) return [.. _items]; } }
+
+        public Task<IReadOnlyList<Holiday>> GetAllAsync(int? year, CancellationToken cancellationToken)
+        {
+            lock (_gate)
+                return Task.FromResult<IReadOnlyList<Holiday>>(
+                    [.. _items.Where(h => year is null || h.Date.Year == year).OrderBy(h => h.Date)]);
+        }
+
+        public Task<Holiday?> GetByIdAsync(int id, CancellationToken cancellationToken)
+        {
+            lock (_gate) return Task.FromResult(_items.FirstOrDefault(h => h.Id == id));
+        }
+
+        public Task<bool> ExistsAsync(DateOnly date, string? city, CancellationToken cancellationToken)
+        {
+            lock (_gate) return Task.FromResult(_items.Any(h => h.Date == date && h.City == city));
+        }
+
+        public Task AddAsync(Holiday holiday, CancellationToken cancellationToken)
+        {
+            lock (_gate) _items.Add(holiday.WithId(_nextId++));
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteAsync(Holiday holiday, CancellationToken cancellationToken)
+        {
+            lock (_gate) _items.Remove(holiday);
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class FakePaymentQueries : IPaymentQueries
     {
         public Task<IReadOnlyList<PaymentDto>> ListByBookingAsync(int bookingId, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<PaymentDto>>([]);
     }
 
+    private sealed class FakePaymentAccessQueries : IPaymentAccessQueries
+    {
+        public Task<IReadOnlyList<(int? UserId, int OwnerProfileId)>> GetOwnershipByBookingAsync(int bookingId, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<(int? UserId, int OwnerProfileId)>>([(100, OwnerA)]);
+    }
+
+    private sealed class FakeBookingPaymentLookup : IBookingPaymentLookup
+    {
+        public Task<BookingPaymentInfo?> GetByCodeAsync(string bookingCode, CancellationToken cancellationToken)
+            => Task.FromResult<BookingPaymentInfo?>(new BookingPaymentInfo(1, "BK-0001", "PendingPayment", 100, LotA1, OwnerA, 50_000m, 0m));
+    }
+
+    private sealed class FakeRefundRepository : IRefundRepository
+    {
+        public Task<Payment?> GetPaymentByIdAsync(int paymentId, CancellationToken cancellationToken)
+        {
+            var payment = Paid(OwnerA, LotA1, 50_000m, Utc(2026, 10, 5, 2));
+            payment.UserId = 100;
+            return Task.FromResult<Payment?>(payment.WithId(paymentId));
+        }
+
+        public Task<Refund?> GetRefundByIdAsync(int refundId, CancellationToken cancellationToken)
+        {
+            var refund = new Refund { PaymentId = 1, Amount = 10_000m, Reason = RefundReason.LotFault, Status = RefundStatus.Completed };
+            return Task.FromResult<Refund?>(refund.WithId(refundId));
+        }
+
+        public Task SaveAutoRefundTransactionAsync(Payment payment, Refund refund, OutboxMessage? outboxMessage, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+    }
+
+    private sealed class FakeBookingCancelledRefundRepository : IBookingCancelledRefundRepository
+    {
+        public Task<IReadOnlyList<Payment>> GetRefundablePaymentsByBookingAsync(int bookingId, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<Payment>>([]);
+
+        public Task SaveRefundsAsync(IReadOnlyList<Payment> updatedPayments, IReadOnlyList<Refund> createdRefunds, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public Task AddOutboxMessagesAsync(IReadOnlyList<OutboxMessage> outboxMessages, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+    }
+
     private sealed class FakePaymentWriter : IPaymentWriter
     {
         public Task<Payment?> FindByIdempotencyKeyAsync(string idempotencyKey, CancellationToken cancellationToken)
             => Task.FromResult<Payment?>(null);
+        public Task<IReadOnlyList<Payment>> ListByShiftAsync(int shiftId, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<Payment>>([]);
         public Task AddAsync(Payment payment, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task SaveAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }

@@ -9,7 +9,8 @@ public interface IDeleteLotPhotoUseCase
         int lotId,
         int photoId,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false);
 }
 
 public sealed class DeleteLotPhotoUseCase(ILotDetailsRepository repository) : IDeleteLotPhotoUseCase
@@ -18,14 +19,14 @@ public sealed class DeleteLotPhotoUseCase(ILotDetailsRepository repository) : ID
         int lotId,
         int photoId,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false)
     {
         var lot = await repository.GetLotByIdAsync(lotId, cancellationToken);
         if (lot == null)
             throw new NotFoundException("Bãi đỗ xe", lotId);
 
-        if (ownerProfileId.HasValue && ownerProfileId.Value > 0 && lot.OwnerProfileId != ownerProfileId.Value)
-            throw new ForbiddenException("Bạn không có quyền thao tác trên bãi xe này.");
+        OwnerAccessGuard.EnsureOwner(lot.OwnerProfileId, ownerProfileId, isAdmin);
 
         var photo = await repository.GetPhotoByIdAsync(photoId, cancellationToken);
         if (photo == null || photo.ParkingLotId != lotId)

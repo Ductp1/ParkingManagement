@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ParkingManagement.SharedKernel.Contracts;
 using ParkingService.Application.Features.Layouts;
+using ParkingService.API.Authorization;
+using ParkingService.Application.Abstractions;
 
 namespace ParkingService.API.Controllers;
 
@@ -57,7 +59,8 @@ public sealed class FloorLayoutsController(
     /// Nếu tầng chưa có bản nháp, tự động tổng hợp từ bản vẽ xuất bản hiện tại hoặc từ danh sách ô đỗ hiện có.
     /// </summary>
     [HttpGet("floors/{floorId:int}/layout/draft")]
-    [Authorize]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "floorId")]
     [ProducesResponseType<FloorLayoutDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -72,7 +75,8 @@ public sealed class FloorLayoutsController(
     /// Lưu bản nháp sơ đồ mặt bằng vào CSDL mà không làm thay đổi trạng thái và dữ liệu ô đỗ vật lý (US-059).
     /// </summary>
     [HttpPost("floors/{floorId:int}/layout/draft")]
-    [Authorize]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "floorId")]
     [ProducesResponseType<FloorLayoutDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -99,7 +103,8 @@ public sealed class FloorLayoutsController(
     /// Hủy / xóa bản nháp dở dang của tầng để quay về trạng thái bản vẽ xuất bản hiện tại (US-060).
     /// </summary>
     [HttpDelete("floors/{floorId:int}/layout/draft")]
-    [Authorize]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "floorId")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -116,7 +121,8 @@ public sealed class FloorLayoutsController(
     /// Chặn và báo lỗi 409 Conflict nếu có ô đỗ đang có xe (Occupied) hoặc giữ chỗ (Reserved) bị xóa khỏi bản vẽ.
     /// </summary>
     [HttpPost("floors/{floorId:int}/layout/publish")]
-    [Authorize]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "floorId")]
     [ProducesResponseType<FloorLayoutDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -145,7 +151,8 @@ public sealed class FloorLayoutsController(
     /// Chặn và báo lỗi 409 Conflict nếu có ô đỗ đang có xe (Occupied) hoặc giữ chỗ (Reserved) bị xóa khỏi bản vẽ cũ hoặc bị hạ cấp loại xe.
     /// </summary>
     [HttpPost("floors/{floorId:int}/layout/versions/{versionNo:int}/rollback")]
-    [Authorize]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "floorId")]
     [ProducesResponseType<FloorLayoutDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -172,7 +179,8 @@ public sealed class FloorLayoutsController(
     /// Lấy danh sách lịch sử các phiên bản sơ đồ mặt bằng của tầng (US-059).
     /// </summary>
     [HttpGet("floors/{floorId:int}/layout/versions")]
-    [Authorize]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "floorId")]
     [ProducesResponseType<IReadOnlyList<LayoutVersionSummaryDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -189,7 +197,8 @@ public sealed class FloorLayoutsController(
     /// Lấy chi tiết sơ đồ của một phiên bản lịch sử cụ thể theo VersionNo (US-059).
     /// </summary>
     [HttpGet("floors/{floorId:int}/layout/versions/{versionNo:int}")]
-    [Authorize]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "floorId")]
     [ProducesResponseType<FloorLayoutDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -208,7 +217,8 @@ public sealed class FloorLayoutsController(
     /// Nếu toVersion bị bỏ trống hoặc null, tự động so sánh với bản nháp dở dang hoặc bản xuất bản hiện tại.
     /// </summary>
     [HttpGet("floors/{floorId:int}/layout/versions/diff")]
-    [Authorize]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "floorId")]
     [ProducesResponseType<FloorLayoutDiffDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -228,7 +238,8 @@ public sealed class FloorLayoutsController(
     /// Kiểm tra trước tác động an toàn (Pre-flight safety check) của sơ đồ dự kiến đối với các ô đỗ active trong DB (US-060).
     /// </summary>
     [HttpPost("floors/{floorId:int}/layout/safety-check")]
-    [Authorize]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Floor, "floorId")]
     [ProducesResponseType<FloorLayoutSafetyCheckResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

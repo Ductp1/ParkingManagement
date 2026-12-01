@@ -205,6 +205,10 @@ public class OverstayPenaltyTests
     {
         public Task<RateCard?> GetActiveAsync(int parkingLotId, DateTime atUtc, CancellationToken cancellationToken)
             => Task.FromResult(cardToReturn);
+
+        public Task<IReadOnlyList<RateCard>> GetActiveByLotsAsync(IReadOnlyCollection<int> parkingLotIds, DateTime atUtc,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<RateCard>>(cardToReturn is null ? [] : [cardToReturn]);
     }
 
     [Fact]

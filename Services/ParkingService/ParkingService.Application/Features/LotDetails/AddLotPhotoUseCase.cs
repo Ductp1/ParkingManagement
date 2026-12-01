@@ -10,7 +10,8 @@ public interface IAddLotPhotoUseCase
         int lotId,
         AddLotPhotoRequest request,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false);
 }
 
 public sealed class AddLotPhotoUseCase(ILotDetailsRepository repository) : IAddLotPhotoUseCase
@@ -19,14 +20,14 @@ public sealed class AddLotPhotoUseCase(ILotDetailsRepository repository) : IAddL
         int lotId,
         AddLotPhotoRequest request,
         int? ownerProfileId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool isAdmin = false)
     {
         var lot = await repository.GetLotByIdAsync(lotId, cancellationToken);
         if (lot == null)
             throw new NotFoundException("Bãi đỗ xe", lotId);
 
-        if (ownerProfileId.HasValue && ownerProfileId.Value > 0 && lot.OwnerProfileId != ownerProfileId.Value)
-            throw new ForbiddenException("Bạn không có quyền thao tác trên bãi xe này.");
+        OwnerAccessGuard.EnsureOwner(lot.OwnerProfileId, ownerProfileId, isAdmin);
 
         if (string.IsNullOrWhiteSpace(request.Url))
             throw new ValidationException("URL hình ảnh không được để trống.");

@@ -1,7 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ParkingManagement.SharedKernel.Contracts;
 using ParkingManagement.SharedKernel.Enums;
 using PaymentService.Application.Features;
 using PaymentService.Application.Features.Payments;
+using PaymentService.Application.Interfaces;
 
 namespace PaymentService.API.Controllers;
 
@@ -54,22 +57,33 @@ public sealed record CreateVietQrPaymentRequest(
 [Route("api/v1/payments")]
 public sealed class PaymentsController(
     IGetPaymentsByBookingUseCase getByBooking,
-    IRecordGateSettlementUseCase gateSettlement,
     ICreateVnpayPaymentUseCase createVnpayPayment,
     ICreateVietQrPaymentUseCase createVietQrPayment,
     IProcessVnpayReturnUseCase processVnpayReturn,
-    IProcessVnpayIpnUseCase processVnpayIpn) : ControllerBase
+    IProcessVnpayIpnUseCase processVnpayIpn,
+    IPaymentAccessQueries accessQueries,
+    ICurrentUser currentUser) : ControllerBase
 {
     /// <summary>
     /// POST /api/v1/payments/vnpay – Khởi tạo giao dịch và sinh URL thanh toán online qua VNPAY Sandbox (US-032).
     /// </summary>
     [HttpPost("vnpay")]
+    [Authorize]
     [ProducesResponseType<VnpayPaymentUrlDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<VnpayPaymentUrlDto>> CreateVnpayPayment(
         [FromBody] CreateVnpayPaymentRequest request,
         CancellationToken cancellationToken)
     {
+        if (currentUser.UserId is not { } userId || userId <= 0)
+        {
+            return Unauthorized();
+        }
+
         var rawIp = HttpContext.Connection.RemoteIpAddress?.ToString();
 
         var clientIp = string.IsNullOrWhiteSpace(rawIp)
@@ -83,9 +97,10 @@ public sealed class PaymentsController(
             request.BookingCode,
             request.ParkingLotId,
             request.OwnerProfileId,
-            request.UserId,
+            userId,
             request.Amount,
-            clientIp);
+            clientIp,
+            IsAdminCaller: currentUser.Roles.Contains("Admin"));
 
         var result = await createVnpayPayment.ExecuteAsync(command, cancellationToken);
 
@@ -109,6 +124,7 @@ public sealed class PaymentsController(
     /// - 200 OK: Tiếp nhận và xử lý kết quả chuyển hướng thành công.
     /// </returns>
     [HttpGet("vnpay-return")]
+    [AllowAnonymous]
     [ProducesResponseType<VnpayReturnResultDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<VnpayReturnResultDto>> ProcessVnpayReturn(CancellationToken cancellationToken)
     {
@@ -131,6 +147,7 @@ public sealed class PaymentsController(
     /// - 200 OK: Luôn trả về 200 kèm body JSON quy chuẩn theo tài liệu kỹ thuật VNPAY.
     /// </returns>
     [HttpGet("vnpay-ipn")]
+    [AllowAnonymous]
     [ProducesResponseType<VnpayIpnResponseDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<VnpayIpnResponseDto>> ProcessVnpayIpn(CancellationToken cancellationToken)
     {
@@ -158,26 +175,47 @@ public sealed class PaymentsController(
     /// 
     /// Các mã HTTP Status trả về:
     /// - 200 OK: Tạo mã VietQR thành công.
-    /// - 400 BadRequest: Dữ liệu gửi lên không hợp lệ (số tiền nhỏ hơn hoặc bằng 0, thiếu số tài khoản hoặc thiếu mã booking/lượt đỗ).
+    /// - 400 BadRequest: Dữ liệu gửi lên không hợp lệ.
+    /// - 401 Unauthorized: Thiếu hoặc sai JWT token.
+    /// - 403 Forbidden: Không có quyền tạo mã thanh toán cho lượt đỗ/đơn của người khác.
     /// </returns>
     [HttpPost("vietqr")]
+    [Authorize]
     [ProducesResponseType<VietQrPaymentDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<VietQrPaymentDto>> CreateVietQrPayment(
         [FromBody] CreateVietQrPaymentRequest request,
         CancellationToken cancellationToken)
     {
+        if (currentUser.UserId is not { } userId || userId <= 0)
+        {
+            return Unauthorized();
+        }
+
+        var isAdmin = currentUser.Roles.Contains("Admin");
+
+        // Nếu tạo VietQR cho lượt đỗ vãng lai tại cổng (không có BookingId) thì chỉ nhân viên/chủ bãi/Admin được phép gọi
+        if (!request.BookingId.HasValue && !isAdmin
+            && !currentUser.Roles.Contains("LotOwner")
+            && !currentUser.Roles.Contains("Staff"))
+        {
+            return Forbid();
+        }
+
         var command = new CreateVietQrPaymentCommand(
             request.BookingId,
             request.BookingCode,
             request.ParkingSessionId,
             request.ParkingLotId,
             request.OwnerProfileId,
-            request.UserId,
+            request.BookingId.HasValue ? userId : request.UserId,
             request.Amount,
             request.BankBin,
             request.BankAccountNumber,
-            request.BankAccountName);
+            request.BankAccountName,
+            IsAdminCaller: isAdmin);
 
         var result = await createVietQrPayment.ExecuteAsync(command, cancellationToken);
         return Ok(result);
@@ -193,31 +231,39 @@ public sealed class PaymentsController(
     /// Mã HTTP trả về:
     /// - 200 OK: Tra cứu thành công danh sách giao dịch.
     /// - 400 BadRequest: Mã bookingId không hợp lệ (nhỏ hơn hoặc bằng 0).
+    /// - 401 Unauthorized: Thiếu hoặc sai JWT token.
+    /// - 403 Forbidden: Không có quyền xem lịch sử thanh toán của đơn người khác.
     /// </returns>
     [HttpGet]
+    [Authorize]
     [ProducesResponseType<IReadOnlyList<PaymentDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IReadOnlyList<PaymentDto>>> ListByBooking(
         [FromQuery] int bookingId,
         CancellationToken cancellationToken)
-        => Ok(await getByBooking.ExecuteAsync(bookingId, cancellationToken));
+    {
+        if (!currentUser.Roles.Contains("Admin"))
+        {
+            var ownership = await accessQueries.GetOwnershipByBookingAsync(bookingId, cancellationToken);
+            if (ownership.Count > 0)
+            {
+                var isOwner = currentUser.Roles.Contains("LotOwner")
+                              && currentUser.OwnerProfileId is { } ownerId
+                              && ownership.Any(o => o.OwnerProfileId == ownerId);
 
-    /// <summary>
-    /// POST /api/v1/payments/gate-settlement – Ghi nhận thanh toán tại bãi/cổng do nhân viên xác nhận hoặc quét VietQR (US-035, US-048, UC-22 A2, UC-23).
-    /// </summary>
-    /// <param name="command">{GateSettlementCommand} - Staff App hoặc Kiosk truyền qua Request Body - Thông tin thanh toán tại cổng gồm SessionCode, ParkingSessionId, ParkingLotId, OwnerProfileId, BookingCode nếu có, Amount, Method (Cash/VietQr) và ConfirmedByStaffId.</param>
-    /// <param name="cancellationToken">{CancellationToken} - Hệ thống tự động truyền - Token hủy tác vụ bất đồng bộ khi client ngắt kết nối.</param>
-    /// <returns>
-    /// Đối tượng PaymentDto chứa chi tiết giao dịch thanh toán thành công tại cổng.
-    /// Mã HTTP trả về:
-    /// - 200 OK: Ghi nhận thanh toán tại cổng thành công (hoặc trả lại giao dịch cũ nếu gọi lặp Idempotent).
-    /// - 400 BadRequest: Dữ liệu gửi lên không hợp lệ (SessionCode rỗng, ParkingLotId nhỏ hơn 0, số tiền âm, phương thức không phải Cash/VietQr).
-    /// </returns>
-    [HttpPost("gate-settlement")]
-    [ProducesResponseType<PaymentDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<PaymentDto>> GateSettlement(
-        [FromBody] GateSettlementCommand command,
-        CancellationToken cancellationToken)
-        => Ok(await gateSettlement.ExecuteAsync(command, cancellationToken));
+                var isDriver = currentUser.Roles.Contains("Driver")
+                               && currentUser.UserId is { } userId
+                               && ownership.Any(o => o.UserId == userId);
+
+                if (!isOwner && !isDriver)
+                {
+                    return Forbid();
+                }
+            }
+        }
+
+        return Ok(await getByBooking.ExecuteAsync(bookingId, cancellationToken));
+    }
 }

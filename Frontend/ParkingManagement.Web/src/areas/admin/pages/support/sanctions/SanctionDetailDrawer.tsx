@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { OwnerName, PersonName } from '../../../components/Names';
+import { usePersonNames } from '../../../hooks/usePersonNames';
 import { Link } from 'react-router-dom';
 import { adminSanctionsApi } from '@/api/adminSanctionsApi';
 import type { SanctionDetailDto } from '@/types/adminSanctions';
@@ -13,6 +16,7 @@ import { Timeline } from '../../../components/Timeline';
 import { useAdminQuery } from '../../../hooks/useAdminQuery';
 import { useAdminToast } from '../../../hooks/useAdminToast';
 import { formatDateTimeIct, formatVnd, orEmpty } from '../../../utils/format';
+import { useLotOptions } from '../../../hooks/useLotOptions';
 import { SYNC_TARGETS, TIMELINE_LABEL, hasSyncProblem, levelLabel, levelTone, scopeText } from './sanctionFormat';
 
 const syncedAt = (detail: SanctionDetailDto, key: (typeof SYNC_TARGETS)[number]['key']) =>
@@ -36,6 +40,9 @@ export const SanctionDetailBody: React.FC<{ detail: SanctionDetailDto; onChanged
   const [retrying, setRetrying] = useState(false);
   const [revokeOpen, setRevokeOpen] = useState(false);
   const s = detail.sanction;
+  const { byId } = useLotOptions();
+  const scope = scopeText(s, byId(s.parkingLotId ?? 0)?.name);
+  const nameOf = usePersonNames(detail.timeline.map((t) => t.userId));
   const syncProblem = hasSyncProblem(s);
 
   const retry = async () => {
@@ -45,12 +52,12 @@ export const SanctionDetailBody: React.FC<{ detail: SanctionDetailDto; onChanged
       const stillFailing = hasSyncProblem(next.sanction);
       toast.show({
         type: stillFailing ? 'error' : 'success',
-        title: stillFailing ? 'Some services are still not updated' : 'Sanction synced',
-        message: stillFailing ? 'Check the service status below and try again later.' : undefined,
+        title: stillFailing ? tr('Some services are still not updated') : tr('Sanction synced'),
+        message: stillFailing ? tr('Check the service status below and try again later.') : undefined,
       });
       onChanged(next);
     } catch (err: unknown) {
-      toast.show({ type: 'error', title: 'Retry failed', message: err instanceof Error ? err.message : String(err) });
+      toast.show({ type: 'error', title: tr('Retry failed'), message: err instanceof Error ? err.message : String(err) });
     } finally {
       setRetrying(false);
     }
@@ -59,65 +66,67 @@ export const SanctionDetailBody: React.FC<{ detail: SanctionDetailDto; onChanged
   return (
     <div className="adm-motion-fade flex flex-col gap-4">
       {s.status === 'Active' && syncProblem && (
-        <Banner tone="warning">The sanction is saved but not every service has applied it yet. Retry the sync after the service is back.</Banner>
+        <Banner tone="warning">{tr('The sanction is saved but not every service has applied it yet. Retry the sync after the service is back.')}</Banner>
       )}
       <section className="flex flex-col border border-(--admin-border-default) p-3">
         <DetailList>
-          <DetailRow label="Level">
+          <DetailRow label={tr('Level')}>
             <StatusIndicator label={levelLabel(s.level, s.parkingLotId)} tone={levelTone(s.level)} />
           </DetailRow>
-          <DetailRow label="Status">
+          <DetailRow label={tr('Status')}>
             <StatusIndicator value={s.status} />
           </DetailRow>
-          <DetailRow label="Owner">
+          <DetailRow label={tr('Owner')}>
             <Link className="adm-type-link-default text-(--admin-brand-navy-900)" to={`/admin/support/sanctions?ownerProfileId=${s.ownerProfileId}`}>
-              Owner #{s.ownerProfileId}
+              <OwnerName id={s.ownerProfileId} />
             </Link>
             {s.ownerUserId !== null && (
               <>
                 {' · '}
                 <Link className="adm-type-link-default text-(--admin-brand-navy-900)" to={`/admin/operations/users/${s.ownerUserId}`}>
-                  U#{s.ownerUserId}
+                  <PersonName id={s.ownerUserId} />
                 </Link>
               </>
             )}
           </DetailRow>
-          <DetailRow label="Scope">
+          <DetailRow label={tr('Scope')}>
             {s.parkingLotId === null ? (
-              scopeText(s)
+              scope
             ) : (
               <Link className="adm-type-link-default text-(--admin-brand-navy-900)" to={`/admin/operations/parking-lots/${s.parkingLotId}`}>
-                {scopeText(s)}
+                {scope}
               </Link>
             )}
           </DetailRow>
-          <DetailRow label="Reason">{s.reason}</DetailRow>
-          <DetailRow label="Evidence">{evidenceText(detail.evidenceJson)}</DetailRow>
-          <DetailRow label="Starts">{formatDateTimeIct(s.startsAtUtc)}</DetailRow>
-          <DetailRow label="Ends">{s.endsAtUtc ? formatDateTimeIct(s.endsAtUtc) : 'No end (permanent)'}</DetailRow>
-          {s.correctionDueAtUtc && <DetailRow label="Correction due">{formatDateTimeIct(s.correctionDueAtUtc)}</DetailRow>}
-          <DetailRow label="Appeal until">{formatDateTimeIct(s.appealDeadlineUtc)}</DetailRow>
-          <DetailRow label="Penalty">{s.penaltyAmount === null ? '—' : formatVnd(s.penaltyAmount)}</DetailRow>
-          <DetailRow label="Issued by">U#{s.issuedByUserId}</DetailRow>
+          <DetailRow label={tr('Reason')}>{s.reason}</DetailRow>
+          <DetailRow label={tr('Evidence')}>{evidenceText(detail.evidenceJson)}</DetailRow>
+          <DetailRow label={tr('Starts')}>{formatDateTimeIct(s.startsAtUtc)}</DetailRow>
+          <DetailRow label={tr('Ends')}>{s.endsAtUtc ? formatDateTimeIct(s.endsAtUtc) : tr('No end (permanent)')}</DetailRow>
+          {s.correctionDueAtUtc && <DetailRow label={tr('Correction due')}>{formatDateTimeIct(s.correctionDueAtUtc)}</DetailRow>}
+          <DetailRow label={tr('Appeal until')}>{formatDateTimeIct(s.appealDeadlineUtc)}</DetailRow>
+          <DetailRow label={tr('Penalty')}>{s.penaltyAmount === null ? '—' : formatVnd(s.penaltyAmount)}</DetailRow>
+          <DetailRow label={tr('Issued by')}>
+            <PersonName id={s.issuedByUserId} />
+          </DetailRow>
           {s.revokedAtUtc && (
-            <DetailRow label="Revoked">
-              {formatDateTimeIct(s.revokedAtUtc)} · U#{orEmpty(detail.revokedByUserId)} · {orEmpty(detail.revokeReason)}
+            <DetailRow label={tr('Revoked')}>
+              {formatDateTimeIct(s.revokedAtUtc)} · <PersonName id={detail.revokedByUserId} /> · {orEmpty(detail.revokeReason)}
             </DetailRow>
           )}
-          {detail.riskFlagIds.length > 0 && <DetailRow label="Risk flags">{detail.riskFlagIds.map((id) => `#${id}`).join(', ')}</DetailRow>}
+          {detail.riskFlagIds.length > 0 && <DetailRow label={tr('Risk flags')}>{detail.riskFlagIds.length}</DetailRow>}
         </DetailList>
       </section>
 
-      <section className="flex flex-col gap-2 border border-(--admin-border-default) p-3" aria-label="Service sync">
+      <section className="flex flex-col gap-2 border border-(--admin-border-default) p-3" aria-label={tr('Service sync')}>
         <div className="flex items-center justify-between gap-2">
-          <h3 className="adm-type-panel-title m-0 uppercase text-(--admin-text-secondary)">Service sync</h3>
-          <AdminButton icon="refresh" onClick={retry} disabled={!syncProblem || retrying} loading={retrying} loadingLabel="Retrying…">
-            Retry sync
+          <h3 className="adm-type-panel-title m-0 uppercase text-(--admin-text-secondary)">{tr('Service sync')}</h3>
+          <AdminButton icon="refresh" onClick={retry} disabled={!syncProblem || retrying} loading={retrying} loadingLabel={tr('Retrying…')}>
+            {tr('Retry sync')}
           </AdminButton>
         </div>
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {SYNC_TARGETS.map((t) => (
-            <li key={t.key} data-testid={`sync-${t.short}`} className="flex items-center justify-between gap-3">
+            <li key={t.key} data-testid={`sync-${t.key}`} className="flex items-center justify-between gap-3">
               <span className="adm-type-body-default">{t.label}</span>
               <span className="flex items-center gap-2">
                 <StatusIndicator value={s[t.key]} />
@@ -129,47 +138,47 @@ export const SanctionDetailBody: React.FC<{ detail: SanctionDetailDto; onChanged
       </section>
 
       <section className="flex flex-col gap-2 border border-(--admin-border-default) p-3">
-        <h3 className="adm-type-panel-title m-0 uppercase text-(--admin-text-secondary)">Timeline</h3>
+        <h3 className="adm-type-panel-title m-0 uppercase text-(--admin-text-secondary)">{tr('Timeline')}</h3>
         {detail.timeline.length === 0 ? (
-          <span className="adm-type-body-small text-(--admin-text-secondary)">No audit entries.</span>
+          <span className="adm-type-body-small text-(--admin-text-secondary)">{tr('No audit entries.')}</span>
         ) : (
           <Timeline
             entries={detail.timeline.map((t, i) => ({
               key: String(t.auditLogId),
               title: TIMELINE_LABEL[t.action] ?? t.action,
-              meta: `${formatDateTimeIct(t.atUtc)} · ${t.userId === null ? 'System' : `U#${t.userId}`}${t.reason ? ` · ${t.reason}` : ''}`,
+              meta: `${formatDateTimeIct(t.atUtc)} · ${t.userId === null ? tr('System') : nameOf(t.userId)}${t.reason ? ` · ${t.reason}` : ''}`,
               state: t.action.endsWith('Revoked') || t.action.endsWith('Locked') ? 'danger' : i === detail.timeline.length - 1 ? 'current' : 'done',
             }))}
           />
         )}
         <Link className="adm-type-link-small text-(--admin-brand-navy-900)" to={`/admin/access/audit-log?entityId=${s.id}`}>
-          Open in Audit Log
+          {tr('Open in Audit Log')}
         </Link>
       </section>
 
       {s.status === 'Active' && (
         <div className="flex justify-end">
           <AdminButton variant="destructive" onClick={() => setRevokeOpen(true)}>
-            Revoke sanction
+            {tr('Revoke sanction')}
           </AdminButton>
         </div>
       )}
 
       <ActionDialog
         open={revokeOpen}
-        title={`Revoke sanction #${s.id}`}
+        title={tr('Revoke sanction')}
         description={
           s.parkingLotId === null && (s.level === 'TemporarySuspension' || s.level === 'PermanentBan')
-            ? 'Unlocks the owner account (Users › Unlock owner flow) and notifies the owner.'
-            : 'Lifts the sanction in ParkingService and notifies the owner.'
+            ? tr('Unlocks the owner account (Users › Unlock owner flow) and notifies the owner.')
+            : tr('Lifts the sanction on the lot and notifies the owner.')
         }
-        confirmLabel="Revoke sanction"
+        confirmLabel={tr('Revoke sanction')}
         destructive
-        field={{ label: 'Reason', required: true, requiredMessage: 'A reason is required.', maxLength: 1000, placeholder: 'Why is it revoked (appeal accepted, issued by mistake…)?' }}
+        field={{ label: tr('Reason'), required: true, requiredMessage: tr('A reason is required.'), maxLength: 1000, placeholder: tr('Why is it revoked (appeal accepted, issued by mistake…)?') }}
         onClose={() => setRevokeOpen(false)}
         onSubmit={async (reason) => {
           const next = await adminSanctionsApi.revoke(s.id, { reason: reason.trim() });
-          toast.show({ type: 'success', title: `Sanction #${s.id} revoked` });
+          toast.show({ type: 'success', title: tr('Sanction revoked') });
           setRevokeOpen(false);
           onChanged(next);
         }}
@@ -183,12 +192,13 @@ export const SanctionDetailDrawer: React.FC<{ id: number; onClose: () => void; o
   const query = useAdminQuery(() => adminSanctionsApi.getById(id), [id]);
   const [override, setOverride] = useState<SanctionDetailDto | null>(null);
   const detail = override ?? query.data;
+  const { byId } = useLotOptions();
   return (
     <AdminDrawer
       open
       width={560}
-      title={`Sanction #${id}`}
-      description={detail ? `${levelLabel(detail.sanction.level, detail.sanction.parkingLotId)} · ${scopeText(detail.sanction)}` : undefined}
+      title={tr('Sanction')}
+      description={detail ? `${levelLabel(detail.sanction.level, detail.sanction.parkingLotId)} · ${scopeText(detail.sanction, byId(detail.sanction.parkingLotId ?? 0)?.name)}` : undefined}
       onClose={onClose}
     >
       {!detail ? (
@@ -196,7 +206,7 @@ export const SanctionDetailDrawer: React.FC<{ id: number; onClose: () => void; o
           status={query.status}
           error={query.error}
           onRetry={query.refetch}
-          copy={{ emptyTitle: 'Sanction not found', emptyMessage: 'Check the link.', errorTitle: 'Could not load the sanction', service: 'AdminService' }}
+          copy={{ emptyTitle: tr('Sanction not found'), emptyMessage: tr('Check the link.'), errorTitle: tr('Could not load the sanction'), service: 'AdminService' }}
         />
       ) : (
         <SanctionDetailBody

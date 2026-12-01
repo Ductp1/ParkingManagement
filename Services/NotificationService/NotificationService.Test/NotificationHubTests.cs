@@ -100,4 +100,13 @@ public class NotificationHubTests
         await _proxy.Received(1).SendCoreAsync("HeartbeatAck",
             Arg.Is<object[]>(args => args.Length == 1 && args[0] is DateTime), Arg.Any<CancellationToken>());
     }
+
+    [Fact] // Fix TV6: hub bắt buộc đăng nhập và KHÔNG còn method client-gọi-được để push thông báo.
+    public void Hub_requires_authentication_and_exposes_no_client_callable_push()
+    {
+        Assert.NotNull(Attribute.GetCustomAttribute(
+            typeof(NotificationHub), typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute)));
+        Assert.DoesNotContain(typeof(NotificationHub).GetMethods(),
+            m => m.Name.StartsWith("Send") || m.Name.StartsWith("Broadcast"));
+    }
 }

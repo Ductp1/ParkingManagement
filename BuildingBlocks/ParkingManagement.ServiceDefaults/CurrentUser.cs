@@ -23,6 +23,8 @@ public class CurrentUser(IHttpContextAccessor httpContextAccessor) : ICurrentUse
 
     public string? Email => User?.FindFirstValue(ClaimTypes.Email);
 
+    public string? DisplayName => User?.FindFirstValue("name") ?? User?.FindFirstValue(ClaimTypes.Name);
+
     public IReadOnlyList<string> Roles => 
         User?.FindAll(c => c.Type == ClaimTypes.Role || c.Type == "role").Select(c => c.Value).Distinct().ToList() ?? new List<string>();
 

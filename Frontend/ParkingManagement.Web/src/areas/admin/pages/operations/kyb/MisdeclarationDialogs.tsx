@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { useOwnerNames } from '../../../hooks/useOwnerNames';
 import { Link } from 'react-router-dom';
 import { adminKybApi } from '@/api/adminKybApi';
 import {
@@ -15,7 +17,7 @@ import { Banner } from '../../../components/Banner';
 import { SelectField, TextAreaField, TextField, type SelectOption } from '../../../components/FormFields';
 import { humanizeEnum } from '../../../utils/enumLabels';
 import { formatDateTimeIct } from '../../../utils/format';
-import { ownerLabel } from './kybFormat';
+
 
 export type MisdeclarationDialogType = 'report' | 'escalate' | 'resolve' | 'ban';
 
@@ -24,14 +26,14 @@ const MAX_DAYS = 30;
 const USERS_PATH = '/admin/operations/users';
 
 const SEVERITY_OPTIONS: SelectOption[] = [
-  { value: MisdeclarationSeverity.Minor, label: 'Minor – warn and set a fix deadline' },
-  { value: MisdeclarationSeverity.Suspected, label: 'Suspected – suspend lot, 24 h to explain' },
+  { value: MisdeclarationSeverity.Minor, label: tr('Minor – warn and set a fix deadline') },
+  { value: MisdeclarationSeverity.Suspected, label: tr('Suspected – suspend lot, 24 h to explain') },
 ];
 
 const CATEGORY_OPTIONS: SelectOption[] = Object.values(MisdeclarationCategory).map((c) => ({ value: c, label: humanizeEnum(c) }));
 
 /** US-056: booking đã xác nhận không bị hủy tự động khi bãi bị tạm khóa / cấm (BookingService xử lý sau – handoff). */
-const BookingsWarning: React.FC = () => <Banner tone="warning">Confirmed bookings will not be cancelled automatically.</Banner>;
+const BookingsWarning: React.FC = () => <Banner tone="warning">{tr('Confirmed bookings will not be cancelled automatically.')}</Banner>;
 
 interface ReportDialogProps {
   open: boolean;
@@ -56,12 +58,12 @@ const ReportDialog: React.FC<ReportDialogProps> = ({ open, view, summary, onClos
   const daysValue = days.trim() === '' ? null : Number(days);
   const daysError =
     minor && daysValue !== null && !(Number.isInteger(daysValue) && daysValue >= MIN_DAYS && daysValue <= MAX_DAYS)
-      ? `Enter a whole number from ${MIN_DAYS} to ${MAX_DAYS}.`
+      ? tr('Enter a whole number from {0} to {1}.', MIN_DAYS, MAX_DAYS)
       : null;
   const errors = {
-    severity: severity ? null : 'Choose a severity.',
-    category: category ? null : 'Choose what was misdeclared.',
-    finding: finding.trim() ? null : 'Describe what was misdeclared.',
+    severity: severity ? null : tr('Choose a severity.'),
+    category: category ? null : tr('Choose what was misdeclared.'),
+    finding: finding.trim() ? null : tr('Describe what was misdeclared.'),
     days: daysError,
   };
 
@@ -95,8 +97,8 @@ const ReportDialog: React.FC<ReportDialogProps> = ({ open, view, summary, onClos
       onClose();
       const due = formatDateTimeIct(result.openCase?.dueAtUtc);
       onDone(
-        suspected ? 'Lot suspended' : 'Warning sent',
-        suspected ? `${view.parkingLot.name} is hidden from search; explanation due ${due}.` : `Fix deadline ${due}.`
+        suspected ? tr('Lot suspended') : tr('Warning sent'),
+        suspected ? tr('{0} is hidden from search; explanation due {1}.', view.parkingLot.name, due) : tr('Fix deadline {0}.', due)
       );
     } catch (err: unknown) {
       setApiError(err instanceof Error ? err.message : String(err));
@@ -108,18 +110,18 @@ const ReportDialog: React.FC<ReportDialogProps> = ({ open, view, summary, onClos
   return (
     <AdminDialog
       open={open}
-      title="Report misdeclaration"
-      description="Opens a LotMisdeclarationCase for this Active lot. One open case per lot."
+      title={tr('Report misdeclaration')}
+      description={tr('Opens a misdeclaration case for this live lot. Only one case can be open per lot.')}
       onClose={close}
       onConfirm={confirm}
-      confirmLabel={suspected ? 'Suspend lot' : 'Send warning'}
+      confirmLabel={suspected ? tr('Suspend lot') : tr('Send warning')}
       destructive={suspected}
       submitting={submitting}
       error={apiError}
     >
       {summary}
       <SelectField
-        label="Severity"
+        label={tr('Severity')}
         required
         value={severity}
         onChange={setSeverity}
@@ -127,7 +129,7 @@ const ReportDialog: React.FC<ReportDialogProps> = ({ open, view, summary, onClos
         error={submitted ? errors.severity : null}
       />
       <SelectField
-        label="What was misdeclared"
+        label={tr('What was misdeclared')}
         required
         value={category}
         onChange={setCategory}
@@ -135,31 +137,31 @@ const ReportDialog: React.FC<ReportDialogProps> = ({ open, view, summary, onClos
         error={submitted ? errors.category : null}
       />
       <TextAreaField
-        label="Finding"
+        label={tr('Finding')}
         required
         value={finding}
         onChange={setFinding}
         maxLength={1000}
-        placeholder="What differs from the declaration, and the evidence."
-        helper="Sent to the owner and saved in the audit log."
+        placeholder={tr('What differs from the declaration, and the evidence.')}
+        helper={tr('Sent to the owner and saved in the audit log.')}
         error={submitted ? errors.finding : null}
       />
       {minor && (
         <TextField
-          label="Fix deadline"
+          label={tr('Fix deadline')}
           type="number"
           value={days}
           onChange={setDays}
-          suffix="days"
+          suffix={tr('days')}
           placeholder={String(view.minorCorrectionDays)}
-          helper={`Empty = ${view.minorCorrectionDays} days (default). ${MIN_DAYS}–${MAX_DAYS} days.`}
+          helper={tr('Empty = {0} days (default). {1}–{2} days.', view.minorCorrectionDays, MIN_DAYS, MAX_DAYS)}
           error={submitted ? errors.days : null}
         />
       )}
       {suspected && (
         <>
           <Banner tone="danger">
-            Lot status Active → Suspended; the lot is hidden from search. The owner has {view.responseWindowHours} h to explain.
+            {tr('Lot status Active → Suspended; the lot is hidden from search. The owner has')}{' '}{view.responseWindowHours}{' '}{tr('h to explain.')}
           </Banner>
           <BookingsWarning />
         </>
@@ -177,7 +179,7 @@ interface MisdeclarationDialogsProps {
 }
 
 const banMessage = (r: OwnerBanResultDto) =>
-  `${r.suspendedLotIds.length} lot(s) suspended permanently, ${r.rejectedKybApplicationIds.length} KYB application(s) rejected.`;
+  tr('{0} lot(s) suspended permanently, {1} KYB application(s) rejected.', r.suspendedLotIds.length, r.rejectedKybApplicationIds.length);
 
 /**
  * Dialog của panel Misdeclaration (US-056): Report / Escalate / Resolve / Ban owner.
@@ -186,11 +188,12 @@ const banMessage = (r: OwnerBanResultDto) =>
 export const MisdeclarationDialogs: React.FC<MisdeclarationDialogsProps> = ({ view, open, onClose, onDone }) => {
   const lot = view.parkingLot;
   const current: LotMisdeclarationCaseDto | null = view.openCase;
-  const summary = <DialogSummary title={`${lot.name} · Lot #${lot.id}`} subtitle={`${ownerLabel(lot.ownerProfileId)} · ${lot.address}`} />;
+  const ownerName = useOwnerNames([lot.ownerProfileId]);
+  const summary = <DialogSummary title={lot.name} subtitle={`${ownerName(lot.ownerProfileId)} · ${lot.address}`} />;
   const caseSummary = current && (
     <DialogSummary
-      title={`Case #${current.id} · ${humanizeEnum(current.category)}`}
-      subtitle={`${humanizeEnum(current.status)} · due ${formatDateTimeIct(current.dueAtUtc)}${current.isOverdue ? ' · Overdue' : ''}`}
+      title={tr('Case #{0} · {1}', current.id, humanizeEnum(current.category))}
+      subtitle={tr('{0} · due {1}{2}', humanizeEnum(current.status), formatDateTimeIct(current.dueAtUtc), current.isOverdue ? tr(' · Overdue') : '')}
     />
   );
 
@@ -202,22 +205,22 @@ export const MisdeclarationDialogs: React.FC<MisdeclarationDialogsProps> = ({ vi
         <>
           <ActionDialog
             open={open === 'escalate'}
-            title="Escalate to suspension"
-            description={`Case Warned → Suspended; lot Active → Suspended; the owner gets ${view.responseWindowHours} h to explain.`}
-            confirmLabel="Suspend lot"
+            title={tr('Escalate to suspension')}
+            description={tr('Case Warned → Suspended; lot Active → Suspended; the owner gets {0} h to explain.', view.responseWindowHours)}
+            confirmLabel={tr('Suspend lot')}
             destructive
             field={{
-              label: 'Reason',
+              label: tr('Reason'),
               required: true,
-              requiredMessage: 'A reason is required.',
-              placeholder: 'For example: the fix deadline passed without changes.',
-              helper: 'Saved to LotMisdeclarationCases.EscalationNote and the audit log.',
+              requiredMessage: tr('A reason is required.'),
+              placeholder: tr('For example: the fix deadline passed without changes.'),
+              helper: tr('Saved to LotMisdeclarationCases.EscalationNote and the audit log.'),
               maxLength: 1000,
             }}
             onClose={onClose}
             onSubmit={async (note) => {
               await adminKybApi.escalateMisdeclarationCase(lot.id, current.id, { note });
-              onDone('Lot suspended', `${lot.name} is hidden from search.`);
+              onDone(tr('Lot suspended'), tr('{0} is hidden from search.', lot.name));
             }}
           >
             {caseSummary}
@@ -226,26 +229,26 @@ export const MisdeclarationDialogs: React.FC<MisdeclarationDialogsProps> = ({ vi
 
           <ActionDialog
             open={open === 'resolve'}
-            title={current.status === MisdeclarationCaseStatus.Suspended ? 'Resolve and reinstate lot' : 'Resolve warning'}
+            title={current.status === MisdeclarationCaseStatus.Suspended ? tr('Resolve and reinstate lot') : tr('Resolve warning')}
             description={
               current.status === MisdeclarationCaseStatus.Suspended
-                ? 'Case → Resolved; lot Suspended → Active and visible in search again.'
-                : 'Case → Resolved; the lot stays Active.'
+                ? tr('Case → Resolved; lot Suspended → Active and visible in search again.')
+                : tr('Case → Resolved; the lot stays Active.')
             }
-            confirmLabel={current.status === MisdeclarationCaseStatus.Suspended ? 'Reinstate lot' : 'Resolve'}
+            confirmLabel={current.status === MisdeclarationCaseStatus.Suspended ? tr('Reinstate lot') : tr('Resolve')}
             field={{
-              label: 'Conclusion',
+              label: tr('Conclusion'),
               required: true,
-              requiredMessage: 'A conclusion is required.',
-              placeholder: 'What the owner corrected or how they explained it.',
-              helper: 'Saved to LotMisdeclarationCases.ResolutionNote and the audit log.',
+              requiredMessage: tr('A conclusion is required.'),
+              placeholder: tr('What the owner corrected or how they explained it.'),
+              helper: tr('Saved to LotMisdeclarationCases.ResolutionNote and the audit log.'),
               maxLength: 1000,
             }}
             onClose={onClose}
             onSubmit={async (note) => {
               const reinstate = current.status === MisdeclarationCaseStatus.Suspended;
               await adminKybApi.resolveMisdeclarationCase(lot.id, current.id, { note });
-              onDone(reinstate ? 'Lot reinstated' : 'Case resolved', reinstate ? `${lot.name} is Active again.` : `Case #${current.id} closed.`);
+              onDone(reinstate ? tr('Lot reinstated') : tr('Case resolved'), reinstate ? tr('{0} is Active again.', lot.name) : tr('Case #{0} closed.', current.id));
             }}
           >
             {caseSummary}
@@ -253,36 +256,35 @@ export const MisdeclarationDialogs: React.FC<MisdeclarationDialogsProps> = ({ vi
 
           <ActionDialog
             open={open === 'ban'}
-            title="Ban owner for fraud"
-            description="Confirms deliberate fraud. Cannot be undone from this screen."
-            confirmLabel="Ban owner"
+            title={tr('Ban owner for fraud')}
+            description={tr('Confirms deliberate fraud. Cannot be undone from this screen.')}
+            confirmLabel={tr('Ban owner')}
             destructive
             field={{
-              label: 'Reason',
+              label: tr('Reason'),
               required: true,
-              requiredMessage: 'A reason is required.',
-              placeholder: 'For example: forged business licence, deliberately inflated capacity.',
-              helper: 'Saved on every closed case and in the audit log.',
+              requiredMessage: tr('A reason is required.'),
+              placeholder: tr('For example: forged business licence, deliberately inflated capacity.'),
+              helper: tr('Saved on every closed case and in the audit log.'),
               maxLength: 1000,
             }}
             onClose={onClose}
             onSubmit={async (reason) => {
               const result = await adminKybApi.banLotOwner(lot.id, current.id, { reason });
-              onDone('Owner banned', banMessage(result));
+              onDone(tr('Owner banned'), banMessage(result));
             }}
           >
             {caseSummary}
             <Banner tone="danger">
-              Every Active or Pending approval lot of {ownerLabel(lot.ownerProfileId)} becomes Suspended permanently, open KYB applications are
-              rejected and other open cases are closed as Banned. Data is kept (no deletion).
+              {tr('Every Active or Pending approval lot of')}{' '}{ownerName(lot.ownerProfileId)}{' '}{tr('becomes Suspended permanently, open KYB applications are rejected and other open cases are closed as Banned. Data is kept (no deletion).')}
             </Banner>
             <BookingsWarning />
             <Banner tone="info">
-              The owner account is not locked here. Lock it in{' '}
+              {tr('The owner account is not locked here. Lock it in')}{' '}
               <Link to={USERS_PATH} className="underline">
-                Users
+                {tr('Users')}
               </Link>{' '}
-              → {ownerLabel(lot.ownerProfileId)} → Lock owner (no end date = permanent ban).
+              → {ownerName(lot.ownerProfileId)}{' '}{tr('→ Lock owner (no end date = permanent ban).')}
             </Banner>
           </ActionDialog>
         </>

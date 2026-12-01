@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { AdminButton } from './AdminButton';
 
 /**
@@ -13,15 +14,15 @@ export const SimplePager: React.FC<{ page: number; pageSize: number; rowCount: n
 }) => (
   <div className="flex h-12 items-center justify-between gap-3 border-t border-(--admin-border-default) px-3">
     <span className="adm-type-body-regular-12 text-(--admin-text-secondary)">
-      Page {page}
-      {rowCount > 0 && ` · rows ${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + rowCount}`}
+      {tr('Page')}{' '}{page}
+      {rowCount > 0 && tr(' · rows {0}–{1}', (page - 1) * pageSize + 1, (page - 1) * pageSize + rowCount)}
     </span>
     <div className="flex items-center gap-2">
       <AdminButton variant="secondary" icon="chevronLeft" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
-        Previous
+        {tr('Previous')}
       </AdminButton>
       <AdminButton variant="secondary" disabled={rowCount < pageSize} onClick={() => onPageChange(page + 1)}>
-        Next
+        {tr('Next')}
       </AdminButton>
     </div>
   </div>

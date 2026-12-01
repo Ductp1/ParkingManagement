@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { PersonName } from '../../components/Names';
+import { usePersonNames } from '../../hooks/usePersonNames';
 import { adminDataRequestsApi } from '@/api/adminIdentityApi';
 import { DataRequestStatus, DataRequestType } from '@/types/adminEnums';
 import { IDENTITY_PAGE_SIZE, type AdminDataRequestDto } from '@/types/adminIdentity';
@@ -19,6 +22,8 @@ import { useAdminToast } from '../../hooks/useAdminToast';
 import { useListParams } from '../../hooks/useListParams';
 import { humanizeEnum } from '../../utils/enumLabels';
 import { formatDateTimeIct, orEmpty } from '../../utils/format';
+import { AuditTrailLink } from '../../components/AuditTrailLink';
+import { DSR_AUDIT_ENTITY, auditLogListLink } from './auditLogFormat';
 
 const STATUSES = Object.values(DataRequestStatus);
 const TYPES = Object.values(DataRequestType);
@@ -31,11 +36,11 @@ const isOverdue = (r: AdminDataRequestDto) => isOpen(r) && new Date(r.dueAtUtc).
 
 /** Mô tả ngắn từng loại yêu cầu để người duyệt biết cần làm gì. */
 const TYPE_HELP: Record<string, string> = {
-  Export: 'The user downloads the export themselves after re-entering their password; the request completes on download.',
-  Access: 'The user views their data from Account → My data; no admin action is needed.',
-  Correction: 'Fix the data the user described, then mark the request as corrected with a note of what changed.',
-  Deletion: 'Approving anonymises the account: name, email, phone, avatar and identity documents are erased and every session is signed out.',
-  WithdrawConsent: 'Record the withdrawal and reject with a note if it cannot be honoured.',
+  Export: tr('The user downloads the export themselves after re-entering their password; the request completes on download.'),
+  Access: tr('The user views their data from Account → My data; no admin action is needed.'),
+  Correction: tr('Fix the data the user described, then mark the request as corrected with a note of what changed.'),
+  Deletion: tr('Approving anonymises the account: name, email, phone, avatar and identity documents are erased and every session is signed out.'),
+  WithdrawConsent: tr('Record the withdrawal and reject with a note if it cannot be honoured.'),
 };
 
 type HandleDialog = 'approveDeletion' | 'complete' | 'reject' | null;
@@ -45,7 +50,8 @@ const DataRequestDrawer: React.FC<{ request: AdminDataRequestDto; onClose: () =>
   const [dialog, setDialog] = useState<HandleDialog>(null);
   const open = isOpen(request);
   const code = requestCode(request.id);
-  const summary = <DialogSummary title={`${code} · ${humanizeEnum(request.type)}`} subtitle={`User #${request.userId} · due ${formatDateTimeIct(request.dueAtUtc)}`} />;
+  const nameOf = usePersonNames([request.userId]);
+  const summary = <DialogSummary title={`${code} · ${humanizeEnum(request.type)}`} subtitle={tr('{0} · due {1}', nameOf(request.userId), formatDateTimeIct(request.dueAtUtc))} />;
 
   const finish = (title: string, message: string) => {
     toast.show({ type: 'success', title, message });
@@ -58,26 +64,30 @@ const DataRequestDrawer: React.FC<{ request: AdminDataRequestDto; onClose: () =>
         open
         width={560}
         title={code}
-        description={`${humanizeEnum(request.type)} request · created ${formatDateTimeIct(request.createdAtUtc)}`}
+        description={tr('{0} request · created {1}', humanizeEnum(request.type), formatDateTimeIct(request.createdAtUtc))}
         onClose={onClose}
       >
         <div className="adm-motion-fade flex flex-col gap-4">
-          {isOverdue(request) && <Banner tone="danger">Past the legal deadline ({formatDateTimeIct(request.dueAtUtc)}). Handle this request first.</Banner>}
+          {isOverdue(request) && <Banner tone="danger">{tr('Past the legal deadline (')}{formatDateTimeIct(request.dueAtUtc)}{tr('). Handle this request first.')}</Banner>}
 
           <section className="border border-(--admin-border-default) p-3">
             <DetailList>
-              <DetailRow label="Status">
+              <DetailRow label={tr('Status')}>
                 <StatusIndicator value={request.status} />
               </DetailRow>
-              <DetailRow label="User">
-                <CellLink to={`/admin/operations/users/${request.userId}`}>{`User #${request.userId}`}</CellLink>
+              <DetailRow label={tr('User')}>
+                <CellLink to={`/admin/operations/users/${request.userId}`}>{nameOf(request.userId)}</CellLink>
               </DetailRow>
-              <DetailRow label="Type">{humanizeEnum(request.type)}</DetailRow>
-              <DetailRow label="Created">{formatDateTimeIct(request.createdAtUtc)}</DetailRow>
-              <DetailRow label="Due">{formatDateTimeIct(request.dueAtUtc)}</DetailRow>
-              <DetailRow label="Completed">{formatDateTimeIct(request.completedAtUtc)}</DetailRow>
-              <DetailRow label="Handled by">{request.handledByUserId ? `Admin #${request.handledByUserId}` : '—'}</DetailRow>
-              <DetailRow label="Note">{orEmpty(request.resultNote)}</DetailRow>
+              <DetailRow label={tr('Type')}>{humanizeEnum(request.type)}</DetailRow>
+              <DetailRow label={tr('Created')}>{formatDateTimeIct(request.createdAtUtc)}</DetailRow>
+              <DetailRow label={tr('Due')}>{formatDateTimeIct(request.dueAtUtc)}</DetailRow>
+              <DetailRow label={tr('Completed')}>{formatDateTimeIct(request.completedAtUtc)}</DetailRow>
+              <DetailRow label={tr('Handled by')}><PersonName id={request.handledByUserId} /></DetailRow>
+              <DetailRow label={tr('Note')}>{orEmpty(request.resultNote)}</DetailRow>
+              {/* T-803: lịch sử xử lý yêu cầu trong Audit Log (US-100). */}
+              <DetailRow label={tr('History')}>
+                <CellLink to={auditLogListLink({ service: 'UserService', entity: DSR_AUDIT_ENTITY, entityId: String(request.id) })}>{tr('View in audit log')}</CellLink>
+              </DetailRow>
             </DetailList>
           </section>
 
@@ -86,16 +96,16 @@ const DataRequestDrawer: React.FC<{ request: AdminDataRequestDto; onClose: () =>
           {open && (
             <div className="flex flex-wrap justify-end gap-2 border-t border-(--admin-border-default) pt-4">
               <AdminButton variant="secondary" icon="x" onClick={() => setDialog('reject')}>
-                Reject
+                {tr('Reject')}
               </AdminButton>
               {request.type === DataRequestType.Correction && (
                 <AdminButton icon="check" onClick={() => setDialog('complete')}>
-                  Mark corrected
+                  {tr('Mark corrected')}
                 </AdminButton>
               )}
               {request.type === DataRequestType.Deletion && (
                 <AdminButton variant="destructive" icon="trash" onClick={() => setDialog('approveDeletion')}>
-                  Approve deletion
+                  {tr('Approve deletion')}
                 </AdminButton>
               )}
             </div>
@@ -105,37 +115,37 @@ const DataRequestDrawer: React.FC<{ request: AdminDataRequestDto; onClose: () =>
 
       <ActionDialog
         open={dialog === 'approveDeletion'}
-        title="Approve deletion"
-        description="The account is anonymised and locked, every session and pending OTP is revoked, staff assignments are removed. This cannot be undone."
-        confirmLabel="Anonymise account"
+        title={tr('Approve deletion')}
+        description={tr('The account is anonymised and locked, every session and pending OTP is revoked, staff assignments are removed. This cannot be undone.')}
+        confirmLabel={tr('Anonymise account')}
         destructive
-        field={{ label: 'Internal note', placeholder: 'Optional', maxLength: 1000 }}
+        field={{ label: tr('Internal note'), placeholder: tr('Optional'), maxLength: 1000 }}
         onClose={() => setDialog(null)}
         onSubmit={async (note) => {
           await adminDataRequestsApi.approveDeletion(request.id, note);
-          finish('Account anonymised', `${code} completed; user #${request.userId} can no longer sign in.`);
+          finish(tr('Account anonymised'), tr('{0} completed; {1} can no longer sign in.', code, nameOf(request.userId)));
         }}
       >
         {summary}
-        <Banner tone="warning">Admin accounts and lot owners who have not finished leaving the platform cannot be anonymised.</Banner>
+        <Banner tone="warning">{tr('Admin accounts and lot owners who have not finished leaving the platform cannot be anonymised.')}</Banner>
       </ActionDialog>
 
       <ActionDialog
         open={dialog === 'complete'}
-        title="Mark as corrected"
-        description="Status → Completed. The user sees your note on their request."
-        confirmLabel="Mark corrected"
+        title={tr('Mark as corrected')}
+        description={tr('The request is marked completed. The user sees your note on their request.')}
+        confirmLabel={tr('Mark corrected')}
         field={{
-          label: 'What was changed',
+          label: tr('What was changed'),
           required: true,
-          requiredMessage: 'Describe what you corrected.',
-          placeholder: 'For example: date of birth changed from 01/02 to 02/01/1998.',
+          requiredMessage: tr('Describe what you corrected.'),
+          placeholder: tr('For example: date of birth changed from 01/02 to 02/01/1998.'),
           maxLength: 1000,
         }}
         onClose={() => setDialog(null)}
         onSubmit={async (note) => {
           await adminDataRequestsApi.completeCorrection(request.id, note);
-          finish('Request completed', `${code} marked as corrected.`);
+          finish(tr('Request completed'), tr('{0} marked as corrected.', code));
         }}
       >
         {summary}
@@ -143,20 +153,20 @@ const DataRequestDrawer: React.FC<{ request: AdminDataRequestDto; onClose: () =>
 
       <ActionDialog
         open={dialog === 'reject'}
-        title="Reject request"
-        description="Status → Rejected. The user sees the reason on their request."
-        confirmLabel="Reject"
+        title={tr('Reject request')}
+        description={tr('The request is rejected. The user sees the reason on their request.')}
+        confirmLabel={tr('Reject')}
         destructive
         field={{
-          label: 'Reason shown to the user',
+          label: tr('Reason shown to the user'),
           required: true,
-          requiredMessage: 'A reason is required.',
+          requiredMessage: tr('A reason is required.'),
           maxLength: 1000,
         }}
         onClose={() => setDialog(null)}
         onSubmit={async (note) => {
           await adminDataRequestsApi.reject(request.id, note);
-          finish('Request rejected', `${code} was rejected.`);
+          finish(tr('Request rejected'), tr('{0} was rejected.', code));
         }}
       >
         {summary}
@@ -184,30 +194,30 @@ export const DataRequestsPage: React.FC<{ subTabs: SubTab[] }> = ({ subTabs }) =
   const overdue = rows.filter(isOverdue).length;
 
   const columns: DataTableColumn<AdminDataRequestDto>[] = [
-    { key: 'id', header: 'Request', width: 110, render: (r) => <CellMono>{requestCode(r.id)}</CellMono> },
-    { key: 'user', header: 'User', width: 110, render: (r) => <CellLink to={`/admin/operations/users/${r.userId}`}>{`User #${r.userId}`}</CellLink> },
-    { key: 'type', header: 'Type', width: 140, render: (r) => <CellText>{humanizeEnum(r.type)}</CellText> },
-    { key: 'status', header: 'Status', width: 120, render: (r) => <CellStatus value={r.status} /> },
-    { key: 'created', header: 'Created', width: 150, render: (r) => <CellMuted>{formatDateTimeIct(r.createdAtUtc)}</CellMuted> },
+    { key: 'id', header: tr('Request'), width: 110, render: (r) => <CellMono>{requestCode(r.id)}</CellMono> },
+    { key: 'user', header: tr('User'), width: 110, render: (r) => <CellLink to={`/admin/operations/users/${r.userId}`}><PersonName id={r.userId} /></CellLink> },
+    { key: 'type', header: tr('Type'), width: 140, render: (r) => <CellText>{humanizeEnum(r.type)}</CellText> },
+    { key: 'status', header: tr('Status'), width: 120, render: (r) => <CellStatus value={r.status} /> },
+    { key: 'created', header: tr('Created'), width: 150, render: (r) => <CellMuted>{formatDateTimeIct(r.createdAtUtc)}</CellMuted> },
     {
       key: 'due',
-      header: 'Due',
+      header: tr('Due'),
       width: 160,
       render: (r) =>
         isOverdue(r) ? (
-          <StatusIndicator value="Overdue" tone="danger" label={`Overdue · ${formatDateTimeIct(r.dueAtUtc)}`} />
+          <StatusIndicator value="Overdue" tone="danger" label={tr('Overdue · {0}', formatDateTimeIct(r.dueAtUtc))} />
         ) : (
           <CellMuted>{formatDateTimeIct(r.dueAtUtc)}</CellMuted>
         ),
     },
-    { key: 'handled', header: 'Handled by', width: 110, render: (r) => <CellText>{r.handledByUserId ? `Admin #${r.handledByUserId}` : '—'}</CellText> },
+    { key: 'handled', header: tr('Handled by'), width: 110, render: (r) => <CellText><PersonName id={r.handledByUserId} /></CellText> },
     {
       key: 'actions',
       header: '',
       width: 90,
       render: (r) => (
         <AdminButton variant="ghost" onClick={(e) => { e.stopPropagation(); params.set({ request: r.id }); }}>
-          {isOpen(r) ? 'Handle' : 'View'}
+          {isOpen(r) ? tr('Handle') : tr('View')}
         </AdminButton>
       ),
     },
@@ -215,39 +225,43 @@ export const DataRequestsPage: React.FC<{ subTabs: SubTab[] }> = ({ subTabs }) =
 
   const subtitle =
     query.status === 'ready'
-      ? `${rows.length} on page ${page}${overdue > 0 ? ` · ${overdue} overdue` : ''}`
+      ? tr('{0} on page {1}{2}', rows.length, page, overdue > 0 ? tr(' · {0} overdue', overdue) : '')
       : query.status === 'empty'
-        ? 'No requests match'
+        ? tr('No requests match')
         : '—';
 
   return (
     <ListScreen
-      title="Security & Privacy"
+      title={tr('Security & Privacy')}
       subtitle={subtitle}
       actions={
-        <AdminButton variant="onNavy" icon="refresh" onClick={query.refetch}>
-          Refresh
-        </AdminButton>
+        <>
+          {/* T-803: mọi thao tác trên yêu cầu dữ liệu cá nhân trong Audit Log (US-100). */}
+          <AuditTrailLink to={auditLogListLink({ service: 'UserService', entity: DSR_AUDIT_ENTITY })} />
+          <AdminButton variant="onNavy" icon="refresh" onClick={query.refetch}>
+            {tr('Refresh')}
+          </AdminButton>
+        </>
       }
       top={
         <>
           <SubTabs tabs={subTabs} />
-          <Banner tone="info">Personal-data requests under Decree 13/2023 (US-007). Due is the legal deadline; oldest deadlines are listed first.</Banner>
+          <Banner tone="info">{tr('Personal-data requests under Decree 13/2023. Due is the legal deadline; oldest deadlines are listed first.')}</Banner>
         </>
       }
       filters={
         <FilterColumn>
           <FilterPanel
-            title="Request status"
+            title={tr('Request status')}
             value={status ?? ''}
             onChange={(v) => params.set({ status: v || null })}
-            options={[{ value: '', label: 'All' }, ...STATUSES.map((s) => ({ value: s, label: humanizeEnum(s) }))]}
+            options={[{ value: '', label: tr('All') }, ...STATUSES.map((s) => ({ value: s, label: humanizeEnum(s) }))]}
           />
           <FilterPanel
-            title="Request type"
+            title={tr('Request type')}
             value={type ?? ''}
             onChange={(v) => params.set({ type: v || null })}
-            options={[{ value: '', label: 'Any' }, ...TYPES.map((t) => ({ value: t, label: humanizeEnum(t) }))]}
+            options={[{ value: '', label: tr('Any') }, ...TYPES.map((t) => ({ value: t, label: humanizeEnum(t) }))]}
           />
         </FilterColumn>
       }
@@ -265,9 +279,9 @@ export const DataRequestsPage: React.FC<{ subTabs: SubTab[] }> = ({ subTabs }) =
             error={query.error}
             onRetry={query.refetch}
             copy={{
-              emptyTitle: 'No data requests',
-              emptyMessage: 'Requests appear when a user asks to export, correct or delete their data from Account → My data.',
-              errorTitle: 'Could not load data requests',
+              emptyTitle: tr('No data requests'),
+              emptyMessage: tr('Requests appear when a user asks to export, correct or delete their data from Account → My data.'),
+              errorTitle: tr('Could not load data requests'),
               service: 'UserService',
             }}
           />

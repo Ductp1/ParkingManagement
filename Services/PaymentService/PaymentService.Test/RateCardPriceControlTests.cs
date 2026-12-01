@@ -19,7 +19,7 @@ public class RateCardPriceControlTests
     private sealed class FakeRateCardManagementRepository : IRateCardManagementRepository
     {
         public readonly Dictionary<int, RateCard> Cards = [];
-        public RateCard? CurrentActiveCard;
+        public RateCard CurrentActiveCard { set => Cards[value.Id] = value; }
 
         public Task<RateCard?> GetByIdAsync(int id, CancellationToken cancellationToken)
         {
@@ -31,11 +31,6 @@ public class RateCardPriceControlTests
         {
             var list = Cards.Values.Where(c => c.ParkingLotId == parkingLotId).ToList();
             return Task.FromResult<IReadOnlyList<RateCard>>(list);
-        }
-
-        public Task<RateCard?> GetCurrentActiveAsync(int parkingLotId, DateTime asOfUtc, CancellationToken cancellationToken)
-        {
-            return Task.FromResult(CurrentActiveCard);
         }
 
         public Task AddAsync(RateCard rateCard, CancellationToken cancellationToken)
@@ -53,7 +48,7 @@ public class RateCardPriceControlTests
         }
     }
 
-    private sealed class FakeRateCardAuditLogRepository : IRateCardAuditLogRepository
+    internal sealed class InMemoryRateCardAuditLogs : IRateCardAuditLogRepository
     {
         public readonly List<RateCardAuditLog> SavedLogs = [];
 
@@ -70,7 +65,7 @@ public class RateCardPriceControlTests
         }
     }
 
-    private sealed class FakeTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    internal sealed class FakeTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => utcNow;
     }
@@ -102,7 +97,7 @@ public class RateCardPriceControlTests
         {
             VehicleType = VehicleType.Sedan,
             FromMinute = 0,
-            ToMinute = 60,
+            ToMinute = null,
             BlockMinutes = 60,
             PricePerBlock = pricePerBlock,
             SortOrder = 1
@@ -115,7 +110,7 @@ public class RateCardPriceControlTests
     {
         // Sắp xếp (Arrange)
         var repo = new FakeRateCardManagementRepository();
-        var auditRepo = new FakeRateCardAuditLogRepository();
+        var auditRepo = new InMemoryRateCardAuditLogs();
         var timeProvider = new FakeTimeProvider(FixedNow);
         var useCase = new CreateRateCardUseCase(repo, auditRepo, timeProvider);
 
@@ -132,7 +127,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động & Kiểm chứng (Act & Assert)
         var ex = await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(command));
@@ -142,9 +137,11 @@ public class RateCardPriceControlTests
     [Fact]
     public async Task ExecuteAsync_EffectiveFromLessThan12Hours_ThrowsValidationException()
     {
-        // Sắp xếp (Arrange)
+        // Sắp xếp (Arrange): bãi đã có giá đang chạy → đổi giá phải báo trước 12 giờ
         var repo = new FakeRateCardManagementRepository();
-        var auditRepo = new FakeRateCardAuditLogRepository();
+        var running = CreateActiveCard(lotId: 1);
+        repo.CurrentActiveCard = running;
+        var auditRepo = new InMemoryRateCardAuditLogs();
         var timeProvider = new FakeTimeProvider(FixedNow);
         var useCase = new CreateRateCardUseCase(repo, auditRepo, timeProvider);
 
@@ -161,7 +158,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động & Kiểm chứng (Act & Assert)
         var ex = await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(command));
@@ -169,11 +166,56 @@ public class RateCardPriceControlTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_FirstRateCardOfLot_TakesEffectImmediatelyAndReplacesPendingCards()
+    {
+        // Bãi mới chưa từng có giá hiệu lực, chỉ có một bảng giá chờ tới ngày → bảng giá "hiệu lực ngay" thay nó.
+        var repo = new FakeRateCardManagementRepository();
+        var pending = CreateActiveCard(lotId: 1);
+        pending.EffectiveFromUtc = FixedNow.UtcDateTime.AddDays(2);
+        repo.Cards[pending.Id] = pending;
+        var useCase = new CreateRateCardUseCase(repo, new InMemoryRateCardAuditLogs(), new FakeTimeProvider(FixedNow));
+
+        var result = await useCase.ExecuteAsync(new CreateRateCardCommand(
+            1, 2, "Bảng giá đầu tiên", FixedNow.UtcDateTime.AddMinutes(-2), null, 20_000m, 1.0m, 1.0m, 1.5m, 1.5m, null,
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]));
+
+        Assert.Equal(FixedNow.UtcDateTime, result.EffectiveFromUtc);
+        Assert.True(result.IsActive);
+        Assert.False(repo.Cards[pending.Id].IsActive);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_DeactivatedRunningCard_StillNeeds12HoursNotice()
+    {
+        var repo = new FakeRateCardManagementRepository();
+        var switchedOff = CreateActiveCard(lotId: 1);
+        switchedOff.IsActive = false;
+        repo.Cards[switchedOff.Id] = switchedOff;
+        var useCase = new CreateRateCardUseCase(repo, new InMemoryRateCardAuditLogs(), new FakeTimeProvider(FixedNow));
+
+        await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(new CreateRateCardCommand(
+            1, 2, "Né báo trước", FixedNow.UtcDateTime.AddMinutes(5), null, 20_000m, 1.0m, 1.0m, 1.5m, 1.5m, null,
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)])));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_FirstRateCardInThePast_ThrowsValidationException()
+    {
+        var useCase = new CreateRateCardUseCase(new FakeRateCardManagementRepository(), new InMemoryRateCardAuditLogs(),
+            new FakeTimeProvider(FixedNow));
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync(new CreateRateCardCommand(
+            1, 2, "Lùi ngày", FixedNow.UtcDateTime.AddHours(-1), null, 20_000m, 1.0m, 1.0m, 1.5m, 1.5m, null,
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)])));
+        Assert.Contains("quá khứ", ex.Message);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_EffectiveFromExactly12HoursOrMore_Success()
     {
         // Sắp xếp (Arrange)
         var repo = new FakeRateCardManagementRepository();
-        var auditRepo = new FakeRateCardAuditLogRepository();
+        var auditRepo = new InMemoryRateCardAuditLogs();
         var timeProvider = new FakeTimeProvider(FixedNow);
         var useCase = new CreateRateCardUseCase(repo, auditRepo, timeProvider);
 
@@ -190,7 +232,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -209,7 +251,7 @@ public class RateCardPriceControlTests
         var repo = new FakeRateCardManagementRepository();
         repo.CurrentActiveCard = CreateActiveCard(lotId: 1, pricePerBlock: 10_000m);
 
-        var auditRepo = new FakeRateCardAuditLogRepository();
+        var auditRepo = new InMemoryRateCardAuditLogs();
         var timeProvider = new FakeTimeProvider(FixedNow);
         var useCase = new CreateRateCardUseCase(repo, auditRepo, timeProvider);
 
@@ -225,7 +267,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 12_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 12_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -244,7 +286,7 @@ public class RateCardPriceControlTests
         var repo = new FakeRateCardManagementRepository();
         repo.CurrentActiveCard = CreateActiveCard(lotId: 1, pricePerBlock: 10_000m);
 
-        var auditRepo = new FakeRateCardAuditLogRepository();
+        var auditRepo = new InMemoryRateCardAuditLogs();
         var timeProvider = new FakeTimeProvider(FixedNow);
         var useCase = new CreateRateCardUseCase(repo, auditRepo, timeProvider);
 
@@ -260,7 +302,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 15_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 15_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -277,11 +319,11 @@ public class RateCardPriceControlTests
     [Fact]
     public async Task ExecuteAsync_OvernightSurchargeIncreaseGreaterThan30Percent_FlagsRequiresAdminApproval()
     {
-        // Sắp xếp (Arrange): Phụ thu qua đêm cũ 20.000đ, mới 30.000đ (tăng 50%)
+        // Sắp xếp (Arrange): Phụ thu qua đêm cũ 20.000đ, mới 30.000đ → lượt ngắn qua đêm khách trả 30.000đ → 40.000đ (tăng 33,33%)
         var repo = new FakeRateCardManagementRepository();
         repo.CurrentActiveCard = CreateActiveCard(lotId: 1, overnight: 20_000m);
 
-        var auditRepo = new FakeRateCardAuditLogRepository();
+        var auditRepo = new InMemoryRateCardAuditLogs();
         var timeProvider = new FakeTimeProvider(FixedNow);
         var useCase = new CreateRateCardUseCase(repo, auditRepo, timeProvider);
 
@@ -297,7 +339,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -305,7 +347,7 @@ public class RateCardPriceControlTests
         // Kiểm chứng (Assert)
         Assert.True(result.RequiresAdminApproval);
         Assert.False(result.IsActive);
-        Assert.Equal(50m, result.MaxPriceIncreasePercentage);
+        Assert.Equal(33.33m, result.MaxPriceIncreasePercentage);
     }
 
     [Fact]
@@ -315,7 +357,7 @@ public class RateCardPriceControlTests
         var repo = new FakeRateCardManagementRepository();
         repo.CurrentActiveCard = CreateActiveCard(lotId: 1, overstayMultiplier: 1.5m);
 
-        var auditRepo = new FakeRateCardAuditLogRepository();
+        var auditRepo = new InMemoryRateCardAuditLogs();
         var timeProvider = new FakeTimeProvider(FixedNow);
         var useCase = new CreateRateCardUseCase(repo, auditRepo, timeProvider);
 
@@ -331,7 +373,7 @@ public class RateCardPriceControlTests
             1.5m,
             2.0m, // 2.0 vs 1.5 -> tăng 33.33%
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -347,9 +389,8 @@ public class RateCardPriceControlTests
     {
         // Sắp xếp (Arrange): Lần đầu tạo bảng giá, chưa có giá cũ nào
         var repo = new FakeRateCardManagementRepository();
-        repo.CurrentActiveCard = null;
 
-        var auditRepo = new FakeRateCardAuditLogRepository();
+        var auditRepo = new InMemoryRateCardAuditLogs();
         var timeProvider = new FakeTimeProvider(FixedNow);
         var useCase = new CreateRateCardUseCase(repo, auditRepo, timeProvider);
 
@@ -365,7 +406,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 10_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 10_000m, 1)]);
 
         // Hành động (Act)
         var result = await useCase.ExecuteAsync(command);
@@ -383,7 +424,7 @@ public class RateCardPriceControlTests
         var repo = new FakeRateCardManagementRepository();
         repo.CurrentActiveCard = CreateActiveCard(lotId: 1, pricePerBlock: 10_000m);
 
-        var auditRepo = new FakeRateCardAuditLogRepository();
+        var auditRepo = new InMemoryRateCardAuditLogs();
         var timeProvider = new FakeTimeProvider(FixedNow);
         var useCase = new CreateRateCardUseCase(repo, auditRepo, timeProvider);
 
@@ -399,7 +440,8 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 12_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 12_000m, 1)],
+            ChangedByUserId: 100);
 
         // Hành động (Act)
         await useCase.ExecuteAsync(command);
@@ -408,7 +450,7 @@ public class RateCardPriceControlTests
         Assert.Single(auditRepo.SavedLogs);
         var log = auditRepo.SavedLogs[0];
         Assert.Equal(1, log.ParkingLotId);
-        Assert.Equal(2, log.ChangedByUserId);
+        Assert.Equal(100, log.ChangedByUserId);
         Assert.NotNull(log.OldValueJson);
         Assert.NotNull(log.NewValueJson);
         Assert.Contains("10000", log.OldValueJson);
@@ -423,7 +465,7 @@ public class RateCardPriceControlTests
         var activeCard = CreateActiveCard(lotId: 1, pricePerBlock: 10_000m);
         repo.CurrentActiveCard = activeCard;
 
-        var auditRepo = new FakeRateCardAuditLogRepository();
+        var auditRepo = new InMemoryRateCardAuditLogs();
         var timeProvider = new FakeTimeProvider(FixedNow);
         var useCase = new CreateRateCardUseCase(repo, auditRepo, timeProvider);
 
@@ -440,7 +482,7 @@ public class RateCardPriceControlTests
             1.5m,
             1.5m,
             null,
-            [new(VehicleType.Sedan, 0, 60, 60, 11_000m, 1)]);
+            [new(VehicleType.Sedan, 0, null, 60, 11_000m, 1)]);
 
         // Hành động (Act)
         await useCase.ExecuteAsync(command);

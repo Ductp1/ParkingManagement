@@ -1,12 +1,12 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { useNavigate } from 'react-router-dom';
 import { adminUsersApi } from '@/api/adminUsersApi';
-import { UserRoleType, UserStatus } from '@/types/adminEnums';
+import { UserRoleType } from '@/types/adminEnums';
 import type { AdminUserSummaryDto } from '@/types/adminUsers';
 import { ListScreen, QueryState } from '../../../components/PageLayout';
 import { FilterColumn, FilterPanel } from '../../../components/FilterColumn';
-import { SearchBox, ToolbarRow } from '../../../components/Toolbar';
-import { CellMono, CellStatus, CellTwoLine, CellView, DataTable, type DataTableColumn } from '../../../components/DataTable';
+import { CellStatus, CellTwoLine, CellView, DataTable, type DataTableColumn } from '../../../components/DataTable';
 import { Pagination } from '../../../components/Pagination';
 import { useAdminQuery } from '../../../hooks/useAdminQuery';
 import { DEFAULT_PAGE_SIZE, useListParams } from '../../../hooks/useListParams';
@@ -18,17 +18,16 @@ const ROLES = Object.values(UserRoleType);
 const isRole = (v: string): v is UserRoleType => (ROLES as string[]).includes(v);
 
 const columns: DataTableColumn<AdminUserSummaryDto>[] = [
-  { key: 'id', header: 'ID', width: 80, render: (r) => <CellMono>{r.id}</CellMono> },
-  { key: 'user', header: 'User', render: (r) => <CellTwoLine primary={r.fullName} secondary={r.email ?? '—'} /> },
+  { key: 'user', header: tr('User'), render: (r) => <CellTwoLine primary={r.fullName} secondary={r.email ?? '—'} /> },
   {
     key: 'roles',
-    header: 'Roles',
+    header: tr('Roles'),
     width: 220,
     render: (r) => (
       <CellTwoLine primary={r.roles.map(humanizeEnum).join(', ') || '—'} secondary={r.businessName ?? undefined} />
     ),
   },
-  { key: 'status', header: 'Status', width: 170, render: (r) => <CellStatus value={r.status} /> },
+  { key: 'status', header: tr('Status'), width: 170, render: (r) => <CellStatus value={r.status} /> },
   { key: 'actions', header: '', width: 74, render: (r) => <CellView to={`${BASE}/${r.id}`} /> },
 ];
 
@@ -49,39 +48,20 @@ export const UsersListPage: React.FC = () => {
 
   return (
     <ListScreen
-      title="Users"
-      subtitle={total === null ? '—' : `${formatNumber(total)} users · Driver, Lot owner, Staff, Admin (UserRoles)`}
+      title={tr('Users')}
+      subtitle={total === null ? undefined : `${formatNumber(total)} ${total === 1 ? tr('user') : tr('users')}`}
       filters={
         <FilterColumn>
           <FilterPanel
-            title="Role"
+            title={tr('Role')}
             value={role ?? ''}
             onChange={(v) => params.set({ role: v || null })}
             options={[
-              { value: '', label: 'All', count: !role ? total : undefined },
+              { value: '', label: tr('All'), count: !role ? total : undefined },
               ...ROLES.map((r) => ({ value: r, label: humanizeEnum(r), count: role === r ? total : undefined })),
             ]}
           />
-          <FilterPanel
-            title="Account status"
-            value=""
-            disabled
-            disabledReason="GET /api/v1/admin/users does not filter by status yet"
-            options={[{ value: '', label: 'Any' }, ...Object.values(UserStatus).map((s) => ({ value: s, label: humanizeEnum(s) }))]}
-          />
         </FilterColumn>
-      }
-      toolbar={
-        <ToolbarRow>
-          <SearchBox
-            placeholder="Search name, email, phone, ID…"
-            value=""
-            onSearch={() => undefined}
-            width={360}
-            disabled
-            disabledReason="GET /api/v1/admin/users has no search parameter yet"
-          />
-        </ToolbarRow>
       }
     >
       <DataTable
@@ -95,9 +75,9 @@ export const UsersListPage: React.FC = () => {
             error={query.error}
             onRetry={query.refetch}
             copy={{
-              emptyTitle: 'No users found',
-              emptyMessage: 'Try another role or status filter.',
-              errorTitle: 'Could not load users',
+              emptyTitle: tr('No users found'),
+              emptyMessage: tr('Try another role.'),
+              errorTitle: tr('Could not load users'),
               service: 'UserService',
             }}
           />

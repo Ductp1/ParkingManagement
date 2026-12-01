@@ -20,7 +20,6 @@ public class DispatcherBackoffCancellationTests
 {
     private readonly INotificationRepository _repository = Substitute.For<INotificationRepository>();
     private readonly IEmailNotificationSender _emailSender = Substitute.For<IEmailNotificationSender>();
-    private readonly ISmsNotificationSender _smsSender = Substitute.For<ISmsNotificationSender>();
     private readonly IFcmNotificationSender _fcmSender = Substitute.For<IFcmNotificationSender>();
     private readonly IInAppNotificationSender _inAppSender = Substitute.For<IInAppNotificationSender>();
     private readonly FakeTimeProvider _clock = new();
@@ -28,7 +27,7 @@ public class DispatcherBackoffCancellationTests
 
     private NotificationDispatcher CreateDispatcher() => new(
         _repository, NullLogger<NotificationDispatcher>.Instance, _clock,
-        _emailSender, _smsSender, _fcmSender, _inAppSender);
+        _emailSender, _fcmSender, _inAppSender);
 
     private static SendNotificationRequest EmailRequest() => new(
         UserId: 5, Channel: NotificationChannel.Email, TemplateKey: "K", Title: "T", Body: "B");

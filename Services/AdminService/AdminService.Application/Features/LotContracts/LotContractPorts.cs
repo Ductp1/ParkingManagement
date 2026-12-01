@@ -19,7 +19,7 @@ public sealed record LotContractSummaryDto(int Id, string ContractNumber, string
 public sealed record LotContractVersionDto(int Id, int Version, int TemplateVersion, decimal CommissionRate, DateOnly? EffectiveFrom,
     DateOnly? EffectiveTo, int? TermMonths, string FileContentType, string FileSha256, string Status, string? RevisionReason,
     DateTime CreatedAtUtc, int CreatedByAdminId, string? SpecialTerms, int? TemplateId, string? TemplateName, string? TemplateKind,
-    string? TemplateStatus);
+    string? TemplateStatus, string VerificationCode = "");
 
 /// <summary>Chi tiết hợp đồng bãi (L0b): ảnh chụp bãi + Bên B lúc lập, trạng thái ký, các phiên bản (mới nhất trước).</summary>
 public sealed record LotContractDetailDto(
@@ -61,6 +61,15 @@ public interface IParkingServiceClient
     Task<int> CountKybApplicationsAsync(string status, CancellationToken cancellationToken);
 }
 
+// ===== PORT: PaymentService (qua Gateway) =====
+
+/// <summary>US-055 AC2: bãi chỉ được duyệt khi có bảng giá. Không gọi được PaymentService → DependencyUnavailableException (503).</summary>
+public interface IRateCardLookup
+{
+    /// <summary>True khi bãi có bảng giá đang hiệu lực tại <paramref name="atUtc"/> (cùng điều kiện PaymentService dùng để báo giá).</summary>
+    Task<bool> HasActiveRateCardAsync(int parkingLotId, DateTime atUtc, CancellationToken cancellationToken);
+}
+
 // ===== PORT (ghi) =====
 
 public interface ILotContractRepository
@@ -84,6 +93,10 @@ public interface ILotContractRepository
     Task<IReadOnlyList<ContractTemplate>> ListActiveTemplatesAsync(CancellationToken cancellationToken);
 
     void Add(LotContract contract);
+
+    /// <summary>Số hợp đồng khác đã lưu đúng tệp scan này (so SHA-256), null nếu chưa có.</summary>
+    Task<string?> FindContractNumberBySignedHashAsync(string sha256, int exceptContractId, CancellationToken cancellationToken)
+        => Task.FromResult<string?>(null);
 
     /// <summary>Ghi thay đổi đang tracking + audit log trong CÙNG 1 lần SaveChanges. RowVersion lệch → ConflictException.</summary>
     Task SaveWithAuditAsync(AuditLog auditLog, CancellationToken cancellationToken);
