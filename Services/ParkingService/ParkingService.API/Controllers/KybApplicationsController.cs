@@ -14,17 +14,20 @@ public sealed record SaveKybDraftRequest(
     double? PhotoLongitude = null,
     string? FireSafetyCertificateUrl = null,
     DateTime? FieldSurveyAtUtc = null,
-    string? FieldSurveyNote = null);
+    string? FieldSurveyNote = null,
+    bool? UsePartnerBusinessLicense = null);
 
+/// <summary>UsePartnerBusinessLicense = true: dùng ĐKKD đã nộp khi đăng ký đối tác, businessLicenseUrl bỏ trống (Q7).</summary>
 public sealed record SubmitKybApplicationRequest(
     int OwnerProfileId,
-    string BusinessLicenseUrl,
+    string? BusinessLicenseUrl,
     IReadOnlyList<string> SitePhotoUrls,
     double? PhotoLatitude,
     double? PhotoLongitude,
     string FireSafetyCertificateUrl,
     DateTime? FieldSurveyAtUtc,
-    string? FieldSurveyNote);
+    string? FieldSurveyNote,
+    bool UsePartnerBusinessLicense = false);
 
 /// <summary>
 /// Controller quản lý hồ sơ thẩm định KYB 4 bước của bãi đỗ xe (US-054).
@@ -42,6 +45,14 @@ public sealed class KybApplicationsController(
     IGetKybDocumentFileUseCase getDocumentFile,
     ICurrentUser currentUser) : ControllerBase
 {
+    private bool IsAdmin => currentUser.Roles.Contains("Admin");
+
+    /// <summary>
+    /// Chủ bãi lấy từ token; tham số ownerProfileId của client chỉ có hiệu lực với Admin.
+    /// Trước đây mọi tài khoản đăng nhập (vd tài xế) truyền ?ownerProfileId= là đọc / ghi được hồ sơ của chủ bãi khác.
+    /// </summary>
+    private int? ActingOwnerId(int? requested) => IsAdmin ? requested : currentUser.OwnerProfileId;
+
     /// <summary>GET /api/v1/parking-lots/{lotId}/kyb – Lấy thông tin hồ sơ KYB (Read-only, bảo mật: chỉ Chủ bãi sở hữu hoặc Admin).</summary>
     [HttpGet]
     [ProducesResponseType<KybApplicationDto>(StatusCodes.Status200OK)]
@@ -55,7 +66,7 @@ public sealed class KybApplicationsController(
         [FromQuery] int? ownerProfileId,
         CancellationToken cancellationToken)
     {
-        var effectiveOwnerId = currentUser.OwnerProfileId ?? ownerProfileId ?? 0;
+        if (ActingOwnerId(ownerProfileId) is not { } effectiveOwnerId) return Forbid();
         var query = new GetKybApplicationQuery(lotId, effectiveOwnerId);
         return Ok(await getKybApplication.ExecuteAsync(query, cancellationToken));
     }
@@ -73,7 +84,7 @@ public sealed class KybApplicationsController(
         [FromBody] SaveKybDraftRequest request,
         CancellationToken cancellationToken)
     {
-        var effectiveOwnerId = currentUser.OwnerProfileId ?? request.OwnerProfileId;
+        if (ActingOwnerId(request.OwnerProfileId) is not { } effectiveOwnerId) return Forbid();
         var command = new SaveKybDraftCommand(
             lotId,
             effectiveOwnerId,
@@ -83,14 +94,14 @@ public sealed class KybApplicationsController(
             request.PhotoLongitude,
             request.FireSafetyCertificateUrl,
             request.FieldSurveyAtUtc,
-            request.FieldSurveyNote);
+            request.FieldSurveyNote,
+            request.UsePartnerBusinessLicense);
 
         return Ok(await saveKybDraft.ExecuteAsync(command, cancellationToken));
     }
 
     /// <summary>POST /api/v1/parking-lots/{lotId}/kyb/submit – Nộp chính thức hồ sơ KYB (Upsert: Cập nhật bản ghi Draft/Rejected hiện có sang Submitted; không sinh duplicate bản ghi).</summary>
     [HttpPost("submit")]
-    [AllowAnonymous]
     [ProducesResponseType<KybApplicationDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -100,7 +111,7 @@ public sealed class KybApplicationsController(
         [FromBody] SubmitKybApplicationRequest request,
         CancellationToken cancellationToken)
     {
-        var effectiveOwnerId = currentUser.OwnerProfileId ?? request.OwnerProfileId;
+        if (ActingOwnerId(request.OwnerProfileId) is not { } effectiveOwnerId) return Forbid();
         var command = new SubmitKybApplicationCommand(
             lotId,
             effectiveOwnerId,
@@ -110,7 +121,9 @@ public sealed class KybApplicationsController(
             request.PhotoLongitude,
             request.FireSafetyCertificateUrl,
             request.FieldSurveyAtUtc,
-            request.FieldSurveyNote);
+            request.FieldSurveyNote,
+            request.UsePartnerBusinessLicense,
+            currentUser.UserId);
 
         return Ok(await submitKybApplication.ExecuteAsync(command, cancellationToken));
     }
@@ -127,20 +140,24 @@ public sealed class KybApplicationsController(
     public async Task<ActionResult<UploadKybDocumentResultDto>> UploadDocument(
         int lotId,
         IFormFile file,
-        [FromQuery] KybDocumentType documentType,
+        [FromQuery] KybDocumentType? documentType,
         [FromQuery] int? ownerProfileId,
         CancellationToken cancellationToken)
     {
         if (file is null || file.Length == 0)
             return BadRequest(new ProblemDetails { Title = "Dữ liệu không hợp lệ", Detail = "File tài liệu không được để trống.", Status = 400 });
+        // Thiếu loại thì từ chối, không đoán: trước đây mặc định 0 rơi vào luật ảnh hiện trường và PDF giấy phép bị chặn.
+        if (documentType is not { } type || !Enum.IsDefined(type))
+            return BadRequest(new ProblemDetails { Title = "Dữ liệu không hợp lệ", Detail = "Thiếu hoặc sai loại tài liệu (documentType).", Status = 400 });
 
-        var effectiveOwnerId = currentUser.OwnerProfileId ?? ownerProfileId;
-        var isAdmin = currentUser.Roles.Contains("Admin");
+        var isAdmin = IsAdmin;
+        var effectiveOwnerId = ActingOwnerId(ownerProfileId);
+        if (!isAdmin && effectiveOwnerId is null) return Forbid();
 
         await using var stream = file.OpenReadStream();
         var result = await uploadDocument.ExecuteAsync(
             lotId,
-            documentType,
+            type,
             file.FileName,
             file.ContentType,
             file.Length,
@@ -165,8 +182,9 @@ public sealed class KybApplicationsController(
         [FromQuery] int? ownerProfileId,
         CancellationToken cancellationToken)
     {
-        var effectiveOwnerId = currentUser.OwnerProfileId ?? ownerProfileId;
-        var isAdmin = currentUser.Roles.Contains("Admin");
+        var isAdmin = IsAdmin;
+        var effectiveOwnerId = ActingOwnerId(ownerProfileId);
+        if (!isAdmin && effectiveOwnerId is null) return Forbid();
 
         var file = await getDocumentFile.ExecuteAsync(
             lotId,

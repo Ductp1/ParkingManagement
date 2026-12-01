@@ -23,7 +23,14 @@ public static class KybReviewEvents
         lotStatus = app.ParkingLot?.Status.ToString(),
         fieldSurveyAtUtc = app.FieldSurveyAtUtc,
         fieldSurveyCompletedAtUtc = app.FieldSurveyCompletedAtUtc,
+        fieldSurveyPassed = app.FieldSurveyPassed,
+        fieldSurveyorName = app.FieldSurveyorName,
         reviewedByUserId = app.ReviewedByUserId,
+        // AdminService đọc 3 trường dưới để viết thông báo Admin theo bãi (mục 15).
+        parkingLotId = app.ParkingLotId,
+        ownerProfileId = app.ParkingLot?.OwnerProfileId,
+        lotName = app.ParkingLot?.Name,
+        totalSlots = app.ParkingLot?.TotalSlots,
     };
 
     public static AuditRecorded Audit(KybApplication app, string action, int adminUserId, object before, string? reason, DateTime nowUtc)

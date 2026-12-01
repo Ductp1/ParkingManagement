@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ParkingManagement.ServiceDefaults.Persistence;
 using ParkingManagement.SharedKernel.Domain;
+using ParkingManagement.SharedKernel.Enums;
 using ParkingService.Domain.Entities;
 
 namespace ParkingService.Infrastructure.Persistence;
@@ -34,6 +35,67 @@ public sealed class ParkingDbContext(DbContextOptions<ParkingDbContext> options)
         // US-068/069: opt-in cột NextAttemptAtUtc cho OutboxDispatcher (retry backoff) —
         // giống UserService (parking.events cần dispatcher đẩy LotEmergencyStopped / LotDataMarkedStale).
         modelBuilder.Entity<OutboxMessage>().Property(x => x.NextAttemptAtUtc);
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var (floorIds, lotIds) = SlotCountChanges();
+        var written = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (floorIds.Count > 0 || lotIds.Count > 0) await RecountAvailableSlotsAsync(floorIds, lotIds, cancellationToken);
+        return written;
+    }
+
+    /// <summary>Tầng / bãi bị đụng bởi thay đổi làm số chỗ trống có thể khác đi (đọc trước khi lưu).</summary>
+    private (HashSet<int> FloorIds, HashSet<int> LotIds) SlotCountChanges()
+    {
+        var floorIds = new HashSet<int>();
+        var lotIds = new HashSet<int>();
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            bool Changed(params string[] names) => entry.State == EntityState.Modified && names.Any(n => entry.Property(n).IsModified);
+            switch (entry.Entity)
+            {
+                case Slot slot when entry.State is EntityState.Added or EntityState.Deleted
+                    || Changed(nameof(Slot.State), nameof(Slot.IsActive), nameof(Slot.FloorId)):
+                    floorIds.Add(slot.FloorId);
+                    break;
+                case Floor floor when Changed(nameof(Floor.IsClosed)):
+                    floorIds.Add(floor.Id);
+                    break;
+                case Zone zone when Changed(nameof(Zone.IsClosed)):
+                    lotIds.Add(zone.ParkingLotId);
+                    break;
+                case ParkingLot lot when Changed(nameof(ParkingLot.Status), nameof(ParkingLot.AvailableSlots), nameof(ParkingLot.TotalSlots)):
+                    lotIds.Add(lot.Id);
+                    break;
+            }
+        }
+        return (floorIds, lotIds);
+    }
+
+    /// <summary>
+    /// AvailableSlots (tài xế thấy khi tìm bãi) = số ô đang bật, trống, ở khu / tầng không đóng, không vượt TotalSlots.
+    /// Bãi chưa khai ô đỗ nào giữ nguyên bộ đếm đã có.
+    /// shortcut: lần lưu thứ hai không chung transaction với lần đầu; nếu hỏng giữa chừng thì lần đổi ô kế tiếp tính lại.
+    /// </summary>
+    private async Task RecountAvailableSlotsAsync(HashSet<int> floorIds, HashSet<int> lotIds, CancellationToken cancellationToken)
+    {
+        if (floorIds.Count > 0)
+            lotIds.UnionWith(await Floors.Where(f => floorIds.Contains(f.Id)).Select(f => f.Zone.ParkingLotId).ToListAsync(cancellationToken));
+
+        var changed = false;
+        foreach (var lotId in lotIds)
+        {
+            var slots = Slots.Where(s => s.Floor.Zone.ParkingLotId == lotId);
+            if (!await slots.AnyAsync(cancellationToken)) continue;
+            var free = await slots.CountAsync(s => s.IsActive && s.State == SlotState.Available && !s.Floor.IsClosed && !s.Floor.Zone.IsClosed,
+                cancellationToken);
+            var lot = await ParkingLots.FindAsync([lotId], cancellationToken);
+            if (lot is null || lot.AvailableSlots == Math.Min(lot.TotalSlots, free)) continue;
+            lot.SetSlotCounters(lot.TotalSlots, Math.Min(lot.TotalSlots, free));
+            changed = true;
+        }
+        if (changed) await base.SaveChangesAsync(true, cancellationToken);
     }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)

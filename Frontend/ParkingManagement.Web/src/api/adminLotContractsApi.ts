@@ -9,6 +9,7 @@ import type {
   LotContractTermsRequest,
   ReviseLotContractRequest,
   SignLotContractRequest,
+  ApproveKybWithContractRequest,
 } from '@/types/adminLotContracts';
 import type { AdminFile } from '@/types/adminPartnerOnboarding';
 
@@ -52,11 +53,12 @@ export const adminLotContractsApi = {
   versionFile: (id: number, version: number): Promise<AdminFile> =>
     adminFileRequest({ method: 'GET', url: `${BASE}/${id}/versions/${version}/file` }),
 
-  /** L3 – ký = duyệt KYB (multipart: bản scan + phiên bản xác nhận + ghi chú); ParkingService duyệt KYB và kích hoạt bãi. */
+  /** L3 – lưu bản đã ký (multipart: bản scan + phiên bản xác nhận + checklist + ghi chú); không duyệt KYB. */
   sign: (id: number, data: SignLotContractRequest) => {
     const form = new FormData();
     form.append('confirmedVersion', String(data.confirmedVersion));
     form.append('signedFile', data.signedFile);
+    data.checklist.forEach((item) => form.append('checklist', item));
     if (data.note) form.append('note', data.note);
     // Ghi đè JSON mặc định của apiClient; trình duyệt tự thêm boundary.
     return adminRequest<LotContractDetailDto>({
@@ -66,6 +68,10 @@ export const adminLotContractsApi = {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
   },
+
+  /** L5 – duyệt KYB bằng hợp đồng đã ký: ParkingService duyệt KYB và kích hoạt bãi. */
+  approveKyb: (id: number, data: ApproveKybWithContractRequest) =>
+    adminRequest<LotContractDetailDto>({ method: 'POST', url: `${BASE}/${id}/approve-kyb`, data }),
 
   /** L4 – hủy trước khi ký (bãi vẫn chờ duyệt). */
   cancel: (id: number, data: LotContractReasonRequest) =>

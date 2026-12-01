@@ -1,3 +1,4 @@
+using ParkingManagement.SharedKernel.Exceptions;
 using ParkingService.Application.Abstractions;
 
 namespace ParkingService.Application.Features.KybReview;
@@ -16,11 +17,12 @@ public sealed class RecordKybFieldSurveyResultUseCase(IKybReviewRepository repos
         CancellationToken cancellationToken = default)
     {
         KybReviewSupport.EnsureIds(id, performedByUserId);
+        if (request.Passed is not { } passed) throw new ValidationException("Chọn kết quả khảo sát: đạt hoặc không đạt.");
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var app = await KybReviewSupport.LoadAsync(repository, id, cancellationToken);
 
         var before = KybReviewEvents.Snapshot(app);
-        app.RecordFieldSurveyResult(request.Note ?? string.Empty, now);
+        app.RecordFieldSurveyResult(passed, request.SurveyorName ?? string.Empty, request.Note ?? string.Empty, now, request.ReportUrls);
         await repository.SaveWithEventsAsync(
             [KybReviewEvents.Audit(app, "FieldSurveyCompleted", performedByUserId, before, app.FieldSurveyNote, now)], cancellationToken);
         return await KybReviewSupport.ReloadAsync(queries, id, cancellationToken);

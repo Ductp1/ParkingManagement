@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { AdminSection, AdminTab } from '../navigation';
+import { visibleTabs, type AdminSection, type AdminTab } from '../navigation';
 import type { NotificationDto, NotificationInboxDto } from '@/types/notification';
 import type { AdminQueryResult } from '../hooks/useAdminQuery';
 import { AdminIcon } from '../components/AdminIcon';
@@ -45,9 +45,14 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ section, activeTab, de
           {separator}
           {activeTab && detailLabel ? (
             <>
-              <Link to={activeTab.path} className="hover:underline">
-                {activeTab.label}
-              </Link>
+              {/* Danh sách chưa có nguồn (vd. Bookings) thì breadcrumb chỉ là chữ, không link tới màn trống. */}
+              {activeTab.available ? (
+                <Link to={activeTab.path} className="hover:underline">
+                  {activeTab.label}
+                </Link>
+              ) : (
+                <span>{activeTab.label}</span>
+              )}
               {separator}
               <span key={detailLabel} className="adm-type-breadcrumb-current adm-motion-fade" aria-current="page">
                 {detailLabel}
@@ -69,9 +74,15 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ section, activeTab, de
             className="adm-press relative flex size-8 items-center justify-center rounded-[2px] border border-(--admin-border-default) text-(--admin-text-nav) hover:bg-(--admin-surface-selected)"
           >
             <AdminIcon icon={{ src: iconBell, width: 16, height: 16 }} />
-            {/* key theo số chưa đọc: có thông báo mới thì chấm đỏ pop lại một lần */}
+            {/* key theo số chưa đọc: có thông báo mới thì huy hiệu pop lại một lần */}
             {unreadCount > 0 && (
-              <span key={unreadCount} className="adm-motion-pop absolute top-[4px] left-[19px] size-2 rounded-full bg-(--admin-status-danger)" />
+              <span
+                key={unreadCount}
+                aria-hidden="true"
+                className="adm-motion-pop absolute -top-[6px] -right-[6px] flex h-4 min-w-4 items-center justify-center rounded-full bg-(--admin-status-danger) px-1 text-[10px] leading-none font-bold text-white"
+              >
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
             )}
           </button>
           <button
@@ -83,7 +94,9 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ section, activeTab, de
           >
             <AdminIcon icon={{ src: avatarUser, width: 12, height: 12 }} />
           </button>
-          {open === 'bell' && <NotificationPanel inbox={inbox} onRead={onReadNotification} onReadAll={onReadAll} />}
+          {open === 'bell' && (
+            <NotificationPanel inbox={inbox} onRead={onReadNotification} onReadAll={onReadAll} onClose={() => setOpen(null)} />
+          )}
           {open === 'profile' && (
             <ProfileMenu
               {...profile}
@@ -98,7 +111,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ section, activeTab, de
       </div>
 
       <nav aria-label={`${section.label} tabs`} className="flex h-10 items-start gap-4 overflow-x-auto border-b border-(--admin-border-default) px-4">
-        {section.tabs.map((tab) => {
+        {visibleTabs(section).map((tab) => {
           const isActive = tab.key === activeTab?.key;
           return (
             <Link

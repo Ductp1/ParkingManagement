@@ -1,6 +1,7 @@
 using BookingService.Application.Features.Bookings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ParkingManagement.ServiceDefaults.Security;
 using ParkingManagement.SharedKernel.Contracts;
 using ParkingManagement.SharedKernel.Enums;
 
@@ -32,21 +33,17 @@ public sealed class BookingsController(
     public async Task<ActionResult<BookingDetailDto>> GetByCode(string code, CancellationToken cancellationToken)
     {
         var result = await getByCode.ExecuteAsync(code, cancellationToken);
-        // SEC-003 / UAT-SEC-03: Nếu là tài xế đã đăng nhập, chỉ được xem booking của chính mình
-        if (currentUser.IsAuthenticated && currentUser.Roles.Contains("Driver") && !currentUser.Roles.Contains("Admin"))
+        // GET này vẫn nhận request ẩn danh (SupportService đang gọi không token – việc khóa là task riêng).
+        // Người đã đăng nhập (trừ Admin) có vai trò nào cho phép thì được xem: đúng chủ bãi, nhân viên đúng bãi, hoặc chính tài xế.
+        if (!FromGate && currentUser.IsAuthenticated && !currentUser.Roles.Contains("Admin"))
         {
-            if (currentUser.UserId.HasValue && result.UserId != currentUser.UserId.Value)
-            {
-                return Forbid();
-            }
-        }
-        // Chủ bãi chỉ xem được chi tiết booking của bãi mình sở hữu
-        if (currentUser.IsAuthenticated && currentUser.Roles.Contains("LotOwner") && !currentUser.Roles.Contains("Admin"))
-        {
-            if (currentUser.OwnerProfileId.HasValue && result.OwnerProfileId != currentUser.OwnerProfileId.Value)
-            {
-                return Forbid();
-            }
+            var isOwner = currentUser.Roles.Contains("LotOwner");
+            var isStaff = currentUser.Roles.Contains("Staff");
+            var isDriver = currentUser.Roles.Contains("Driver");
+            var allowed = (isOwner && currentUser.OwnerProfileId == result.OwnerProfileId)
+                || (isStaff && currentUser.ParkingLotIds.Contains(result.ParkingLotId))
+                || (isDriver && (!currentUser.UserId.HasValue || result.UserId == currentUser.UserId.Value));
+            if ((isOwner || isStaff || isDriver) && !allowed) return Forbid();
         }
         return Ok(result);
     }
@@ -57,7 +54,6 @@ public sealed class BookingsController(
     /// Khách vãng lai không nằm ở đây (đó là ParkingSessions của GateService). Không trả SĐT/CCCD.
     /// </summary>
     [HttpGet("gate")]
-    [Authorize(Roles = "LotOwner,Staff,Admin")]
     [ProducesResponseType<IReadOnlyList<GateBookingListItemDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -66,14 +62,23 @@ public sealed class BookingsController(
         [FromQuery] int parkingLotId, [FromQuery] DateTime fromUtc, [FromQuery] DateTime toUtc,
         [FromQuery] string? search, [FromQuery] int gracePeriodMinutes = 15, CancellationToken cancellationToken = default)
     {
+        // GateService (khóa nội bộ, đã tự kiểm bãi + ca) hoặc người dùng LotOwner / Staff / Admin.
         int? ownerProfileId = null;
-        if (currentUser.Roles.Contains("LotOwner") && !currentUser.Roles.Contains("Admin"))
+        if (!FromGate)
         {
-            if (!currentUser.OwnerProfileId.HasValue || currentUser.OwnerProfileId.Value <= 0)
+            if (!currentUser.IsAuthenticated) return Unauthorized();
+            if (!currentUser.Roles.Contains("Admin"))
             {
-                return Forbid();
+                if (currentUser.Roles.Contains("LotOwner"))
+                {
+                    if (!currentUser.OwnerProfileId.HasValue || currentUser.OwnerProfileId.Value <= 0) return Forbid();
+                    ownerProfileId = currentUser.OwnerProfileId.Value;
+                }
+                else if (!currentUser.Roles.Contains("Staff") || !currentUser.ParkingLotIds.Contains(parkingLotId))
+                {
+                    return Forbid();
+                }
             }
-            ownerProfileId = currentUser.OwnerProfileId.Value;
         }
 
         return Ok(await listGateBookings.ExecuteAsync(
@@ -107,15 +112,17 @@ public sealed class BookingsController(
 
     /// <summary>GET /api/v1/bookings/BK-0002/cancellation-preview – Xem trước hủy lúc này được hoàn bao nhiêu (UC-16).</summary>
     [HttpGet("{code}/cancellation-preview")]
+    [Authorize]
     [ProducesResponseType<CancellationPreviewDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CancellationPreviewDto>> PreviewCancellation(string code, CancellationToken cancellationToken)
     {
         var detail = await getByCode.ExecuteAsync(code, cancellationToken);
-        if (currentUser.IsAuthenticated && currentUser.Roles.Contains("Driver") && !currentUser.Roles.Contains("Admin"))
+        if (!currentUser.Roles.Contains("Admin"))
         {
-            if (currentUser.UserId.HasValue && detail.UserId != currentUser.UserId.Value)
+            if (!currentUser.UserId.HasValue || detail.UserId != currentUser.UserId.Value)
             {
                 return Forbid();
             }
@@ -167,8 +174,8 @@ public sealed class BookingsController(
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<BookingDetailDto>> Create([FromBody] CreateBookingCommand command, CancellationToken cancellationToken)
     {
-        // SEC-001/SEC-004: Gắn userId từ JWT để chống giả mạo danh tính
-        if (currentUser.UserId.HasValue && !currentUser.Roles.Contains("Admin") && command.UserId > 0)
+        // SEC-001/SEC-004: Gắn userId từ JWT để chống giả mạo danh tính cho người dùng thường
+        if (currentUser.UserId.HasValue && !currentUser.Roles.Contains("Admin"))
         {
             command = command with { UserId = currentUser.UserId.Value };
         }
@@ -186,14 +193,14 @@ public sealed class BookingsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CancellationResultDto>> Cancel(string code, [FromBody] CancelBookingCommand command, CancellationToken cancellationToken)
     {
-        if (currentUser.UserId.HasValue && !currentUser.Roles.Contains("Admin") && command.UserId > 0)
+        if (currentUser.UserId.HasValue && !currentUser.Roles.Contains("Admin"))
         {
             command = command with { UserId = currentUser.UserId.Value };
         }
         var detail = await getByCode.ExecuteAsync(code, cancellationToken);
-        if (currentUser.Roles.Contains("Driver") && !currentUser.Roles.Contains("Admin"))
+        if (!currentUser.Roles.Contains("Admin"))
         {
-            if (currentUser.UserId.HasValue && detail.UserId != currentUser.UserId.Value)
+            if (!currentUser.UserId.HasValue || detail.UserId != currentUser.UserId.Value)
             {
                 return Forbid();
             }
@@ -212,9 +219,9 @@ public sealed class BookingsController(
     public async Task<ActionResult<BookingDetailDto>> Modify(string code, [FromBody] ModifyBookingCommand command, CancellationToken cancellationToken)
     {
         var detail = await getByCode.ExecuteAsync(code, cancellationToken);
-        if (currentUser.Roles.Contains("Driver") && !currentUser.Roles.Contains("Admin"))
+        if (!currentUser.Roles.Contains("Admin"))
         {
-            if (currentUser.UserId.HasValue && detail.UserId != currentUser.UserId.Value)
+            if (!currentUser.UserId.HasValue || detail.UserId != currentUser.UserId.Value)
             {
                 return Forbid();
             }
@@ -233,9 +240,9 @@ public sealed class BookingsController(
     public async Task<ActionResult<BookingDetailDto>> Extend(string code, [FromBody] ExtendBookingCommand command, CancellationToken cancellationToken)
     {
         var detail = await getByCode.ExecuteAsync(code, cancellationToken);
-        if (currentUser.Roles.Contains("Driver") && !currentUser.Roles.Contains("Admin"))
+        if (!currentUser.Roles.Contains("Admin"))
         {
-            if (currentUser.UserId.HasValue && detail.UserId != currentUser.UserId.Value)
+            if (!currentUser.UserId.HasValue || detail.UserId != currentUser.UserId.Value)
             {
                 return Forbid();
             }
@@ -308,33 +315,33 @@ public sealed class BookingsController(
 
     /// <summary>POST /api/v1/bookings/{code}/check-in – Cổng xác nhận xe vào (Nội bộ cho TV7 - GateService).</summary>
     [HttpPost("{code}/check-in")]
-    [Authorize(Roles = "Staff,Admin")]
     [ProducesResponseType<BookingDetailDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<BookingDetailDto>> CheckIn(string code, [FromBody] GateActionCommand command, CancellationToken cancellationToken)
-        => Ok(await gateActions.CheckInAsync(code, command, cancellationToken));
+    {
+        RequireGate();
+        return Ok(await gateActions.CheckInAsync(code, command, cancellationToken));
+    }
 
     /// <summary>POST /api/v1/bookings/{code}/check-out – Cổng xác nhận xe ra (Nội bộ cho TV7 - GateService).</summary>
     [HttpPost("{code}/check-out")]
-    [Authorize(Roles = "Staff,Admin")]
     [ProducesResponseType<BookingDetailDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<BookingDetailDto>> CheckOut(string code, [FromBody] GateActionCommand command, CancellationToken cancellationToken)
-        => Ok(await gateActions.CheckOutAsync(code, command, cancellationToken));
+    {
+        RequireGate();
+        return Ok(await gateActions.CheckOutAsync(code, command, cancellationToken));
+    }
 
     /// <summary>POST /api/v1/bookings/{code}/no-show – Cổng đánh dấu No-show sau 30 phút (Nội bộ cho TV7 - GateService).</summary>
     [HttpPost("{code}/no-show")]
-    [Authorize(Roles = "Staff,Admin")]
     [ProducesResponseType<BookingDetailDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<BookingDetailDto>> NoShow(string code, [FromBody] GateActionCommand command, CancellationToken cancellationToken)
-        => Ok(await gateActions.NoShowAsync(code, command, cancellationToken));
+    {
+        RequireGate();
+        return Ok(await gateActions.NoShowAsync(code, command, cancellationToken));
+    }
 
     /// <summary>
     /// GET /api/v1/bookings/no-show-candidates?parkingLotId=2&amp;graceMinutes=30 – US-039 (UC-24 bước 1):
@@ -342,11 +349,16 @@ public sealed class BookingsController(
     /// kể từ giờ bắt đầu, cho Staff bấm "Hủy No-show". Nội bộ cho TV7 - GateService.
     /// </summary>
     [HttpGet("no-show-candidates")]
-    [Authorize(Roles = "Staff,Admin")]
     [ProducesResponseType<IReadOnlyList<NoShowCandidateDto>>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<IReadOnlyList<NoShowCandidateDto>>> NoShowCandidates(
         [FromQuery] int parkingLotId, [FromQuery] int graceMinutes = 30, CancellationToken cancellationToken = default)
-        => Ok(await listNoShowCandidates.ExecuteAsync(parkingLotId, graceMinutes, cancellationToken));
+    {
+        RequireGate();
+        return Ok(await listNoShowCandidates.ExecuteAsync(parkingLotId, graceMinutes, cancellationToken));
+    }
+
+    private const string GateCaller = "GateService";
+    private InternalApiKeyAuthenticator Keys => HttpContext.RequestServices.GetRequiredService<InternalApiKeyAuthenticator>();
+    private bool FromGate => Keys.IsFrom(Request.Headers.Authorization, GateCaller);
+    private void RequireGate() => Keys.Require(Request.Headers.Authorization, GateCaller);
 }

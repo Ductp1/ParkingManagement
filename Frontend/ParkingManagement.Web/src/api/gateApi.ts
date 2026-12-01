@@ -69,14 +69,12 @@ export interface CheckInCommandDto {
   plate: string;
   bookingCode?: string;
   qrToken?: string;
-  staffUserId?: number;
 }
 
 export interface CheckOutCommandDto {
   parkingLotId: number;
   plate: string;
   method?: 'Qr' | 'Manual';
-  staffUserId?: number;
   confirmFee?: boolean;
 }
 
@@ -104,7 +102,6 @@ export interface GateNoShowCandidateDto {
 
 export interface CancelNoShowCommandDto {
   parkingLotId: number;
-  staffUserId: number;
   reason?: string;
 }
 
@@ -142,7 +139,6 @@ export interface GateExceptionCommandDto {
   action: GateExceptionActionType;
   exceptionType: GateExceptionTypeEnum;
   reason: string;
-  staffUserId: number;
   plate?: string;
   bookingCode?: string;
   parkingSessionId?: number;
@@ -182,7 +178,6 @@ export interface GateEventDto {
 export interface OverrideSlotStatusRequestDto {
   parkingLotId: number;
   newState: 'Available' | 'Occupied' | 'Maintenance';
-  staffUserId: number;
   reason: string;
 }
 
@@ -233,7 +228,6 @@ export const gateApi = {
   /** UC-20 (US-076): booking trong ca trực + khách vãng lai đang đỗ, tìm theo mã booking/biển số. */
   shiftBookings: async (params: {
     parkingLotId?: number;
-    staffUserId?: number;
     fromUtc?: string;
     toUtc?: string;
     search?: string;

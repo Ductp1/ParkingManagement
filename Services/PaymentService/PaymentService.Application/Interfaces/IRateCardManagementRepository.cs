@@ -18,11 +18,6 @@ public interface IRateCardManagementRepository
     Task<RateCard?> GetByIdAsync(int id, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Lấy bảng giá đang có hiệu lực của bãi xe để đóng thời hạn khi có bảng giá mới.
-    /// </summary>
-    Task<RateCard?> GetCurrentActiveAsync(int parkingLotId, DateTime atUtc, CancellationToken cancellationToken);
-
-    /// <summary>
     /// Thêm một bảng giá mới cùng toàn bộ các quy tắc con vào cơ sở dữ liệu.
     /// </summary>
     Task AddAsync(RateCard rateCard, CancellationToken cancellationToken);

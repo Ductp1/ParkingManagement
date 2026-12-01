@@ -1,3 +1,4 @@
+using AdminService.Domain.ValueObjects;
 using AdminService.Application.Features.LotContracts;
 using AdminService.Application.Features.PartnerOnboarding;
 using AdminService.Domain.Enums;
@@ -58,7 +59,9 @@ public sealed class LotContractQueries(AdminDbContext db) : ILotContractQueries
                         v.CreatedAtUtc, v.CreatedByAdminId, v.SpecialTerms, v.TemplateId,
                         db.ContractTemplates.Where(t => t.Version == v.TemplateVersion).Select(t => t.Name).FirstOrDefault(),
                         db.ContractTemplates.Where(t => t.Version == v.TemplateVersion).Select(t => t.Kind.ToString()).FirstOrDefault(),
-                        db.ContractTemplates.Where(t => t.Version == v.TemplateVersion).Select(t => t.Status.ToString()).FirstOrDefault()))
+                        db.ContractTemplates.Where(t => t.Version == v.TemplateVersion).Select(t => t.Status.ToString()).FirstOrDefault(),
+                        ContractVerification.Code(c.ContractNumber, v.Version, v.CommissionRate, v.EffectiveFrom, v.TermMonths,
+                            v.SpecialTerms)))
                     .ToList()))
             .FirstOrDefaultAsync(cancellationToken);
 

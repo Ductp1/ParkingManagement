@@ -2,6 +2,7 @@
   <!-- INFRASTRUCTURE: DbContext riÃªng cá»§a service, migration, repository (EF Core + LINQ), seed dá»¯ liá»‡u. -->
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.1.0" />
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
   </ItemGroup>
   <ItemGroup>

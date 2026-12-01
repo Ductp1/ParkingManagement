@@ -1,4 +1,6 @@
+using System.Text.Json;
 using ParkingManagement.SharedKernel.Enums;
+using ParkingManagement.SharedKernel.Exceptions;
 
 namespace ParkingService.Application.Features.Layouts;
 
@@ -15,7 +17,9 @@ public sealed record LayoutCellDto(
     string? MaxVehicleType = null,
     string? State = null,
     int WidthCells = 1,
-    int HeightCells = 1);
+    int HeightCells = 1,
+    string? Direction = null,
+    string? RampTo = null);
 
 /// <summary>
 /// Dữ liệu đầu vào của một cell khi lưu bản nháp hoặc xuất bản layout (US-059).
@@ -28,7 +32,46 @@ public sealed record LayoutCellInputDto(
     SlotType? SlotType = null,
     VehicleType? MaxVehicleType = null,
     int WidthCells = 1,
-    int HeightCells = 1);
+    int HeightCells = 1,
+    string? Direction = null,
+    string? RampTo = null);
+
+/// <summary>
+/// Hướng chạy (n|e|s|w, bỏ trống = hai chiều) của road/entry/exit/ramp và tầng đích (up|down) của ramp, lưu trong LayoutJson.
+/// </summary>
+public static class LayoutCellRules
+{
+    private static readonly string[] Directions = ["n", "e", "s", "w"];
+    private static readonly string[] RampTargets = ["up", "down"];
+    private static readonly string[] DriveableTypes = ["road", "entry", "exit", "ramp"];
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
+    private static bool IsRamp(string? type) => string.Equals(type, "ramp", StringComparison.OrdinalIgnoreCase);
+
+    public static void Validate(LayoutCellInputDto cell)
+    {
+        var direction = Clean(cell.Direction);
+        if (direction != null && (!Directions.Contains(direction) || !DriveableTypes.Contains(Clean(cell.Type))))
+            throw new ValidationException($"Ô ({cell.X}, {cell.Y}): hướng chạy chỉ nhận n, e, s, w và chỉ áp dụng cho đường, cổng hoặc ramp.");
+
+        var rampTo = Clean(cell.RampTo);
+        if (rampTo != null && (!RampTargets.Contains(rampTo) || !IsRamp(cell.Type)))
+            throw new ValidationException($"Ô ({cell.X}, {cell.Y}): rampTo chỉ nhận up hoặc down và chỉ áp dụng cho ramp.");
+    }
+
+    public static string? Direction(LayoutCellInputDto cell) => Clean(cell.Direction);
+
+    /// <summary>Ramp thiếu rampTo được lưu là "up".</summary>
+    public static string? RampTo(LayoutCellInputDto cell) => IsRamp(cell.Type) ? Clean(cell.RampTo) ?? "up" : null;
+
+    /// <summary>Đọc từ JSON đã lưu; sơ đồ cũ hoặc giá trị lạ → null.</summary>
+    public static (string? Direction, string? RampTo) Read(JsonElement cell)
+    {
+        string? Pick(string name, string[] allowed) =>
+            cell.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String && Clean(p.GetString()) is { } v && allowed.Contains(v) ? v : null;
+        return (Pick("direction", Directions), Pick("rampTo", RampTargets));
+    }
+}
 
 /// <summary>
 /// Dữ liệu sơ đồ mặt bằng tầng phục vụ component LayoutRenderer (SVG).
