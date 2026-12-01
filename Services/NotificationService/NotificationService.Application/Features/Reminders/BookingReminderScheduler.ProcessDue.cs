@@ -36,6 +36,13 @@ public sealed partial class BookingReminderScheduler
                 job.Status = ReminderJobStatus.Sent;
                 job.SentAtUtc = timeProvider.GetUtcNow().UtcDateTime;
             }
+            catch (NotificationSendPermanentException)
+            {
+                // Lỗi VĨNH VIỄN (hết lượt retry / kênh sai cấu hình) → dead-letter job (Status=Failed).
+                // Fix TV6: trước đây mọi exception đều bị nuốt và job giữ Pending → worker quét lại
+                // mãi mỗi 15s (lặp vô hạn, "nhắc lịch kết lặp mãi").
+                job.Status = ReminderJobStatus.Failed;
+            }
             catch
             {
                 // Lỗi tạm thời → giữ Pending, vòng poll sau thử lại (dispatcher đã retry nội bộ 3 lần).

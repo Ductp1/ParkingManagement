@@ -435,7 +435,7 @@ public class LotCapacityConfigTests
 
         var controller = new LotCapacityController(getUseCase, updateUseCase, currentUser);
 
-        var actionResult = await controller.Get(lotId: 1, ownerProfileId: null, CancellationToken.None);
+        var actionResult = await controller.Get(1, CancellationToken.None);
 
         var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
         var dto = Assert.IsType<LotCapacityConfigDto>(okResult.Value);
@@ -444,8 +444,11 @@ public class LotCapacityConfigTests
     }
 
     [Fact]
-    public async Task Controller_Get_WhenOwnerProfileIdSpecifiedInQuery_OverridesCurrentUser()
+    public async Task Controller_Get_WhenOwnerProfileIdComesOnlyFromToken_CannotSeeOthersLot()
     {
+        // Fix TV5/TV6: ownerProfileId KHÔNG còn nhận từ query — luôn lấy từ claim JWT.
+        // User có claim owner 999 truy cập bãi của owner 25 → ForbiddenException (403),
+        // trước đây kiểm tra chủ sở hữu bị bỏ qua khi không có token / soi ownerProfileId client gửi.
         var lotRepo = new FakeParkingLotRepo();
         var configRepo = new FakeCapacityConfigRepo();
         var lot = CreateTestLot(id: 1, ownerProfileId: 25, totalSlots: 100);
@@ -457,12 +460,8 @@ public class LotCapacityConfigTests
 
         var controller = new LotCapacityController(getUseCase, updateUseCase, currentUser);
 
-        // Gửi ownerProfileId = 25 thông qua query parameter
-        var actionResult = await controller.Get(lotId: 1, ownerProfileId: 25, CancellationToken.None);
-
-        var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
-        var dto = Assert.IsType<LotCapacityConfigDto>(okResult.Value);
-        Assert.Equal(1, dto.ParkingLotId);
+        // Use case từ chối owner khác bằng ConflictException (409) — controller không còn bỏ qua kiểm tra chủ.
+        await Assert.ThrowsAsync<ConflictException>(() => controller.Get(1, CancellationToken.None));
     }
 
     [Fact]

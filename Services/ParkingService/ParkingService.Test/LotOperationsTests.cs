@@ -289,7 +289,7 @@ public class LotOperationsTests
         var affected = new List<EmergencyAffectedBooking> { Affected(12, "BK-0001", 5), Affected(13, "BK-0002", 6) };
         var useCase = new EmergencyStopUseCase(repo, new FakeBookings { Affected = affected }, events, new FixedClock(Now));
 
-        var result = await useCase.ExecuteAsync(3, actorUserId: 9, actorRole: "LotOwner", "Cháy hệ thống điện tầng B1", confirm: true);
+        var result = await useCase.ExecuteAsync(3, actorUserId: 9, actorRole: "LotOwner", "Cháy hệ thống điện tầng B1", confirm: true, actorOwnerProfileId: 7);
 
         Assert.Equal("Suspended", result.Status);
         Assert.Equal(2, result.AffectedBookings);
@@ -319,7 +319,7 @@ public class LotOperationsTests
         var repo = new FakeRepo([lot]);
         var useCase = new EmergencyStopUseCase(repo, new FakeBookings(), new RecordingEvents(), new FixedClock(Now));
 
-        var result = await useCase.ExecuteAsync(3, 9, "LotOwner", "Cháy lại lần 2", confirm: true);
+        var result = await useCase.ExecuteAsync(3, 9, "LotOwner", "Cháy lại lần 2", confirm: true, actorOwnerProfileId: 7);
 
         Assert.Equal("already-stopped", result.AuditLogId);
         Assert.Equal(0, result.AffectedBookings);

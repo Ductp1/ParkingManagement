@@ -34,3 +34,10 @@ public interface ITransactionalNotificationSender
     Task SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
         string? dataJson, string? dedupeKey, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Lỗi gửi thông báo VĨNH VIỄN (hết lượt retry, kênh sai cấu hình...). Caller bắt lỗi này để
+/// dead-letter job (VD ReminderJob.Status = Failed) thay vì giữ Pending thử lại vô hạn (fix TV6:
+/// "gửi trùng/lỗi thông báo khiến job nhắc lịch lặp mãi").
+/// </summary>
+public sealed class NotificationSendPermanentException(string message) : Exception(message);

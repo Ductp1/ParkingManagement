@@ -47,23 +47,39 @@ public class JwtAuthenticationSetupTests
     }
 
     [Fact]
-    public void ExistingPaymentAndPricingControllers_DoNotRequireAuthentication()
+    public void PaymentAndPricingBrowsingControllers_StayPublic_AfterTv5Tv6SecurityFix()
     {
-        var controllers = typeof(PaymentsController).Assembly.GetTypes()
-            .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract && t != typeof(OwnerRevenueReportsController)
-                        && t != typeof(AdminCommissionController) && t != typeof(AdminSettlementsController)
-                        && t != typeof(AdminFinancialAdjustmentsController) && t != typeof(OwnerSettlementsController))
-            .ToList();
+        // Endpoint thanh toán / báo giá công khai giữ nguyên ẩn danh (VNPAY return/IPN,
+        // gate-settlement, pricing quote — tài xế cần xem giá khi đặt chỗ).
+        Type[] publicControllers =
+        [
+            typeof(PaymentsController),
+            typeof(PricingController),
+            typeof(RefundsController),
+        ];
 
-        Assert.Contains(typeof(PaymentsController), controllers);
-        Assert.Contains(typeof(PricingController), controllers);
-        foreach (var controller in controllers)
+        foreach (var controller in publicControllers)
         {
             Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
-            var protectedActions = controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
-                .Where(m => m.GetCustomAttribute<AuthorizeAttribute>(inherit: true) is not null)
-                .Select(m => m.Name);
-            Assert.Empty(protectedActions);
+        }
+    }
+
+    [Fact]
+    public void RateCardsController_WritesRequireAuthentication_AfterTv5Tv6SecurityFix()
+    {
+        // Fix TV5/TV6 (SEC – "thay đổi giá không cần đăng nhập"): tạo/sửa bảng giá và audit-log
+        // yêu cầu đăng nhập; GET bảng giá vẫn công khai cho tài xế xem giá.
+        var controller = typeof(RateCardsController);
+        Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+
+        Assert.Null(controller.GetMethod(nameof(RateCardsController.GetByParkingLot))!.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        Assert.Null(controller.GetMethod(nameof(RateCardsController.GetById))!.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+
+        foreach (var actionName in new[] { nameof(RateCardsController.Create), nameof(RateCardsController.Update), nameof(RateCardsController.GetAuditLogs) })
+        {
+            var method = controller.GetMethod(actionName);
+            Assert.NotNull(method);
+            Assert.NotNull(method.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
         }
     }
 

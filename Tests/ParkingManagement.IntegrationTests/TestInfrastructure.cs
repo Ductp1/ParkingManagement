@@ -204,6 +204,12 @@ public class ServiceHostFixture<TEntryPoint, TContext> : IAsyncLifetime
     /// <summary>Hook đăng ký thêm service vào host (VD: DataProtection ephemeral cho UserService).</summary>
     public Action<IServiceCollection>? ExtraServices { get; set; }
 
+    /// <summary>
+    /// Hook thêm cấu hình cho host (VD: Jwt:PublicKeyPath trỏ sang cặp khóa test của fixture —
+    /// bắt buộc cho service có endpoint [Authorize] để mint token khớp public key xác thực).
+    /// </summary>
+    public Action<IConfigurationBuilder>? ExtraConfiguration { get; set; }
+
     public ServiceHostFixture()
     {
         var slug = typeof(TContext).Name.Replace("DbContext", "").ToLowerInvariant();
@@ -218,6 +224,7 @@ public class ServiceHostFixture<TEntryPoint, TContext> : IAsyncLifetime
 
         Factory = new WebApplicationFactory<TEntryPoint>().WithWebHostBuilder(builder =>
         {
+            builder.ConfigureAppConfiguration((_, configuration) => ExtraConfiguration?.Invoke(configuration));
             builder.ConfigureServices(services =>
             {
                 services.UseIsolatedDatabase<TContext>(dbConnectionString);
@@ -231,7 +238,7 @@ public class ServiceHostFixture<TEntryPoint, TContext> : IAsyncLifetime
             $"{typeof(TEntryPoint).Assembly.GetName().Name} không start được trên database {DbName}.");
     }
 
-    public async Task DisposeAsync()
+    public virtual async Task DisposeAsync()
     {
         Factory?.Dispose();
         try { await TestDatabaseProvisioner.DropDatabaseAsync(TestDatabaseProvisioner.ResolveBaseConnectionString(), DbName); }

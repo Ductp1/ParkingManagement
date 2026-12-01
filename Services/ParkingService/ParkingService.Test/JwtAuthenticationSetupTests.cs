@@ -47,25 +47,71 @@ public class JwtAuthenticationSetupTests
     }
 
     [Fact]
-    public void ExistingPublicControllers_DoNotRequireAuthentication()
+    public void LotBrowsingControllers_StayPublic_AfterTv5Tv6SecurityFix()
     {
-        var controllers = typeof(ParkingLotsController).Assembly.GetTypes()
-            .Where(t => typeof(ControllerBase).IsAssignableFrom(t)
-                     && !t.IsAbstract
-                     && !t.Name.StartsWith("Admin", StringComparison.Ordinal)
-                     && t != typeof(FloorLayoutsController)
-                     && t != typeof(KybApplicationsController))
-            .ToList();
+        // Endpoint DUYỆT bãi cho tài xế/khách vẫn ẩn danh (US-053/US-054): xem bãi, cấu trúc,
+        // trạng thái slot, closures, heartbeat riêng, tích hợp, thay đổi vật lý, chế tài.
+        Type[] publicControllers =
+        [
+            typeof(ParkingLotsController),
+            typeof(ParkingLotStructureController),
+            typeof(SlotStatesController),
+            typeof(LotClosuresController),
+            typeof(LotHeartbeatController),
+            typeof(LotIntegrationsController),
+            typeof(LotPhysicalChangesController),
+            typeof(LotSanctionStatusController),
+        ];
 
-        Assert.Contains(typeof(ParkingLotsController), controllers);
-        Assert.Contains(typeof(ParkingLotStructureController), controllers);
-        foreach (var controller in controllers)
+        foreach (var controller in publicControllers)
         {
             Assert.Null(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
             var protectedActions = controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
                 .Where(m => m.GetCustomAttribute<AuthorizeAttribute>(inherit: true) is not null)
                 .Select(m => m.Name);
             Assert.Empty(protectedActions);
+        }
+    }
+
+    [Fact]
+    public void LotManagementControllers_RequireAuthentication_AfterTv5Tv6SecurityFix()
+    {
+        // Fix TV5/TV6 (SEC): LotOperations, LotCapacity, LotOperatingHours yêu cầu đăng nhập.
+        foreach (var controller in new[] { typeof(LotOperationsController), typeof(LotCapacityController), typeof(LotOperatingHoursController) })
+            Assert.NotNull(controller.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+
+        // Ngoại lệ nội bộ service-to-service: BookingService/GateService pull operations-status không token.
+        var operationalStatus = typeof(LotOperationsController).GetMethod(nameof(LotOperationsController.OperationalStatus));
+        Assert.NotNull(operationalStatus);
+        Assert.NotNull(operationalStatus.GetCustomAttribute<AllowAnonymousAttribute>(inherit: true));
+
+        // LotDetails: GET công khai (amenities/photos/attributes/catalog cho tài xế),
+        // mọi action GHI yêu cầu [Authorize].
+        var details = typeof(LotDetailsController);
+        Assert.Null(details.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        string[] writeActions =
+        [
+            nameof(LotDetailsController.UpdateAmenities), nameof(LotDetailsController.AddAmenity),
+            nameof(LotDetailsController.DeleteAmenity), nameof(LotDetailsController.AddPhoto),
+            nameof(LotDetailsController.UpdatePhoto), nameof(LotDetailsController.SetCover),
+            nameof(LotDetailsController.ReorderPhotos), nameof(LotDetailsController.DeletePhoto),
+            nameof(LotDetailsController.UpdateAttributes),
+        ];
+        foreach (var actionName in writeActions)
+        {
+            var method = details.GetMethod(actionName);
+            Assert.NotNull(method);
+            Assert.NotNull(method.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
+        }
+
+        // GET của LotDetails vẫn công khai.
+        string[] readActions = [nameof(LotDetailsController.GetCatalog), nameof(LotDetailsController.GetAmenities),
+            nameof(LotDetailsController.GetPhotos), nameof(LotDetailsController.GetAttributes)];
+        foreach (var actionName in readActions)
+        {
+            var method = details.GetMethod(actionName);
+            Assert.NotNull(method);
+            Assert.Null(method.GetCustomAttribute<AuthorizeAttribute>(inherit: true));
         }
     }
 

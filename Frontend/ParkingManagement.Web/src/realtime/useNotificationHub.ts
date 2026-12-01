@@ -8,25 +8,33 @@ import type { NotificationMessageDto } from '@/types/notification';
 /**
  * Hub SignalR của NotificationService – gọi TRỰC TIẾP :5106 vì Gateway chưa có
  * route cho /hubs/* (xem Services/NotificationService/API_DIAGRAM.md).
- * Hub tự join group "user-{userId}" từ query ?userId= (NotificationHub.OnConnectedAsync).
+ * BẢO MẬT (fix TV6): hub giờ [Authorize] — identity user lấy từ claim `sub` của JWT
+ * (truyền bằng accessTokenFactory → SDK nối ?access_token=... chuẩn SignalR), KHÔNG còn
+ * tự khai ?userId= trên URL và KHÔNG còn fallback "userId = 5" khi tài khoản chưa tải xong
+ * (trước đây hook nối nhầm hộp thư của user 5 cho người chưa đăng nhập).
  */
 const HUB_URL = import.meta.env.VITE_NOTIFICATION_HUB_URL || 'http://localhost:5106/hubs/notify';
 
 /**
  * Kết nối real-time nhận thông báo không cần refresh trang:
+ *  - Chạy CHỈ khi đã đăng nhập (có user.id + token); chưa tải xong tài khoản → chưa nối.
  *  - Event "ReceiveNotification" → cập nhật chuông (Redux) + bật toast popup.
  *  - Tự reconnect (withAutomaticReconnect); sau khi reconnect sẽ refetch inbox
  *    để không sót thông báo trong thời gian offline.
  */
 export const useNotificationHub = (): void => {
   const dispatch = useAppDispatch();
-  const userId = useAppSelector((state) => state.auth.user?.id || 5);
+  const userId = useAppSelector((state) => state.auth.user?.id);
+  const token = useAppSelector((state) => state.auth.token);
 
   useEffect(() => {
+    // Fix TV6: hết fallback userId mặc định — chưa đăng nhập/chưa tải xong user thì KHÔNG nối hub.
+    if (!userId || !token) return;
+
     let stopped = false;
 
     const connection = new SignalR.HubConnectionBuilder()
-      .withUrl(`${HUB_URL}?userId=${userId}`)
+      .withUrl(HUB_URL, { accessTokenFactory: () => token })
       .withAutomaticReconnect([0, 3000, 5000, 10000, 15000])
       .configureLogging(SignalR.LogLevel.Warning)
       .build();
@@ -58,5 +66,5 @@ export const useNotificationHub = (): void => {
       stopped = true;
       void connection.stop();
     };
-  }, [dispatch, userId]);
+  }, [dispatch, userId, token]);
 };
