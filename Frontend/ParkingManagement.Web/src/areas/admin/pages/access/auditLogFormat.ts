@@ -1,11 +1,12 @@
+import { tr } from '@/i18n';
 /** Dùng chung cho màn Audit Log (US-100): danh sách, slide-over xem nhanh và trang chi tiết. */
 export const AUDIT_LOG_BASE = '/admin/access/audit-log';
 
-/** Audit của AdminService ghi trực tiếp; service khác gửi qua sự kiện AuditRecorded (T-802). */
-export const OWN_SERVICE = 'AdminService';
-
-/** "U#12" hoặc "System" khi thao tác không gắn người dùng. */
-export const auditUserText = (userId: number | null) => (userId === null ? 'System' : `U#${userId}`);
+/** Người thực hiện: tên đã lưu cùng log; log cũ thì tra theo id; thao tác không gắn người dùng là "System". */
+export const auditActorText = (
+  log: { userId: number | null; actorName?: string | null },
+  nameOf: (id: number) => string
+): string => log.actorName || (log.userId === null ? tr('System') : nameOf(log.userId));
 
 export const auditUserLink = (userId: number | null) => (userId === null ? null : `/admin/operations/users/${userId}`);
 

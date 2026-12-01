@@ -1,4 +1,5 @@
 import { AdminApiError } from '@/api/adminClientApi';
+import { tr } from '@/i18n';
 import type {
   OwnerPayoutAccountDto,
   SettlementFormulaDto,
@@ -13,30 +14,30 @@ export const ADJUSTMENTS_PATH = '/admin/finance/adjustments';
 
 /** Lý do chặn gửi duyệt (mã từ PaymentService) → nhãn + cách xử lý. */
 export const BLOCK_REASON_LABEL: Record<string, string> = {
-  CommissionPending: 'Commission not calculated yet – wait for the commission job, then regenerate',
-  BookingCodeMissing: 'A booking payment has no booking code',
-  BookingNotFound: 'A booking of this period could not be found',
-  BookingUnverifiable: 'A booking ended without a status history',
-  HoldsNotLoaded: 'Dispute holds are not loaded yet – regenerate to load them',
+  CommissionPending: tr('Commission not calculated yet – wait for the commission job, then regenerate'),
+  BookingCodeMissing: tr('A booking payment has no booking code'),
+  BookingNotFound: tr('A booking of this period could not be found'),
+  BookingUnverifiable: tr('A booking ended without a status history'),
+  HoldsNotLoaded: tr('Dispute holds are not loaded yet – regenerate to load them'),
 };
 export const blockReasonLabel = (code: string) => BLOCK_REASON_LABEL[code] ?? code;
 
 export const LINE_TYPE_LABEL: Record<SettlementLineType, string> = {
-  Booking: 'Booking',
-  WalkIn: 'Walk-in / gate',
-  Refund: 'Refund',
-  Adjustment: 'Adjustment',
-  DisputeHold: 'Dispute hold',
+  Booking: tr('Booking'),
+  WalkIn: tr('Walk-in / gate'),
+  Refund: tr('Refund'),
+  Adjustment: tr('Adjustment'),
+  DisputeHold: tr('Dispute hold'),
 };
 
 /** Kết quả bỏ qua khi sinh kỳ (SettlementOutcomes của PaymentService). */
 export const SKIP_REASON_LABEL: Record<string, string> = {
-  NothingToSettle: 'Nothing to settle',
-  OpenEarlierSettlement: 'Earlier settlement still open',
-  LaterSettlementExists: 'A later settlement exists',
-  AlreadyGenerated: 'Already generated',
-  NotDraft: 'Already submitted / approved',
-  Conflict: 'Changed by another admin',
+  NothingToSettle: tr('Nothing to settle'),
+  OpenEarlierSettlement: tr('Earlier settlement still open'),
+  LaterSettlementExists: tr('A later settlement exists'),
+  AlreadyGenerated: tr('Already generated'),
+  NotDraft: tr('Already submitted / approved'),
+  Conflict: tr('Changed by another admin'),
 };
 
 /** −₫150.000 (dấu trừ trước ký hiệu tiền, không phải ₫-150.000). */
@@ -59,13 +60,13 @@ export interface FormulaStep {
 }
 
 export const FORMULA_STEPS: FormulaStep[] = [
-  { key: 'gross', label: 'Gross', sign: '+', hint: 'All payments recognised in the period (booking ended / paid at the gate)' },
-  { key: 'refund', label: 'Refunds', sign: '−', hint: 'Refunds completed before the cut-off' },
-  { key: 'ownerCollected', label: 'Collected by owner', sign: '−', hint: 'Cash / VietQR paid straight to the owner (after refunds)' },
-  { key: 'commission', label: 'Commission', sign: '−', hint: 'Platform commission, reduced for refunds' },
-  { key: 'held', label: 'Held (disputes)', sign: '−', hint: 'New dispute holds minus released holds' },
-  { key: 'adjustment', label: 'Adjustments', sign: '+', hint: 'Approved financial adjustments attached to this period' },
-  { key: 'carryOver', label: 'Carry-over', sign: '+', hint: 'Negative net payout carried from the previous period' },
+  { key: 'gross', label: tr('Gross'), sign: '+', hint: tr('All payments recognised in the period (booking ended / paid at the gate)') },
+  { key: 'refund', label: tr('Refunds'), sign: '−', hint: tr('Refunds completed before the cut-off') },
+  { key: 'ownerCollected', label: tr('Collected by owner'), sign: '−', hint: tr('Cash / VietQR paid straight to the owner (after refunds)') },
+  { key: 'commission', label: tr('Commission'), sign: '−', hint: tr('Platform commission, reduced for refunds') },
+  { key: 'held', label: tr('Held (disputes)'), sign: '−', hint: tr('New dispute holds minus released holds') },
+  { key: 'adjustment', label: tr('Adjustments'), sign: '+', hint: tr('Approved financial adjustments attached to this period') },
+  { key: 'carryOver', label: tr('Carry-over'), sign: '+', hint: tr('Negative net payout carried from the previous period') },
 ];
 
 /** Thực chi ≤ 0: không chuyển tiền, số âm mang sang kỳ sau. */
@@ -84,14 +85,14 @@ export const commissionLink = (s: Pick<SettlementSummaryDto, 'periodStart' | 'pe
   `/admin/finance/commission?period=custom&from=${s.periodStart}&to=${s.periodEnd}`;
 
 export const ownerLabel = (ownerProfileId: number, account: OwnerPayoutAccountDto | undefined) =>
-  account?.ownerName ?? `Owner #${ownerProfileId}`;
+  account?.ownerName ?? tr('Owner {0}', ownerProfileId);
 
 export const bankLabel = (account: OwnerPayoutAccountDto | undefined) =>
   account ? `${account.bankName} · ${account.accountNumberMasked}` : null;
 
 // ===== Lỗi thao tác =====
 
-export const CONFLICT_MESSAGE = 'Data has changed since you opened it – the latest version has been reloaded.';
+export const CONFLICT_MESSAGE = tr('Data has changed since you opened it – the latest version has been reloaded.');
 
 /** 409 = dữ liệu đã đổi / sai trạng thái → báo + tải lại; lỗi khác giữ thông điệp của server. */
 export const actionError = (err: unknown): { message: string; conflict: boolean } => {

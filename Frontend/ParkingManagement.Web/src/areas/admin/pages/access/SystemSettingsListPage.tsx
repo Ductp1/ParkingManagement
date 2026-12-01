@@ -1,15 +1,14 @@
 import React, { useMemo } from 'react';
+import { tr } from '@/i18n';
 import { useNavigate } from 'react-router-dom';
 import { adminSettingsApi } from '@/api/adminSettingsApi';
 import { SystemConfigChangeStatus } from '@/types/adminEnums';
 import type { SystemConfigChangeDto, SystemConfigDto } from '@/types/adminSettings';
 import { ListScreen, QueryState } from '../../components/PageLayout';
-import { Banner } from '../../components/Banner';
-import { SearchBox, ToolbarRow } from '../../components/Toolbar';
-import { CellMono, CellMuted, CellText, CellView, DataTable, type DataTableColumn } from '../../components/DataTable';
+import { CellMuted, CellText, CellView, DataTable, type DataTableColumn } from '../../components/DataTable';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
-import { useListParams } from '../../hooks/useListParams';
-import { formatDate, formatNumber } from '../../utils/format';
+import { formatDate } from '../../utils/format';
+import { SETTING_CATALOG } from './settingsCatalog';
 
 const BASE = '/admin/access/system-settings';
 
@@ -34,60 +33,46 @@ const useNextChanges = (keys: string[]) =>
     [keys.join('|')]
   );
 
-/** Access & Configuration / System Settings / List (US-098) – GET /api/v1/admin/settings. */
+/** Access & Configuration / System Settings / List (US-098) – chỉ những tham số đang có tác dụng (SETTING_CATALOG). */
 export const SystemSettingsListPage: React.FC = () => {
   const navigate = useNavigate();
-  const params = useListParams();
-  const search = params.get('q').toLowerCase();
-  const query = useAdminQuery(() => adminSettingsApi.getAll(), [], (d) => d.configs.length === 0);
-  const configs = useMemo(() => query.data?.configs ?? [], [query.data]);
+  const query = useAdminQuery(() => adminSettingsApi.getAll(), [], (d) => !d.configs.some((c) => c.key in SETTING_CATALOG));
+  const configs = useMemo(() => (query.data?.configs ?? []).filter((c) => c.key in SETTING_CATALOG), [query.data]);
   const next = useNextChanges(useMemo(() => configs.map((c) => c.key), [configs]));
 
-  const rows = configs.filter((c) => search === '' || c.key.toLowerCase().includes(search) || (c.description ?? '').toLowerCase().includes(search));
-
   const columns: DataTableColumn<SystemConfigDto>[] = [
-    { key: 'key', header: 'Key', width: 260, render: (r) => <CellMono>{r.key}</CellMono> },
-    { key: 'value', header: 'Value in effect', width: 140, render: (r) => <CellText>{r.value}</CellText> },
-    { key: 'type', header: 'Type', width: 80, render: (r) => <CellText>{r.dataType}</CellText> },
-    { key: 'desc', header: 'Description', render: (r) => <CellMuted>{r.description ?? '—'}</CellMuted> },
+    { key: 'name', header: tr('Setting'), width: 280, render: (r) => <CellText>{SETTING_CATALOG[r.key].name}</CellText> },
+    { key: 'value', header: tr('Current value'), width: 160, render: (r) => <CellText>{SETTING_CATALOG[r.key].format(r.value)}</CellText> },
+    { key: 'desc', header: tr('Description'), render: (r) => <CellMuted>{SETTING_CATALOG[r.key].description}</CellMuted> },
     {
       key: 'next',
-      header: 'Next change',
-      width: 170,
+      header: tr('Next change'),
+      width: 190,
       render: (r) => {
         const change = next.data?.[r.key];
-        return <CellText>{next.status === 'loading' ? '…' : change ? `${change.value} from ${formatDate(change.effectiveFromUtc)}` : '—'}</CellText>;
+        return (
+          <CellText>
+            {next.status === 'loading' ? '…' : change ? tr('{0} from {1}', SETTING_CATALOG[r.key].format(change.value), formatDate(change.effectiveFromUtc)) : '—'}
+          </CellText>
+        );
       },
     },
     { key: 'actions', header: '', width: 74, render: (r) => <CellView to={`${BASE}/${encodeURIComponent(r.key)}`} /> },
   ];
 
   return (
-    <ListScreen
-      title="System Settings"
-      subtitle={query.data ? `${formatNumber(configs.length)} parameters · values in effect now (ICT)` : '—'}
-      top={
-        <Banner tone="info">
-          SystemConfigs (Key, Value, DataType, Description) + SystemConfigChanges (scheduled changes with effective date). The default value is never overwritten.
-        </Banner>
-      }
-      toolbar={
-        <ToolbarRow>
-          <SearchBox placeholder="Search key or description…" width={360} value={params.get('q')} onSearch={(q) => params.set({ q: q || null })} />
-        </ToolbarRow>
-      }
-    >
+    <ListScreen title={tr('System Settings')} subtitle={query.data ? tr('Values in effect now') : '—'}>
       <DataTable
         columns={columns}
-        rows={query.status === 'ready' ? rows : []}
+        rows={query.status === 'ready' ? configs : []}
         rowKey={(r) => r.key}
         onRowClick={(r) => navigate(`${BASE}/${encodeURIComponent(r.key)}`)}
         placeholder={
           <QueryState
-            status={query.status === 'ready' && rows.length === 0 ? 'empty' : query.status}
+            status={query.status}
             error={query.error}
             onRetry={query.refetch}
-            copy={{ emptyTitle: 'No parameters', emptyMessage: 'No key or description matches the search.', errorTitle: 'Could not load settings', service: 'AdminService' }}
+            copy={{ emptyTitle: tr('No settings'), emptyMessage: tr('There is nothing to configure.'), errorTitle: tr('Could not load settings'), service: 'AdminService' }}
           />
         }
       />

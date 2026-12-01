@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import type { LotCapacityConfigDto } from '@/api/capacityApi';
 import { Panel } from '../../../components/Panel';
 import { StateBlock } from '../../../components/StateBlock';
@@ -29,7 +30,7 @@ export const AllocationBar: React.FC<{ capacity: number; walkIn: number; monthly
   if (parts.length === 0) return null;
   return (
     <figure className="m-0 flex flex-col gap-2">
-      <figcaption className="adm-type-body-strong text-(--admin-text-primary)">{`How the ${formatNumber(capacity)} spots are split`}</figcaption>
+      <figcaption className="adm-type-body-strong text-(--admin-text-primary)">{tr('How the {0} spots are split', formatNumber(capacity))}</figcaption>
       <div aria-hidden="true" className="flex h-3 w-full overflow-hidden rounded-[2px] bg-(--admin-surface-page)" data-testid="allocation-bar">
         {parts.map((p) => (
           <span key={p.key} className={SEGMENT[p.key]} style={{ width: `${p.percent}%` }} />
@@ -45,12 +46,12 @@ export const AllocationBar: React.FC<{ capacity: number; walkIn: number; monthly
         ))}
       </ul>
       <table className="sr-only">
-        <caption>Capacity split</caption>
+        <caption>{tr('Capacity split')}</caption>
         <thead>
           <tr>
-            <th scope="col">Use</th>
-            <th scope="col">Spots</th>
-            <th scope="col">Share of total</th>
+            <th scope="col">{tr('Use')}</th>
+            <th scope="col">{tr('Spots')}</th>
+            <th scope="col">{tr('Share of total')}</th>
           </tr>
         </thead>
         <tbody>
@@ -69,30 +70,30 @@ export const AllocationBar: React.FC<{ capacity: number; walkIn: number; monthly
 
 /** Cột "Live usage": xe đang đỗ và chỗ còn trống theo cấu hình hiện tại (GateService, cập nhật realtime). */
 export const CapacityUsagePanel: React.FC<{ live: LotCapacityConfigDto }> = ({ live }) => (
-  <Panel title="Live usage">
+  <Panel title={tr('Live usage')}>
     {!live.configured ? (
       <StateBlock
         type="empty"
         bare
-        title="Capacity not configured yet"
-        message="Set total spots and limits under Configuration to start counting vehicles at the gate."
+        title={tr('Capacity not configured yet')}
+        message={tr('Set total spots and limits under Configuration to start counting vehicles at the gate.')}
       />
     ) : (
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap gap-2">
           <Stat
-            label="Occupied now"
+            label={tr('Occupied now')}
             value={unit(live.totalParked, 'vehicle', 'vehicles')}
-            note={`of ${unit(live.capacity, 'spot', 'spots')}`}
+            note={tr('of {0}', unit(live.capacity, 'spot', 'spots'))}
           />
-          <Stat label="Walk-in vehicles" value={unit(live.transientParked, 'vehicle', 'vehicles')} />
-          <Stat label="Active monthly passes" value={formatNumber(live.activeSubscribers)} note={unit(live.subscriberParked, 'vehicle', 'vehicles') + ' parked'} />
-          <Stat label="Walk-in spots left" value={unit(live.availableForTransient, 'spot', 'spots')} />
+          <Stat label={tr('Walk-in vehicles')} value={unit(live.transientParked, 'vehicle', 'vehicles')} />
+          <Stat label={tr('Active monthly passes')} value={formatNumber(live.activeSubscribers)} note={unit(live.subscriberParked, 'vehicle', 'vehicles') + tr(' parked')} />
+          <Stat label={tr('Walk-in spots left')} value={unit(live.availableForTransient, 'spot', 'spots')} />
           {/* Server: chỗ trống cho thuê bao = C − T (thuê bao đỗ được mọi chỗ trống; Q chỉ giới hạn số vé tháng bán ra). */}
           <Stat
-            label="Free spots for monthly passes"
+            label={tr('Free spots for monthly passes')}
             value={unit(live.availableForSubscriber, 'spot', 'spots')}
-            note="Pass holders can use any free spot"
+            note={tr('Pass holders can use any free spot')}
           />
         </div>
         <AllocationBar capacity={live.capacity} walkIn={live.transientBuffer} monthlyPass={live.subscriberQuota} />

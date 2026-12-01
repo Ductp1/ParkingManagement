@@ -4,6 +4,7 @@ import type {
   TemplateAppendixKind,
   TemplateContentDto,
 } from '@/types/adminContractTemplates';
+import { tr } from '@/i18n';
 
 export const CONTRACT_TEMPLATE_BASE = '/admin/operations/contract-templates';
 
@@ -15,19 +16,19 @@ export const DOCX_MAX_BYTES = 10 * 1024 * 1024;
 
 /** Nhãn các trường Bên A theo thứ tự hiển thị (UI tiếng Anh). */
 export const PLATFORM_FIELDS: Array<{ key: keyof PlatformPartyDto; label: string; placeholder: string }> = [
-  { key: 'name', label: 'Company name', placeholder: 'CÔNG TY CỔ PHẦN …' },
-  { key: 'taxCode', label: 'Enterprise code', placeholder: '0123456789' },
-  { key: 'address', label: 'Head-office address', placeholder: 'Số …, Phường …, TP. Hồ Chí Minh' },
-  { key: 'phone', label: 'Phone', placeholder: '1900 0000' },
-  { key: 'email', label: 'Email', placeholder: 'partner@…' },
-  { key: 'representativeName', label: 'Representative', placeholder: 'NGUYỄN VĂN …' },
-  { key: 'representativePosition', label: 'Representative position', placeholder: 'Tổng Giám đốc' },
+  { key: 'name', label: tr('Company name'), placeholder: 'CÔNG TY CỔ PHẦN …' },
+  { key: 'taxCode', label: tr('Enterprise code'), placeholder: '0123456789' },
+  { key: 'address', label: tr('Head-office address'), placeholder: 'Số …, Phường …, TP. Hồ Chí Minh' },
+  { key: 'phone', label: tr('Phone'), placeholder: '1900 0000' },
+  { key: 'email', label: tr('Email'), placeholder: tr('partner@…') },
+  { key: 'representativeName', label: tr('Representative'), placeholder: 'NGUYỄN VĂN …' },
+  { key: 'representativePosition', label: tr('Representative position'), placeholder: 'Tổng Giám đốc' },
 ];
 
 export const APPENDIX_KINDS: Array<{ value: TemplateAppendixKind; label: string }> = [
-  { value: 'LotInfo', label: 'Parking lot table (filled by the system)' },
-  { value: 'PayoutAccount', label: 'Payout bank account table (filled by the system)' },
-  { value: 'Text', label: 'Text only' },
+  { value: 'LotInfo', label: tr('Parking lot table (filled by the system)') },
+  { value: 'PayoutAccount', label: tr('Payout bank account table (filled by the system)') },
+  { value: 'Text', label: tr('Text only') },
 ];
 
 /** Đổi chỗ một mục trong danh sách (lên / xuống). */
@@ -40,7 +41,7 @@ export const move = <T,>(items: T[], from: number, to: number): T[] => {
 };
 
 export const kindLabel = (kind: string | null | undefined) =>
-  kind === 'Document' ? 'DOCX file' : kind === 'Markup' ? 'Legacy markup' : kind === 'Structured' ? 'Form' : '—';
+  kind === 'Document' ? tr('DOCX file') : kind === 'Markup' ? tr('Legacy markup') : kind === 'Structured' ? tr('Form') : '—';
 
 export const SPECIAL_TERMS_LEAD =
   'Các thỏa thuận dưới đây chỉ áp dụng cho Bãi đỗ xe tại phụ lục và được ưu tiên áp dụng nếu khác với các điều khoản khác của Hợp đồng:';
@@ -82,13 +83,13 @@ export const structuredBlockers = (c: TemplateContentDto, platform: PlatformPart
   const emptyPlatform = PLATFORM_FIELDS.filter((f) => platform[f.key].trim() === '').map((f) => f.label.toLowerCase());
   const special = c.articles.filter((a) => a.isSpecialTerms).length;
   return [
-    ...(c.header.title.trim() === '' ? ['Contract title is empty.'] : []),
-    ...(c.articles.length === 0 ? ['Add at least one article.'] : []),
-    ...(special !== 1 ? ['Mark exactly one article as "Special terms".'] : []),
-    ...(c.articles.some((a) => a.title.trim() === '') ? ['Every article needs a title.'] : []),
-    ...(missing.length ? [`Missing fields: ${missing.join(', ')}.`] : []),
-    ...(unknown.length ? [`Unknown fields: ${unknown.map((k) => `{{${k}}}`).join(', ')}.`] : []),
-    ...(emptyPlatform.length ? [`Party A is incomplete: ${emptyPlatform.join(', ')}.`] : []),
+    ...(c.header.title.trim() === '' ? [tr('Contract title is empty.')] : []),
+    ...(c.articles.length === 0 ? [tr('Add at least one article.')] : []),
+    ...(special !== 1 ? [tr('Mark exactly one article as "Special terms".')] : []),
+    ...(c.articles.some((a) => a.title.trim() === '') ? [tr('Every article needs a title.')] : []),
+    ...(missing.length ? [tr('Missing fields: {0}.', missing.join(', '))] : []),
+    ...(unknown.length ? [tr('Unknown fields: {0}.', unknown.map((k) => `{{${k}}}`).join(', '))] : []),
+    ...(emptyPlatform.length ? [tr('Party A is incomplete: {0}.', emptyPlatform.join(', '))] : []),
   ];
 };
 
@@ -102,12 +103,12 @@ export const cleanContent = (c: TemplateContentDto): TemplateContentDto => ({
 
 /** Cú pháp markup (khớp HtmlContractRenderer) – chỉ dùng cho mẫu cũ trong phần Advanced. */
 export const MARKUP_HELP: Array<{ syntax: string; meaning: string }> = [
-  { syntax: '# Title', meaning: 'Document title' },
-  { syntax: '## ĐIỀU 1. …', meaning: 'Article heading' },
-  { syntax: '1.1. Text', meaning: 'Clause (indented)' },
-  { syntax: '^ Text / ~ Text / - Text', meaning: 'Centred / italic / bullet' },
-  { syntax: '|| Label: || Value', meaning: 'Two-column info row' },
-  { syntax: '!! Left !! Right', meaning: 'Header / signature block' },
-  { syntax: '#| Col | Col  then  | a | b', meaning: 'Bordered table' },
-  { syntax: '--- / **bold** / {{Key}} alone', meaning: 'Page break / bold / multi-line block' },
+  { syntax: '# Title', meaning: tr('Document title') },
+  { syntax: '## ĐIỀU 1. …', meaning: tr('Article heading') },
+  { syntax: '1.1. Text', meaning: tr('Clause (indented)') },
+  { syntax: '^ Text / ~ Text / - Text', meaning: tr('Centred / italic / bullet') },
+  { syntax: '|| Label: || Value', meaning: tr('Two-column info row') },
+  { syntax: '!! Left !! Right', meaning: tr('Header / signature block') },
+  { syntax: '#| Col | Col  then  | a | b', meaning: tr('Bordered table') },
+  { syntax: '--- / **bold** / {{Key}} alone', meaning: tr('Page break / bold / multi-line block') },
 ];

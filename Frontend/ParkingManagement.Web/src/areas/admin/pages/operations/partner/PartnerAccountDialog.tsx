@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { adminPartnerOnboardingApi } from '@/api/adminPartnerOnboardingApi';
 import type { PartnerApplicationDetailDto } from '@/types/adminPartnerOnboarding';
 import { AdminDialog, DialogSummary } from '../../../components/AdminDialog';
@@ -42,7 +43,7 @@ export const IssueAccountDialog: React.FC<IssueAccountDialogProps> = ({ app, onC
         bank: { bin: bin.trim(), name: bankName.trim(), accountNumber: accountNumber.trim(), accountName: accountName.trim() },
         rowVersion: opened.rowVersion,
       });
-      onDone('Owner account issued');
+      onDone(tr('Owner account issued'));
       onClose();
     } catch (err: unknown) {
       setApiError(err instanceof Error ? err.message : String(err));
@@ -55,24 +56,24 @@ export const IssueAccountDialog: React.FC<IssueAccountDialogProps> = ({ app, onC
     <AdminDialog
       open
       size={640}
-      title="Create owner account"
-      description="The owner account is created and the activation link is emailed. Each lot gets its own contract after its KYB is approved."
-      confirmLabel="Create owner account"
+      title={tr('Create owner account')}
+      description={tr('The owner account is created and the activation link is emailed. Each lot gets its own contract after its KYB is approved.')}
+      confirmLabel={tr('Create owner account')}
       onClose={onClose}
       onConfirm={confirm}
       submitting={submitting}
       error={apiError}
     >
-      <DialogSummary title={`${app.code} · ${app.businessName}`} subtitle={`MST ${app.taxCode} · ${app.email}`} />
+      <DialogSummary title={`${app.code} · ${app.businessName}`} subtitle={tr('MST {0} · {1}', app.taxCode, app.email)} />
       {opened.bank && (
         <p className="adm-type-body-regular-12 m-0 text-(--admin-text-secondary)">
-          Pre-filled from the applicant — check it against the legal documents before creating the account.
+          {tr('Pre-filled from the applicant — check it against the legal documents before creating the account.')}
         </p>
       )}
       <div className="grid grid-cols-2 gap-4">
         <div className="col-span-2">
           <SelectField
-            label="Bank"
+            label={tr('Bank')}
             required
             value={otherBank ? 'other' : bin}
             onChange={(value) => {
@@ -81,20 +82,20 @@ export const IssueAccountDialog: React.FC<IssueAccountDialogProps> = ({ app, onC
               setBin(bank?.bin ?? '');
               setBankName(bank?.name ?? '');
             }}
-            options={[...VIETNAM_BANKS.map((b) => ({ value: b.bin, label: b.name })), { value: 'other', label: 'Other bank' }]}
-            placeholder="Select a bank"
-            helper={!otherBank && bin ? `BIN ${bin}` : undefined}
-            error={otherBank ? null : show(errors.bin ? 'Select a bank.' : null)}
+            options={[...VIETNAM_BANKS.map((b) => ({ value: b.bin, label: b.name })), { value: 'other', label: tr('Other bank') }]}
+            placeholder={tr('Select a bank')}
+            helper={!otherBank && bin ? tr('BIN {0}', bin) : undefined}
+            error={otherBank ? null : show(errors.bin ? tr('Select a bank.') : null)}
           />
         </div>
         {otherBank && (
           <>
-            <TextField label="Bank BIN" required value={bin} onChange={setBin} maxLength={6} error={show(errors.bin)} />
-            <TextField label="Bank name" required value={bankName} onChange={setBankName} maxLength={100} error={show(errors.bankName)} />
+            <TextField label={tr('Bank BIN')} required value={bin} onChange={setBin} maxLength={6} error={show(errors.bin)} />
+            <TextField label={tr('Bank name')} required value={bankName} onChange={setBankName} maxLength={100} error={show(errors.bankName)} />
           </>
         )}
-        <TextField label="Account number" required value={accountNumber} onChange={setAccountNumber} maxLength={30} error={show(errors.accountNumber)} />
-        <TextField label="Account name" required value={accountName} onChange={setAccountName} maxLength={200} error={show(errors.accountName)} />
+        <TextField label={tr('Account number')} required value={accountNumber} onChange={setAccountNumber} maxLength={30} error={show(errors.accountNumber)} />
+        <TextField label={tr('Account name')} required value={accountName} onChange={setAccountName} maxLength={200} error={show(errors.accountName)} />
       </div>
     </AdminDialog>
   );

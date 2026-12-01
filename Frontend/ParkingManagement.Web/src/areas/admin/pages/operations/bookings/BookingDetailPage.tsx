@@ -1,4 +1,6 @@
 import React from 'react';
+import { tr } from '@/i18n';
+import { PersonName } from '../../../components/Names';
 import { useParams } from 'react-router-dom';
 import { adminOperationsApi } from '@/api/adminOperationsApi';
 import { BookingStatus } from '@/types/adminEnums';
@@ -18,7 +20,7 @@ const timeline = (b: AdminBookingDetailDto): TimelineEntry[] =>
   b.history.map((h, i) => ({
     key: `${i}-${h.toStatus}`,
     title: humanizeEnum(h.toStatus),
-    meta: [formatDateTimeIct(h.atUtc), h.changedByUserId ? `User #${h.changedByUserId}` : null, h.reason].filter(Boolean).join(' · '),
+    meta: [formatDateTimeIct(h.atUtc), h.reason].filter(Boolean).join(' · '),
     state:
       i < b.history.length - 1
         ? 'done'
@@ -39,13 +41,13 @@ export const BookingDetailPage: React.FC = () => {
   if (!booking) {
     return (
       <>
-        <AdminTitleBar title="Booking" />
+        <AdminTitleBar title={tr('Booking')} />
         <QueryState
           status={query.status}
           error={query.error}
           onRetry={query.refetch}
           bare={false}
-          copy={{ emptyTitle: 'Booking not found', emptyMessage: 'Check the booking code.', errorTitle: 'Could not load the booking', service: 'BookingService' }}
+          copy={{ emptyTitle: tr('Booking not found'), emptyMessage: tr('Check the booking code.'), errorTitle: tr('Could not load the booking'), service: 'BookingService' }}
         />
       </>
     );
@@ -56,54 +58,55 @@ export const BookingDetailPage: React.FC = () => {
     <>
       <AdminTitleBar
         title={booking.code}
-        subtitle={`Status: ${humanizeEnum(booking.status)} · ${booking.parkingLotName} · ${booking.plateNumber}`}
+        subtitle={tr('Status: {0} · {1} · {2}', humanizeEnum(booking.status), booking.parkingLotName, booking.plateNumber)}
       />
       <DetailColumns
         main={
           <>
-            <Panel title="Booking">
+            <Panel title={tr('Booking')}>
               <DetailList>
-                <DetailRow label="Code">{booking.code}</DetailRow>
-                <DetailRow label="Driver">User #{booking.userId}</DetailRow>
-                <DetailRow label="Vehicle">
+                <DetailRow label={tr('Code')}>{booking.code}</DetailRow>
+                <DetailRow label={tr('Driver')}>
+                  <PersonName id={booking.userId} />
+                </DetailRow>
+                <DetailRow label={tr('Vehicle')}>
                   {booking.plateNumber} · {humanizeEnum(booking.vehicleType)}
                 </DetailRow>
-                <DetailRow label="Lot">
-                  {[booking.parkingLotName, booking.zoneId ? `Zone #${booking.zoneId}` : null, booking.slotCode ? `Slot ${booking.slotCode}` : null].filter(Boolean).join(' · ')}
+                <DetailRow label={tr('Lot')}>
+                  {[booking.parkingLotName, booking.slotCode ? tr('Slot {0}', booking.slotCode) : null].filter(Boolean).join(' · ')}
                 </DetailRow>
-                <DetailRow label="Period">
+                <DetailRow label={tr('Period')}>
                   {formatDateTimeIct(booking.startAtUtc)} → {formatDateTimeIct(booking.endAtUtc)}
                 </DetailRow>
-                <DetailRow label="Hold expires">{formatDateTimeIct(booking.holdExpiresAtUtc)}</DetailRow>
-                <DetailRow label="QR token">{booking.qrToken ? '•••• (issued)' : '—'}</DetailRow>
+                <DetailRow label={tr('Hold expires')}>{formatDateTimeIct(booking.holdExpiresAtUtc)}</DetailRow>
+                <DetailRow label={tr('QR token')}>{booking.qrToken ? tr('•••• (issued)') : '—'}</DetailRow>
               </DetailList>
             </Panel>
-            <Panel title="Amounts & price lock" description="Price locked when the booking was made">
+            <Panel title={tr('Amounts & price lock')} description={tr('Price locked when the booking was made')}>
               <DetailList>
-                <DetailRow label="Base amount">{formatVnd(snap?.baseAmount)}</DetailRow>
-                <DetailRow label="Surcharge">{formatVnd(snap?.surchargeAmount)}</DetailRow>
-                <DetailRow label="Discount">
-                  {formatVnd(booking.discountAmount)} · promotion {orEmpty(booking.promotionCode)}
+                <DetailRow label={tr('Base amount')}>{formatVnd(snap?.baseAmount)}</DetailRow>
+                <DetailRow label={tr('Surcharge')}>{formatVnd(snap?.surchargeAmount)}</DetailRow>
+                <DetailRow label={tr('Discount')}>
+                  {formatVnd(booking.discountAmount)}{' '}{tr('· promotion')}{' '}{orEmpty(booking.promotionCode)}
                 </DetailRow>
-                <DetailRow label="Final / total">{formatVnd(booking.totalAmount)}</DetailRow>
-                <DetailRow label="Paid">{formatVnd(booking.paidAmount)}</DetailRow>
-                <DetailRow label="Billing grace period">{snap ? `${snap.billingGracePeriodMinutes} min` : '—'}</DetailRow>
-                <DetailRow label="Rate card">{snap ? `#${snap.rateCardId}` : '—'}</DetailRow>
-              </DetailList>
+                <DetailRow label={tr('Final / total')}>{formatVnd(booking.totalAmount)}</DetailRow>
+                <DetailRow label={tr('Paid')}>{formatVnd(booking.paidAmount)}</DetailRow>
+                <DetailRow label={tr('Billing grace period')}>{snap ? tr('{0} min', snap.billingGracePeriodMinutes) : '—'}</DetailRow>
+                              </DetailList>
             </Panel>
-            <Panel title="Payments" padded={false}>
+            <Panel title={tr('Payments')} padded={false}>
               {payments.status === 'ready' && payments.data ? (
                 <DataTable
                   bare
                   rows={payments.data}
                   rowKey={(r) => r.id}
                   columns={[
-                    { key: 'code', header: 'Payment', render: (r) => <CellMono>{r.code}</CellMono> },
-                    { key: 'method', header: 'Method', render: (r) => <CellText>{humanizeEnum(r.method)}</CellText> },
-                    { key: 'amount', header: 'Amount', render: (r) => <CellAmount>{formatVnd(r.amount)}</CellAmount> },
-                    { key: 'refunded', header: 'Refunded', render: (r) => <CellAmount>{formatVnd(r.refundedAmount)}</CellAmount> },
-                    { key: 'status', header: 'Status', render: (r) => <CellStatus value={r.status} /> },
-                    { key: 'paid', header: 'Paid at', render: (r) => <CellMuted>{formatShortDateTime(r.paidAtUtc)}</CellMuted> },
+                    { key: 'code', header: tr('Payment'), render: (r) => <CellMono>{r.code}</CellMono> },
+                    { key: 'method', header: tr('Method'), render: (r) => <CellText>{humanizeEnum(r.method)}</CellText> },
+                    { key: 'amount', header: tr('Amount'), render: (r) => <CellAmount>{formatVnd(r.amount)}</CellAmount> },
+                    { key: 'refunded', header: tr('Refunded'), render: (r) => <CellAmount>{formatVnd(r.refundedAmount)}</CellAmount> },
+                    { key: 'status', header: tr('Status'), render: (r) => <CellStatus value={r.status} /> },
+                    { key: 'paid', header: tr('Paid at'), render: (r) => <CellMuted>{formatShortDateTime(r.paidAtUtc)}</CellMuted> },
                   ]}
                 />
               ) : (
@@ -111,14 +114,14 @@ export const BookingDetailPage: React.FC = () => {
                   status={payments.status}
                   error={payments.error}
                   onRetry={payments.refetch}
-                  copy={{ emptyTitle: 'No payments', emptyMessage: 'No payment attempts for this booking.', errorTitle: 'Could not load payments', service: 'PaymentService' }}
+                  copy={{ emptyTitle: tr('No payments'), emptyMessage: tr('No payment attempts for this booking.'), errorTitle: tr('Could not load payments'), service: 'PaymentService' }}
                 />
               )}
             </Panel>
           </>
         }
         side={
-          <Panel title="Status timeline">
+          <Panel title={tr('Status timeline')}>
             {booking.history.length > 0 ? <Timeline entries={timeline(booking)} /> : <p className="adm-type-body-regular-12 m-0">—</p>}
           </Panel>
         }

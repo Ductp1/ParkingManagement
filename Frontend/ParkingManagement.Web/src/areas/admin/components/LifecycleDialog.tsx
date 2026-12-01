@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { AdminDialog } from './AdminDialog';
 import { TextAreaField, TextField } from './FormFields';
 
@@ -36,7 +37,7 @@ export const LifecycleDialog: React.FC<LifecycleDialogProps> = ({
   cancelLabel,
   destructive,
   children,
-  reasonLabel = 'Reason',
+  reasonLabel = tr('Reason'),
   reasonPlaceholder,
   reasonHelper,
   typeToConfirm,
@@ -51,9 +52,9 @@ export const LifecycleDialog: React.FC<LifecycleDialogProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  const reasonError = reason.trim() === '' ? 'A reason is required.' : null;
+  const reasonError = reason.trim() === '' ? tr('A reason is required.') : null;
   const typedError =
-    typeToConfirm && typed.trim().toLowerCase() !== typeToConfirm.expected.trim().toLowerCase() ? `Type ${typeToConfirm.expected} exactly to confirm.` : null;
+    typeToConfirm && typed.trim().toLowerCase() !== typeToConfirm.expected.trim().toLowerCase() ? tr('Type {0} exactly to confirm.', typeToConfirm.expected) : null;
 
   const reset = () => {
     setReason('');

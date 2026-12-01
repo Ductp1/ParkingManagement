@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { adminUsersApi } from '@/api/adminUsersApi';
 import type { AdminUserDto, SanctionDto, UserLifecycleResultDto } from '@/types/adminUsers';
 import { ActionDialog } from '../../../components/ActionDialog';
@@ -11,7 +12,7 @@ import { formatDate, localInputToUtcIso } from '../../../utils/format';
 
 const Summary: React.FC<{ user: AdminUserDto }> = ({ user }) => (
   <DialogSummary
-    title={`${user.fullName}${user.ownerProfile ? ` · Owner #${user.ownerProfile.id}` : ''}`}
+    title={`${user.fullName}${user.ownerProfile ? ` · ${user.ownerProfile.businessName}` : ''}`}
     subtitle={user.ownerProfile?.businessName}
   />
 );
@@ -31,7 +32,7 @@ export const LockOwnerDialog: React.FC<DialogProps & { onDone: () => void }> = (
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  const reasonError = reason.trim() === '' ? 'A reason is required.' : null;
+  const reasonError = reason.trim() === '' ? tr('A reason is required.') : null;
 
   const close = () => {
     setReason('');
@@ -45,7 +46,7 @@ export const LockOwnerDialog: React.FC<DialogProps & { onDone: () => void }> = (
   const confirm = async () => {
     setSubmitted(true);
     const untilIso = localInputToUtcIso(until);
-    const pastError = untilIso && new Date(untilIso).getTime() <= Date.now() ? 'Must be after the current time.' : null;
+    const pastError = untilIso && new Date(untilIso).getTime() <= Date.now() ? tr('Must be after the current time.') : null;
     setUntilError(pastError);
     if (reasonError || pastError || !user.ownerProfile) return;
     setSubmitting(true);
@@ -64,37 +65,37 @@ export const LockOwnerDialog: React.FC<DialogProps & { onDone: () => void }> = (
   return (
     <AdminDialog
       open={open}
-      title="Lock owner"
-      description="Records a sanction, locks the account, signs the user out everywhere and notifies the owner."
+      title={tr('Lock owner')}
+      description={tr('Records a sanction, locks the account, signs the user out everywhere and notifies the owner.')}
       onClose={close}
       onConfirm={confirm}
-      confirmLabel="Lock owner"
+      confirmLabel={tr('Lock owner')}
       destructive
       submitting={submitting}
       error={apiError}
     >
       <Summary user={user} />
       <TextAreaField
-        label="Reason"
+        label={tr('Reason')}
         required
         value={reason}
         onChange={setReason}
         maxLength={1000}
-        placeholder="Why is this owner locked (SLA violation, fraud, fake licence…)?"
+        placeholder={tr('Why is this owner locked (SLA violation, fraud, fake licence…)?')}
         error={submitted ? reasonError : null}
       />
       <DateTimeField
-        label="Locked until"
+        label={tr('Locked until')}
         value={until}
         onChange={(v) => {
           setUntil(v);
           setUntilError(null);
         }}
-        helper="Empty = no end date → Permanent ban; with a date → Temporary suspension."
+        helper={tr('Empty = no end date → Permanent ban; with a date → Temporary suspension.')}
         error={untilError}
       />
       <p className="adm-type-body-regular-12 m-0 text-(--admin-text-secondary)">
-        The reason is saved to the sanction history and audit log and cannot be edited.
+        {tr('The reason is saved to the sanction history and audit log and cannot be edited.')}
       </p>
     </AdminDialog>
   );
@@ -110,15 +111,15 @@ export const UnlockOwnerDialog: React.FC<DialogProps & { activeLock: SanctionDto
 }) => (
   <ActionDialog
     open={open}
-    title="Unlock owner"
-    description="Revokes the latest owner-level lock and unlocks the account. Lot-level sanctions are not touched."
-    confirmLabel="Unlock owner"
+    title={tr('Unlock owner')}
+    description={tr('Revokes the latest owner-level lock and unlocks the account. Lot-level sanctions are not touched.')}
+    confirmLabel={tr('Unlock owner')}
     field={{
-      label: 'Reason',
+      label: tr('Reason'),
       required: true,
-      requiredMessage: 'A reason is required.',
-      placeholder: 'Why is this owner unlocked?',
-      helper: 'Stored in the audit log only.',
+      requiredMessage: tr('A reason is required.'),
+      placeholder: tr('Why is this owner unlocked?'),
+      helper: tr('Stored in the audit log only.'),
       maxLength: 1000,
     }}
     onClose={onClose}
@@ -131,7 +132,7 @@ export const UnlockOwnerDialog: React.FC<DialogProps & { activeLock: SanctionDto
     <Summary user={user} />
     {activeLock && (
       <Banner tone="warning">
-        Active lock: Sanction #{activeLock.id} · {humanizeEnum(activeLock.level)} since {formatDate(activeLock.startsAtUtc)} · “{activeLock.reason}”.
+        {tr('Active lock:')}{' '}{humanizeEnum(activeLock.level)}{' '}{tr('since')}{' '}{formatDate(activeLock.startsAtUtc)} · “{activeLock.reason}”.
       </Banner>
     )}
   </ActionDialog>
@@ -144,18 +145,18 @@ export const SuspendUserDialog: React.FC<DialogProps & { onDone: (result: UserLi
   const [until, setUntil] = useState('');
   const [openedAt] = useState(() => Date.now());   // render phải thuần; server kiểm tra lại thời hạn
   const untilIso = localInputToUtcIso(until);
-  const untilError = untilIso && new Date(untilIso).getTime() <= openedAt ? 'Must be after the current time.' : null;
+  const untilError = untilIso && new Date(untilIso).getTime() <= openedAt ? tr('Must be after the current time.') : null;
   return (
     <LifecycleDialog
       open={open}
-      title="Suspend user"
-      description="Signs the user out everywhere and blocks sign-in until the account is reactivated."
-      confirmLabel="Suspend user"
+      title={tr('Suspend user')}
+      description={tr('Signs the user out everywhere and blocks sign-in until the account is reactivated.')}
+      confirmLabel={tr('Suspend user')}
       destructive
       reasonPlaceholder="Why is this user suspended?"
-      reasonHelper="Saved to the audit log and shown to other admins."
+      reasonHelper={tr('Saved to the audit log and shown to other admins.')}
       extraFields={
-        <DateTimeField label="Suspended until" value={until} onChange={setUntil} helper="Empty = indefinitely. With a date, the account reopens by itself." error={untilError} />
+        <DateTimeField label={tr('Suspended until')} value={until} onChange={setUntil} helper={tr('Empty = indefinitely. With a date, the account reopens by itself.')} error={untilError} />
       }
       extraError={untilError}
       onClose={() => {
@@ -175,15 +176,15 @@ export const SuspendUserDialog: React.FC<DialogProps & { onDone: (result: UserLi
 export const ReactivateUserDialog: React.FC<DialogProps & { onDone: (result: UserLifecycleResultDto) => void }> = ({ open, user, onClose, onDone }) => (
   <LifecycleDialog
     open={open}
-    title="Reactivate user"
-    description="The user can sign in again."
-    confirmLabel="Reactivate user"
+    title={tr('Reactivate user')}
+    description={tr('The user can sign in again.')}
+    confirmLabel={tr('Reactivate user')}
     reasonPlaceholder="Why is this user reactivated?"
     onClose={onClose}
     onSubmit={async (reason) => onDone(await adminUsersApi.reactivateUser(user.id, { reason, rowVersion: user.rowVersion ?? null }))}
   >
     <Summary user={user} />
-    {user.lockReason && <Banner tone="warning">Suspended because: “{user.lockReason}”.</Banner>}
+    {user.lockReason && <Banner tone="warning">{tr('Suspended because: “')}{user.lockReason}”.</Banner>}
   </LifecycleDialog>
 );
 
@@ -191,12 +192,12 @@ export const ReactivateUserDialog: React.FC<DialogProps & { onDone: (result: Use
 export const DeleteUserDialog: React.FC<DialogProps & { onDone: (result: UserLifecycleResultDto) => void }> = ({ open, user, onClose, onDone }) => (
   <LifecycleDialog
     open={open}
-    title="Delete user"
-    description="Anonymizes the account: name, email, phone and KYC are removed and the email can be registered again. This cannot be undone."
-    confirmLabel="Delete user"
+    title={tr('Delete user')}
+    description={tr('Anonymizes the account: name, email, phone and KYC are removed and the email can be registered again. This cannot be undone.')}
+    confirmLabel={tr('Delete user')}
     destructive
     reasonPlaceholder="Why is this user deleted?"
-    typeToConfirm={{ label: 'Type the user’s email to confirm', expected: user.email ?? '' }}
+    typeToConfirm={{ label: tr('Type the user’s email to confirm'), expected: user.email ?? '' }}
     onClose={onClose}
     onSubmit={async (reason) =>
       onDone(await adminUsersApi.deleteUser(user.id, { reason, confirmEmail: user.email ?? '', rowVersion: user.rowVersion ?? null }))
@@ -204,7 +205,7 @@ export const DeleteUserDialog: React.FC<DialogProps & { onDone: (result: UserLif
   >
     <Summary user={user} />
     <Banner tone="warning">
-      Refused while the user still has open bookings, signed lot contracts, unpaid settlements or active sanctions. Suspend the user instead.
+      {tr('Refused while the user still has open bookings, signed lot contracts, unpaid settlements or active sanctions. Suspend the user instead.')}
     </Banner>
   </LifecycleDialog>
 );

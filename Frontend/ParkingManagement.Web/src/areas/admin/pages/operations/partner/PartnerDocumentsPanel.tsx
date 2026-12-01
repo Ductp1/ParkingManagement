@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { tr } from '@/i18n';
 import { adminPartnerOnboardingApi } from '@/api/adminPartnerOnboardingApi';
 import type { PartnerDocumentDto } from '@/types/adminPartnerOnboarding';
 import { AdminButton } from '../../../components/AdminButton';
@@ -9,10 +10,10 @@ import { useAdminQuery } from '../../../hooks/useAdminQuery';
 import { formatDateTimeIct } from '../../../utils/format';
 
 const TYPE_LABEL: Record<string, string> = {
-  BusinessLicense: 'Business registration',
-  RepresentativeId: 'Representative ID',
-  LotLegalProof: 'Lot land / lease proof',
-  Other: 'Other',
+  BusinessLicense: tr('Business registration'),
+  RepresentativeId: tr('Representative ID'),
+  LotLegalProof: tr('Lot land / lease proof'),
+  Other: tr('Other'),
 };
 
 const sizeText = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -53,7 +54,7 @@ export const PartnerDocumentsPanel: React.FC<{ applicationId: number }> = ({ app
       replaceUrl(url);
       setPreview({ documentId: doc.id, url, contentType: doc.contentType, fileName: doc.originalFileName });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open the document.');
+      setError(err instanceof Error ? err.message : tr('Could not open the document.'));
     } finally {
       setLoadingId(null);
     }
@@ -65,23 +66,23 @@ export const PartnerDocumentsPanel: React.FC<{ applicationId: number }> = ({ app
   };
 
   const columns: DataTableColumn<PartnerDocumentDto>[] = [
-    { key: 'type', header: 'Document', render: (d) => <CellTwoLine primary={TYPE_LABEL[d.documentType] ?? d.documentType} secondary={d.originalFileName} /> },
-    { key: 'size', header: 'Size', width: 90, render: (d) => <CellText>{sizeText(d.sizeBytes)}</CellText> },
-    { key: 'uploaded', header: 'Uploaded', width: 160, render: (d) => <CellText>{formatDateTimeIct(d.uploadedAtUtc)}</CellText> },
+    { key: 'type', header: tr('Document'), render: (d) => <CellTwoLine primary={TYPE_LABEL[d.documentType] ?? d.documentType} secondary={d.originalFileName} /> },
+    { key: 'size', header: tr('Size'), width: 90, render: (d) => <CellText>{sizeText(d.sizeBytes)}</CellText> },
+    { key: 'uploaded', header: tr('Uploaded'), width: 160, render: (d) => <CellText>{formatDateTimeIct(d.uploadedAtUtc)}</CellText> },
     {
       key: 'open',
       header: '',
       width: 100,
       render: (d) => (
         <AdminButton variant="secondary" onClick={() => void open(d)} disabled={loadingId !== null}>
-          {loadingId === d.id ? 'Opening…' : preview?.documentId === d.id ? 'Showing' : 'View'}
+          {loadingId === d.id ? tr('Opening…') : preview?.documentId === d.id ? tr('Showing') : tr('View')}
         </AdminButton>
       ),
     },
   ];
 
   return (
-    <Panel title="Legal documents" description="Uploaded by the applicant · visible to Admins only" padded={false}>
+    <Panel title={tr('Legal documents')} description={tr('Uploaded by the applicant · visible to Admins only')} padded={false}>
       <DataTable
         bare
         columns={columns}
@@ -93,9 +94,9 @@ export const PartnerDocumentsPanel: React.FC<{ applicationId: number }> = ({ app
             error={query.error}
             onRetry={query.refetch}
             copy={{
-              emptyTitle: 'No documents',
-              emptyMessage: 'This application has no uploaded legal documents (older or seeded applications).',
-              errorTitle: 'Could not load documents',
+              emptyTitle: tr('No documents'),
+              emptyMessage: tr('This application has no uploaded legal documents (older or seeded applications).'),
+              errorTitle: tr('Could not load documents'),
               service: 'AdminService',
             }}
           />
@@ -112,10 +113,10 @@ export const PartnerDocumentsPanel: React.FC<{ applicationId: number }> = ({ app
             <span className="adm-type-body-strong truncate">{preview.fileName}</span>
             <span className="flex shrink-0 gap-2">
               <a href={preview.url} download={preview.fileName} className="adm-type-link-default text-(--admin-brand-navy-900) hover:underline">
-                Download
+                {tr('Download')}
               </a>
               <AdminButton variant="secondary" onClick={close}>
-                Close
+                {tr('Close')}
               </AdminButton>
             </span>
           </div>
@@ -124,9 +125,9 @@ export const PartnerDocumentsPanel: React.FC<{ applicationId: number }> = ({ app
           ) : (
             <object data={preview.url} type={preview.contentType} className="h-[600px] w-full rounded" aria-label={preview.fileName}>
               <p className="adm-type-body-default">
-                Preview not supported in this browser —{' '}
+                {tr('Preview not supported in this browser —')}{' '}
                 <a href={preview.url} download={preview.fileName}>
-                  download the file
+                  {tr('download the file')}
                 </a>
                 .
               </p>

@@ -490,6 +490,18 @@ export const MainNavbar: React.FC = () => {
             )}
           </div>
 
+          {user && (
+            <NavLink
+              to="/help"
+              title="Hướng dẫn sử dụng"
+              aria-label="Hướng dẫn sử dụng"
+              className="flex items-center gap-1 rounded-xl p-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <span className="material-symbols-outlined text-[20px]">help</span>
+              <span className="hidden lg:inline">Hướng dẫn</span>
+            </NavLink>
+          )}
+
           {/* User Profile Dropdown: Gọn gàng, sạch bóng, có liên kết KYC & Logout */}
           <div className="relative">
             <button

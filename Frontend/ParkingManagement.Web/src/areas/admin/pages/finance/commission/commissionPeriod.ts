@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 /**
  * US-079: kỳ báo cáo của trang Hoa hồng – tính theo ngày Việt Nam (ICT, UTC+7, không có giờ mùa hè).
  * URL: ?period=month|prev-month|7d|custom&from=YYYY-MM-DD&to=YYYY-MM-DD (from / to là ngày ICT, to BAO GỒM).
@@ -7,10 +8,10 @@
 export type CommissionPeriod = 'month' | 'prev-month' | '7d' | 'custom';
 
 export const PERIOD_OPTIONS: Array<{ value: CommissionPeriod; label: string }> = [
-  { value: 'month', label: 'This month' },
-  { value: 'prev-month', label: 'Last month' },
-  { value: '7d', label: 'Last 7 days' },
-  { value: 'custom', label: 'Custom' },
+  { value: 'month', label: tr('This month') },
+  { value: 'prev-month', label: tr('Last month') },
+  { value: '7d', label: tr('Last 7 days') },
+  { value: 'custom', label: tr('Custom') },
 ];
 
 /** Giới hạn của PaymentService (GetAdminCommissionSummaryUseCase.MaxRangeDays). */
@@ -82,9 +83,9 @@ export const resolveRange = (periodParam: string, fromParam: string, toParam: st
     case 'custom': {
       const from = toDayNumber(fromParam);
       const to = toDayNumber(toParam);
-      if (from === null || to === null) return { ok: false, period, error: 'Choose a valid start and end date.' };
-      if (from > to) return { ok: false, period, error: 'The start date must be on or before the end date.' };
-      if (to - from + 1 > MAX_RANGE_DAYS) return { ok: false, period, error: `The range can be at most ${MAX_RANGE_DAYS} days.` };
+      if (from === null || to === null) return { ok: false, period, error: tr('Choose a valid start and end date.') };
+      if (from > to) return { ok: false, period, error: tr('The start date must be on or before the end date.') };
+      if (to - from + 1 > MAX_RANGE_DAYS) return { ok: false, period, error: tr('The range can be at most {0} days.', MAX_RANGE_DAYS) };
       return { ok: true, range: build(period, from, to) };
     }
     default:

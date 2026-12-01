@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import type { AdminCommissionDayDto } from '@/types/adminCommission';
 import { formatNumber, formatVnd } from '../../utils/format';
 import { displayDate, displayDayMonth } from '../finance/commission/commissionPeriod';
@@ -16,7 +17,7 @@ export const RevenueDailyChart: React.FC<{ days: AdminCommissionDayDto[] }> = ({
     <figure className="m-0 flex flex-col gap-2">
       <div
         role="img"
-        aria-label={`Gross revenue by day, ${formatNumber(days.length)} days, total ${formatVnd(total)}`}
+        aria-label={tr('Gross revenue by day, {0} days, total {1}', formatNumber(days.length), formatVnd(total))}
         className="flex h-40 items-end gap-px border-b border-(--admin-border-default)"
       >
         {days.map((d) => {
@@ -24,7 +25,7 @@ export const RevenueDailyChart: React.FC<{ days: AdminCommissionDayDto[] }> = ({
           return (
             <div
               key={d.date}
-              title={`${displayDate(d.date)}: ${formatVnd(d.grossAmount)} · ${formatNumber(d.transactionCount)} payments`}
+              title={tr('{0}: {1} · {2} payments', displayDate(d.date), formatVnd(d.grossAmount), formatNumber(d.transactionCount))}
               data-testid="revenue-bar"
               className="flex h-full min-w-0 flex-1 flex-col justify-end"
             >
@@ -43,12 +44,12 @@ export const RevenueDailyChart: React.FC<{ days: AdminCommissionDayDto[] }> = ({
         ))}
       </figcaption>
       <table className="sr-only">
-        <caption>Gross revenue by day</caption>
+        <caption>{tr('Gross revenue by day')}</caption>
         <thead>
           <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Gross revenue</th>
-            <th scope="col">Payments</th>
+            <th scope="col">{tr('Date')}</th>
+            <th scope="col">{tr('Gross revenue')}</th>
+            <th scope="col">{tr('Payments')}</th>
           </tr>
         </thead>
         <tbody>

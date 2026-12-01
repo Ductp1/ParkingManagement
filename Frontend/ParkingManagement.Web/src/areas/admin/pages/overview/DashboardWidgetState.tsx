@@ -1,4 +1,5 @@
 import React, { useContext } from 'react';
+import { tr } from '@/i18n';
 import { Link } from 'react-router-dom';
 import { StateBlock } from '../../components/StateBlock';
 import { CountUpNumber } from '../../components/CountUpNumber';
@@ -15,10 +16,10 @@ const RetryButton: React.FC<{ label: string }> = ({ label }) => {
     <button
       type="button"
       onClick={retry}
-      aria-label={`Retry loading ${label}`}
+      aria-label={tr('Retry loading {0}', label)}
       className="adm-type-link-small adm-tr-colors rounded-[2px] px-1 text-(--admin-brand-navy-900) underline-offset-2 hover:underline"
     >
-      Retry
+      {tr('Retry')}
     </button>
   );
 };
@@ -26,21 +27,21 @@ const RetryButton: React.FC<{ label: string }> = ({ label }) => {
 /** Ghi chú cho widget nguồn lỗi: "Couldn't load" (màu lỗi) + "Retry". Widget chưa có nguồn đã bị ẩn trước khi tới đây. */
 export const WidgetUnavailableNote: React.FC<{ widget: DashboardWidget<unknown>; label: string }> = ({ widget, label }) => (
   <span className="adm-motion-fade flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" data-widget-state={widget.reason ?? 'unavailable'}>
-    <span className="adm-type-body-small text-(--admin-status-danger)">Couldn&apos;t load</span>
+    <span className="adm-type-body-small text-(--admin-status-danger)">{tr('Couldn\'t load')}</span>
     <RetryButton label={label} />
   </span>
 );
 
 /** "Updated 14:02" theo giờ ICT của số liệu (AsOfUtc của nguồn). */
 export const AsOfNote: React.FC<{ asOfUtc: string | null }> = ({ asOfUtc }) =>
-  asOfUtc ? <span className="adm-type-body-small text-(--admin-text-secondary)">Updated {formatClockIct(asOfUtc)}</span> : null;
+  asOfUtc ? <span className="adm-type-body-small text-(--admin-text-secondary)">{tr('Updated')}{' '}{formatClockIct(asOfUtc)}</span> : null;
 
 /** Thân bảng / panel khi nguồn lỗi: ErrorState + Retry (không vẽ dữ liệu mẫu, không hiện 0). */
 export const WidgetTablePlaceholder: React.FC<{ widget: DashboardWidget<unknown>; label: string }> = ({ widget, label }) => {
   const retry = useContext(DashboardRetryContext);
   return (
     <div data-widget-state={widget.reason ?? 'unavailable'}>
-      <StateBlock type="error" bare title={`Couldn't load ${label.toLowerCase()}`} message="The data source did not respond. Try again." onRetry={retry} />
+      <StateBlock type="error" bare title={tr('Couldn\'t load {0}', label.toLowerCase())} message={tr('The data source did not respond. Try again.')} onRetry={retry} />
     </div>
   );
 };
@@ -70,7 +71,7 @@ export const KpiWidget = <T,>({ label, widget, count, format = formatNumber, det
           <AsOfNote asOfUtc={widget.asOfUtc} />
           {to && (
             <Link to={to} className="adm-type-link-small text-(--admin-brand-navy-900) hover:underline focus-visible:outline-2 focus-visible:outline-(--admin-brand-navy-900)">
-              View details →
+              {tr('View details →')}
             </Link>
           )}
         </span>

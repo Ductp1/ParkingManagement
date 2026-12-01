@@ -13,6 +13,7 @@ import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { ProtectedRoute } from './ProtectedRoute';
+import { HelpPage } from '@/areas/help/HelpPage';
 import { VehiclesPage } from '@/areas/driver/pages/VehiclesPage';
 import { LotDetailPage } from '@/areas/driver/pages/LotDetailPage';
 import { OwnerHomePage } from '@/areas/owner/pages/OwnerHomePage';
@@ -53,6 +54,7 @@ export const AppRoutes: React.FC = () => {
       <Route path="/payment/callback" element={<PaymentResultPage />} />
       <Route element={<AppLayout />}>
         <Route element={<ProtectedRoute />}>
+          <Route path="/help" element={<HelpPage />} />
           <Route path="/account" element={<AccountLayout />}>
             <Route index element={<Navigate to="profile" replace />} />
             <Route path="profile" element={<ProfilePage />} />

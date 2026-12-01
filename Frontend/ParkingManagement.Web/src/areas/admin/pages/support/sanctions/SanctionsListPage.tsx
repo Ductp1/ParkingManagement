@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { OwnerName } from '../../../components/Names';
 import { adminSanctionsApi } from '@/api/adminSanctionsApi';
 import { SanctionLevel, SanctionStatus } from '@/types/adminEnums';
 import type { SanctionListQuery, SanctionSummaryDto } from '@/types/adminSanctions';
@@ -15,21 +17,22 @@ import { DEFAULT_PAGE_SIZE, useListParams } from '../../../hooks/useListParams';
 import { formatDateTime, formatNumber, formatVnd } from '../../../utils/format';
 import { IssueSanctionDialog } from './IssueSanctionDialog';
 import { SanctionDetailDrawer } from './SanctionDetailDrawer';
+import { useLotOptions } from '../../../hooks/useLotOptions';
 import { SYNC_TARGETS, ictDayStartUtc, levelLabel, levelTone, positiveInt, scopeText } from './sanctionFormat';
 
 const STATUS_OPTIONS = [
-  { value: '', label: 'All' },
-  { value: SanctionStatus.Active, label: 'Active' },
-  { value: SanctionStatus.Expired, label: 'Expired' },
-  { value: SanctionStatus.Revoked, label: 'Revoked' },
+  { value: '', label: tr('All') },
+  { value: SanctionStatus.Active, label: tr('Active') },
+  { value: SanctionStatus.Expired, label: tr('Expired') },
+  { value: SanctionStatus.Revoked, label: tr('Revoked') },
 ];
 
 const LEVEL_FILTERS = [
-  { value: '', label: 'Any' },
-  { value: SanctionLevel.Warning, label: 'L1 · Warning' },
-  { value: SanctionLevel.RankingPenalty, label: 'L2 · Ranking penalty' },
-  { value: SanctionLevel.TemporarySuspension, label: 'L3 · Suspension / lock' },
-  { value: SanctionLevel.PermanentBan, label: 'L4 · Termination' },
+  { value: '', label: tr('Any') },
+  { value: SanctionLevel.Warning, label: tr('L1 · Warning') },
+  { value: SanctionLevel.RankingPenalty, label: tr('L2 · Ranking penalty') },
+  { value: SanctionLevel.TemporarySuspension, label: tr('L3 · Suspension / lock') },
+  { value: SanctionLevel.PermanentBan, label: tr('L4 · Termination') },
 ];
 
 const isStatus = (v: string) => (Object.values(SanctionStatus) as string[]).includes(v);
@@ -41,7 +44,7 @@ const DayBox: React.FC<{ label: string; value: string; onChange: (value: string)
     <span className="adm-type-body-regular-12">{label}</span>
     <input
       type="date"
-      aria-label={`Issued ${label.toLowerCase()} (ICT)`}
+      aria-label={tr('Issued {0} (ICT)', label.toLowerCase())}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className="adm-type-body-regular-12 bg-transparent text-(--admin-text-primary) outline-none"
@@ -67,31 +70,31 @@ const SyncCell: React.FC<{ row: SanctionSummaryDto }> = ({ row }) => {
 
 const deadlines = (r: SanctionSummaryDto) => (
   <CellTwoLine
-    primary={r.correctionDueAtUtc ? `Fix by ${formatDateTime(r.correctionDueAtUtc)}` : '—'}
-    secondary={r.appealDeadlineUtc ? `Appeal by ${formatDateTime(r.appealDeadlineUtc)}` : undefined}
+    primary={r.correctionDueAtUtc ? tr('Fix by {0}', formatDateTime(r.correctionDueAtUtc)) : '—'}
+    secondary={r.appealDeadlineUtc ? tr('Appeal by {0}', formatDateTime(r.appealDeadlineUtc)) : undefined}
   />
 );
 
-const columns: DataTableColumn<SanctionSummaryDto>[] = [
+const buildColumns = (lotName: (id: number) => string | undefined): DataTableColumn<SanctionSummaryDto>[] => [
   { key: 'id', header: '#', width: 56, render: (r) => <CellMono>{r.id}</CellMono> },
-  { key: 'scope', header: 'Owner / scope', width: 130, render: (r) => <CellTwoLine primary={`Owner #${r.ownerProfileId}`} secondary={scopeText(r)} /> },
+  { key: 'scope', header: tr('Owner / scope'), width: 130, render: (r) => <CellTwoLine primary={<OwnerName id={r.ownerProfileId} />} secondary={scopeText(r, lotName(r.parkingLotId ?? 0))} /> },
   {
     key: 'level',
-    header: 'Level',
+    header: tr('Level'),
     width: 190,
     render: (r) => <StatusIndicator label={levelLabel(r.level, r.parkingLotId)} tone={levelTone(r.level)} />,
   },
-  { key: 'reason', header: 'Reason', render: (r) => <CellText>{r.reason}</CellText> },
+  { key: 'reason', header: tr('Reason'), render: (r) => <CellText>{r.reason}</CellText> },
   {
     key: 'period',
-    header: 'Period (ICT)',
+    header: tr('Period (ICT)'),
     width: 150,
-    render: (r) => <CellTwoLine primary={formatDateTime(r.startsAtUtc)} secondary={r.endsAtUtc ? `→ ${formatDateTime(r.endsAtUtc)}` : '→ no end'} />,
+    render: (r) => <CellTwoLine primary={formatDateTime(r.startsAtUtc)} secondary={r.endsAtUtc ? `→ ${formatDateTime(r.endsAtUtc)}` : tr('→ no end')} />,
   },
-  { key: 'deadlines', header: 'Deadlines', width: 170, render: deadlines },
-  { key: 'penalty', header: 'Penalty', width: 110, align: 'right', render: (r) => <CellText>{r.penaltyAmount === null ? '—' : formatVnd(r.penaltyAmount)}</CellText> },
-  { key: 'sync', header: 'Sync', width: 140, render: (r) => <SyncCell row={r} /> },
-  { key: 'status', header: 'Status', width: 90, render: (r) => <StatusIndicator value={r.status} /> },
+  { key: 'deadlines', header: tr('Deadlines'), width: 170, render: deadlines },
+  { key: 'penalty', header: tr('Penalty'), width: 110, align: 'right', render: (r) => <CellText>{r.penaltyAmount === null ? '—' : formatVnd(r.penaltyAmount)}</CellText> },
+  { key: 'sync', header: tr('Sync'), width: 140, render: (r) => <SyncCell row={r} /> },
+  { key: 'status', header: tr('Status'), width: 90, render: (r) => <StatusIndicator value={r.status} /> },
 ];
 
 /**
@@ -123,6 +126,8 @@ export const SanctionsListPage: React.FC = () => {
   const selectedId = positiveInt(params.get('sanction'));
   const select = (id: number | null) => params.set({ sanction: id, page: page <= 1 ? null : page });
 
+  const { byId } = useLotOptions();
+  const lotName = (id: number) => byId(id)?.name;
   const stats = useAdminQuery(() => adminSanctionsApi.stats(), [version]);
   const query = useAdminQuery(
     () => adminSanctionsApi.list(filter, page, DEFAULT_PAGE_SIZE),
@@ -137,7 +142,7 @@ export const SanctionsListPage: React.FC = () => {
       data-testid={`kpi-${label}`}
       onClick={onClick}
       disabled={!onClick}
-      aria-label={`${label}: ${value ?? 'loading'}`}
+      aria-label={`${label}: ${value ?? tr('loading')}`}
       className="flex min-w-[150px] flex-1 cursor-pointer border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-(--admin-brand-navy-900) disabled:cursor-default"
     >
       <KpiTile label={label} value={formatNumber(value)} loading={stats.status === 'loading'} count={{ value, format: formatNumber }} delta={note} />
@@ -146,50 +151,50 @@ export const SanctionsListPage: React.FC = () => {
 
   return (
     <ListScreen
-      title="Sanctions"
-      subtitle={query.data ? `${formatNumber(query.data.totalCount)} sanctions · SLA 4 levels · newest first` : 'SLA sanctions on owners / lots · 4 levels'}
+      title={tr('Sanctions')}
+      subtitle={query.data ? tr('{0} sanctions · newest first', formatNumber(query.data.totalCount)) : tr('Sanctions on owners and lots')}
       actions={
         <AdminButton variant="onNavy" icon="plus" onClick={() => setIssueOpen(true)}>
-          Issue sanction
+          {tr('Issue sanction')}
         </AdminButton>
       }
       top={
         <KpiStrip>
-          {kpi('Active', s?.activeTotal, 'In effect now', () => params.set({ status: SanctionStatus.Active, level: null }))}
-          {kpi('L1 Warning', s?.warning, undefined, () => params.set({ status: SanctionStatus.Active, level: SanctionLevel.Warning }))}
-          {kpi('L2 Ranking', s?.rankingPenalty, undefined, () => params.set({ status: SanctionStatus.Active, level: SanctionLevel.RankingPenalty }))}
-          {kpi('L3 Suspension', s?.temporarySuspension, undefined, () =>
+          {kpi(tr('Active'), s?.activeTotal, tr('In effect now'), () => params.set({ status: SanctionStatus.Active, level: null }))}
+          {kpi(tr('L1 Warning'), s?.warning, undefined, () => params.set({ status: SanctionStatus.Active, level: SanctionLevel.Warning }))}
+          {kpi(tr('L2 Ranking'), s?.rankingPenalty, undefined, () => params.set({ status: SanctionStatus.Active, level: SanctionLevel.RankingPenalty }))}
+          {kpi(tr('L3 Suspension'), s?.temporarySuspension, undefined, () =>
             params.set({ status: SanctionStatus.Active, level: SanctionLevel.TemporarySuspension })
           )}
-          {kpi('L4 Termination', s?.permanentBan, undefined, () => params.set({ status: SanctionStatus.Active, level: SanctionLevel.PermanentBan }))}
-          {kpi('Sync failed', s?.syncFailed, s ? `${formatNumber(s.syncPending)} pending` : undefined, () => params.set({ syncFailed: 'true' }))}
-          {kpi('Ending ≤ 7 days', s?.endingWithin7Days)}
+          {kpi(tr('L4 Termination'), s?.permanentBan, undefined, () => params.set({ status: SanctionStatus.Active, level: SanctionLevel.PermanentBan }))}
+          {kpi(tr('Sync failed'), s?.syncFailed, s ? tr('{0} pending', formatNumber(s.syncPending)) : undefined, () => params.set({ syncFailed: 'true' }))}
+          {kpi(tr('Ending ≤ 7 days'), s?.endingWithin7Days)}
         </KpiStrip>
       }
       filters={
         <FilterColumn>
-          <FilterPanel title="Status" value={status} onChange={(v) => params.set({ status: v || null })} options={STATUS_OPTIONS} />
-          <FilterPanel title="Level" value={level} onChange={(v) => params.set({ level: v || null })} options={LEVEL_FILTERS} />
+          <FilterPanel title={tr('Status')} value={status} onChange={(v) => params.set({ status: v || null })} options={STATUS_OPTIONS} />
+          <FilterPanel title={tr('Level')} value={level} onChange={(v) => params.set({ level: v || null })} options={LEVEL_FILTERS} />
         </FilterColumn>
       }
       toolbar={
         <ToolbarRow>
-          <SearchBox placeholder="Search #id, owner, lot, reason…" width={300} value={params.get('q')} onSearch={(q) => params.set({ q: q || null })} />
-          <DayBox label="From" value={fromDay} onChange={(v) => params.set({ from: v || null })} />
-          <DayBox label="To" value={toDay} onChange={(v) => params.set({ to: v || null })} />
+          <SearchBox placeholder={tr('Search #id, owner, lot, reason…')} width={300} value={params.get('q')} onSearch={(q) => params.set({ q: q || null })} />
+          <DayBox label={tr('From')} value={fromDay} onChange={(v) => params.set({ from: v || null })} />
+          <DayBox label={tr('To')} value={toDay} onChange={(v) => params.set({ to: v || null })} />
           {filter.ownerProfileId !== null && (
-            <AdminButton variant="secondary" onClick={() => params.set({ ownerProfileId: null })} aria-label="Remove owner filter">
-              Owner #{filter.ownerProfileId} ✕
+            <AdminButton variant="secondary" onClick={() => params.set({ ownerProfileId: null })} aria-label={tr('Remove owner filter')}>
+              <OwnerName id={filter.ownerProfileId} /> ✕
             </AdminButton>
           )}
           {filter.parkingLotId !== null && (
-            <AdminButton variant="secondary" onClick={() => params.set({ parkingLotId: null })} aria-label="Remove lot filter">
-              Lot #{filter.parkingLotId} ✕
+            <AdminButton variant="secondary" onClick={() => params.set({ parkingLotId: null })} aria-label={tr('Remove lot filter')}>
+              {lotName(filter.parkingLotId ?? 0) ?? tr('Lot {0}', filter.parkingLotId)} ✕
             </AdminButton>
           )}
           {filter.syncFailed && (
-            <AdminButton variant="secondary" onClick={() => params.set({ syncFailed: null })} aria-label="Remove sync failed filter">
-              Sync failed ✕
+            <AdminButton variant="secondary" onClick={() => params.set({ syncFailed: null })} aria-label={tr('Remove sync failed filter')}>
+              {tr('Sync failed ✕')}
             </AdminButton>
           )}
           {hasFilter && (
@@ -198,7 +203,7 @@ export const SanctionsListPage: React.FC = () => {
               className="adm-motion-fade"
               onClick={() => params.set({ status: null, level: null, ownerProfileId: null, parkingLotId: null, q: null, from: null, to: null, syncFailed: null })}
             >
-              Clear filters
+              {tr('Clear filters')}
             </AdminButton>
           )}
         </ToolbarRow>
@@ -207,7 +212,7 @@ export const SanctionsListPage: React.FC = () => {
       <DataTable
         animateRows
         busy={query.isFetching && query.data !== null}
-        columns={columns}
+        columns={buildColumns(lotName)}
         rows={query.data?.items ?? []}
         rowKey={(r) => r.id}
         selectedKey={selectedId}
@@ -218,9 +223,9 @@ export const SanctionsListPage: React.FC = () => {
             error={query.error}
             onRetry={query.refetch}
             copy={{
-              emptyTitle: 'No sanctions',
-              emptyMessage: hasFilter ? 'No sanction matches these filters.' : 'No sanction has been issued yet.',
-              errorTitle: 'Could not load sanctions',
+              emptyTitle: tr('No sanctions'),
+              emptyMessage: hasFilter ? tr('No sanction matches these filters.') : tr('No sanction has been issued yet.'),
+              errorTitle: tr('Could not load sanctions'),
               service: 'AdminService',
             }}
           />

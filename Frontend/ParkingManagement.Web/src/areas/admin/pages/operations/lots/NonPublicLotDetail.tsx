@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { EmergencyControls } from './EmergencyControls';
 import { Link } from 'react-router-dom';
 import { adminLotsApi } from '@/api/adminLotsApi';
 import type { AdminLotSummaryRow, LotAttributesDto } from '@/types/adminLots';
@@ -34,15 +36,15 @@ const InformationTab: React.FC<{ lot: AdminLotSummaryRow; sanctionsPanel: React.
   return (
     <DetailColumns
       main={
-        <Panel title="Lot information">
+        <Panel title={tr('Lot information')}>
           <DetailList>
-            <DetailRow label="Name">{lot.name}</DetailRow>
-            <DetailRow label="City / district">{area(lot)}</DetailRow>
-            <DetailRow label="Total slots">{formatNumber(lot.totalSlots)}</DetailRow>
-            <DetailRow label="Integration">{humanizeEnum(String(lot.integrationTier))}</DetailRow>
-            {a?.hotlinePhone && <DetailRow label="Hotline">{a.hotlinePhone}</DetailRow>}
-            {a && a.maxHeightCm > 0 && <DetailRow label="Max vehicle height">{`${formatNumber(a.maxHeightCm)} cm`}</DetailRow>}
-            {a?.description && <DetailRow label="Description">{a.description}</DetailRow>}
+            <DetailRow label={tr('Name')}>{lot.name}</DetailRow>
+            <DetailRow label={tr('City / district')}>{area(lot)}</DetailRow>
+            <DetailRow label={tr('Total slots')}>{formatNumber(lot.totalSlots)}</DetailRow>
+            <DetailRow label={tr('Integration')}>{humanizeEnum(String(lot.integrationTier))}</DetailRow>
+            {a?.hotlinePhone && <DetailRow label={tr('Hotline')}>{a.hotlinePhone}</DetailRow>}
+            {a && a.maxHeightCm > 0 && <DetailRow label={tr('Max vehicle height')}>{tr('{0} cm', formatNumber(a.maxHeightCm))}</DetailRow>}
+            {a?.description && <DetailRow label={tr('Description')}>{a.description}</DetailRow>}
           </DetailList>
         </Panel>
       }
@@ -69,25 +71,25 @@ export const NonPublicLotDetail: React.FC<{ lotId: number; tab: string }> = ({ l
     const status = lots.query.status;
     return (
       <>
-        <AdminTitleBar title="Parking Lots" />
+        <AdminTitleBar title={tr('Parking Lots')} />
         {status === 'loading' ? (
           <StateBlock type="loading" />
         ) : status === 'ready' || status === 'empty' ? (
           <div className="flex flex-col items-center gap-3">
-            <StateBlock type="empty" title="Parking lot not found" message="This lot does not exist or has been removed." className="w-full" />
+            <StateBlock type="empty" title={tr('Parking lot not found')} message={tr('This lot does not exist or has been removed.')} className="w-full" />
             <Link to={LIST} className="adm-type-link-default text-(--admin-brand-navy-900) hover:underline">
-              Back to parking lots
+              {tr('Back to parking lots')}
             </Link>
           </div>
         ) : status === 'forbidden' ? (
-          <StateBlock type="noPermission" message="Only administrators can view this lot." />
+          <StateBlock type="noPermission" message={tr('Only administrators can view this lot.')} />
         ) : isQueryIssue(status) ? (
-          <QueryIssueState status={status} error={lots.query.error} onRetry={lots.query.refetch} notFoundTitle="Parking lot not found" />
+          <QueryIssueState status={status} error={lots.query.error} onRetry={lots.query.refetch} notFoundTitle={tr('Parking lot not found')} />
         ) : (
           <StateBlock
             type="error"
-            title="Could not load the parking lot"
-            message={lots.query.error?.problem ? lots.query.error.message : 'The lot could not be loaded. Try again.'}
+            title={tr('Could not load the parking lot')}
+            message={lots.query.error?.problem ? lots.query.error.message : tr('The lot could not be loaded. Try again.')}
             onRetry={lots.query.refetch}
           />
         )}
@@ -98,12 +100,19 @@ export const NonPublicLotDetail: React.FC<{ lotId: number; tab: string }> = ({ l
   const base = `${LIST}/${lot.parkingLotId}`;
   return (
     <>
-      <AdminTitleBar title={lot.name} subtitle={area(lot)} />
+      <AdminTitleBar
+        title={lot.name}
+        subtitle={area(lot)}
+        actions={
+          // Bãi dừng khẩn cấp chuyển Suspended nên rơi vào trang này: phải mở lại được từ đây.
+          lot.isEmergencyStopped && <EmergencyControls lotId={lot.parkingLotId} lotName={lot.name} stopped onDone={lots.query.refetch} />
+        }
+      />
       <SummaryRow
         items={[
-          { label: 'Status', value: <StatusIndicator value={String(lot.status)} /> },
-          ...(lot.isEmergencyStopped ? [{ label: 'Flag', value: <StatusIndicator tone="danger" label="Emergency stopped" /> }] : []),
-          ...(lot.instantBookingPaused ? [{ label: 'Flag', value: <StatusIndicator tone="warning" label="Instant booking paused" /> }] : []),
+          { label: tr('Status'), value: <StatusIndicator value={String(lot.status)} /> },
+          ...(lot.isEmergencyStopped ? [{ label: tr('Flag'), value: <StatusIndicator tone="danger" label={tr('Emergency stopped')} /> }] : []),
+          ...(lot.instantBookingPaused ? [{ label: tr('Flag'), value: <StatusIndicator tone="warning" label={tr('Instant booking paused')} /> }] : []),
         ]}
       />
       <Banner tone="warning">{hiddenLotNotice(String(lot.status))}</Banner>
@@ -116,7 +125,7 @@ export const NonPublicLotDetail: React.FC<{ lotId: number; tab: string }> = ({ l
       {tab === 'hours' && <HoursTab lotId={lot.parkingLotId} />}
       {tab === 'amenities' && <AmenitiesTab lotId={lot.parkingLotId} />}
       {tab === 'pricing' && <PricingTab lotId={lot.parkingLotId} />}
-      {isLotTabUnavailable(tab) && <ComingSoonState backTo={base} backLabel="Back to Information" />}
+      {isLotTabUnavailable(tab) && <ComingSoonState backTo={base} backLabel={tr('Back to Information')} />}
       {issuePreset && <IssueSanctionDialog preset={issuePreset} onClose={() => setIssuePreset(null)} onIssued={sanctions.reload} />}
     </>
   );

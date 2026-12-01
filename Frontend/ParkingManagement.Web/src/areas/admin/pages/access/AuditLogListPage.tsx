@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { Link } from 'react-router-dom';
 import { adminAuditLogsApi } from '@/api/adminAuditLogsApi';
 import type { AuditLogFacetDto, AuditLogListQuery, AuditLogSummaryDto } from '@/types/adminAuditLogs';
 import { ListScreen, QueryState } from '../../components/PageLayout';
 import { FilterColumn, FilterPanel } from '../../components/FilterColumn';
 import { SearchBox, ToolbarRow, ToolbarSelect } from '../../components/Toolbar';
-import { CellMono, CellMuted, CellText, CellTwoLine, CellView, DataTable, type DataTableColumn } from '../../components/DataTable';
+import { CellMuted, CellText, CellTwoLine, CellView, DataTable, type DataTableColumn } from '../../components/DataTable';
 import { Pagination } from '../../components/Pagination';
 import { AdminButton } from '../../components/AdminButton';
 import { AdminDrawer } from '../../components/AdminDrawer';
@@ -16,8 +17,10 @@ import { useAdminToast } from '../../hooks/useAdminToast';
 import { DEFAULT_PAGE_SIZE, useListParams } from '../../hooks/useListParams';
 import { formatDateTime, formatDateTimeIct, formatNumber } from '../../utils/format';
 import { saveFile } from '../operations/lot-contracts/lotContractFormat';
-import { AUDIT_LOG_BASE, OWN_SERVICE, auditUserText, withSelectedFacet } from './auditLogFormat';
-import { AuditChangesTable, AuditEntryList, AuditOriginNote, AuditRelatedLinks } from './AuditLogDetailParts';
+import { AUDIT_LOG_BASE, auditActorText, withSelectedFacet } from './auditLogFormat';
+import { AuditChangesTable, AuditEntryList, AuditRelatedLinks, AuditTechnicalDetails } from './AuditLogDetailParts';
+import { actionLabel, areaLabel, auditObjectText, entityLabel } from './auditLabels';
+import { usePersonNames } from '../../hooks/usePersonNames';
 
 /** Ngày (YYYY-MM-DD) theo giờ ICT → ISO UTC; to = 00:00 ngày kế tiếp vì API coi to là mốc không bao gồm. */
 const ictDayStartUtc = (day: string, addDays = 0): string | null => {
@@ -30,16 +33,16 @@ const ictDayStartUtc = (day: string, addDays = 0): string | null => {
 
 const positiveInt = (value: string): number | null => (/^[1-9]\d*$/.test(value) ? Number(value) : null);
 
-const facetOptions = (facets: AuditLogFacetDto[] | undefined, selected: string | null | undefined) => [
-  { value: '', label: 'All' },
-  ...withSelectedFacet(facets, selected).map((f) => ({ value: f.value, label: `${f.value} (${formatNumber(f.count)})` })),
+const facetOptions = (facets: AuditLogFacetDto[] | undefined, selected: string | null | undefined, name: (value: string) => string) => [
+  { value: '', label: tr('All') },
+  ...withSelectedFacet(facets, selected).map((f) => ({ value: f.value, label: `${name(f.value)} (${formatNumber(f.count)})` })),
 ];
 
 /** Tham số URL do màn khác truyền sang (user, KYB, đối tác…): không có ô nhập riêng nên hiện thành chip gỡ được. */
 const LINKED_FILTERS = [
-  { param: 'entityId', label: (v: string) => `Entity ID ${v}` },
-  { param: 'userId', label: (v: string) => `User U#${v}` },
-  { param: 'ownerProfileId', label: (v: string) => `Owner #${v}` },
+  { param: 'entityId', label: () => tr('One record') },
+  { param: 'userId', label: () => tr('One person') },
+  { param: 'ownerProfileId', label: () => tr('One lot owner') },
 ] as const;
 
 /** Ô chọn ngày cùng kiểu với SearchBox (32px, viền border/default). */
@@ -48,7 +51,7 @@ const DayBox: React.FC<{ label: string; value: string; onChange: (value: string)
     <span className="adm-type-body-regular-12">{label}</span>
     <input
       type="date"
-      aria-label={`${label} (ICT)`}
+      aria-label={tr('{0} (ICT)', label)}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className="adm-type-body-regular-12 bg-transparent text-(--admin-text-primary) outline-none"
@@ -61,7 +64,7 @@ const FilterChip: React.FC<{ label: string; onRemove: () => void }> = ({ label, 
     {label}
     <button
       type="button"
-      aria-label={`Remove filter ${label}`}
+      aria-label={tr('Remove filter {0}', label)}
       onClick={onRemove}
       className="flex h-5 w-5 items-center justify-center rounded-[2px] adm-tr-colors hover:bg-(--admin-surface-card)"
     >
@@ -70,24 +73,12 @@ const FilterChip: React.FC<{ label: string; onRemove: () => void }> = ({ label, 
   </span>
 );
 
-/** Tên service + nhãn nhỏ cho dòng đến từ service khác qua sự kiện AuditRecorded (T-802). */
-const ServiceCell: React.FC<{ service: string }> = ({ service }) => (
-  <CellTwoLine primary={service} secondary={service === OWN_SERVICE ? 'Direct' : 'AuditRecorded event'} />
-);
-
-const columns: DataTableColumn<AuditLogSummaryDto>[] = [
-  { key: 'at', header: 'At (ICT)', width: 140, render: (r) => <CellMuted>{formatDateTime(r.createdAtUtc)}</CellMuted> },
-  { key: 'service', header: 'Service', width: 160, render: (r) => <ServiceCell service={r.sourceService} /> },
-  {
-    key: 'user',
-    header: 'User',
-    width: 110,
-    render: (r) => <CellTwoLine primary={auditUserText(r.userId)} secondary={r.ownerProfileId !== null ? `Owner #${r.ownerProfileId}` : undefined} />,
-  },
-  { key: 'action', header: 'Action', width: 220, render: (r) => <CellMono>{r.action}</CellMono> },
-  { key: 'entity', header: 'Entity', width: 150, render: (r) => <CellText>{r.entityName}</CellText> },
-  { key: 'entityId', header: 'Entity ID', width: 100, render: (r) => <CellMono>{r.entityId ?? '—'}</CellMono> },
-  { key: 'reason', header: 'Reason', render: (r) => <CellMuted>{r.reason ?? '—'}</CellMuted> },
+const columnsFor = (nameOf: (id: number) => string): DataTableColumn<AuditLogSummaryDto>[] => [
+  { key: 'at', header: tr('Time'), width: 140, render: (r) => <CellMuted>{formatDateTime(r.createdAtUtc)}</CellMuted> },
+  { key: 'user', header: tr('Done by'), width: 200, render: (r) => <CellTwoLine primary={auditActorText(r, nameOf)} secondary={r.actorEmail ?? undefined} /> },
+  { key: 'action', header: tr('Action'), width: 280, render: (r) => <CellText>{actionLabel(r.action)}</CellText> },
+  { key: 'object', header: tr('About'), width: 240, render: (r) => <CellText>{auditObjectText(r.entityName, r.entityId)}</CellText> },
+  { key: 'reason', header: tr('Reason'), render: (r) => <CellMuted>{r.reason ?? '—'}</CellMuted> },
   { key: 'actions', header: '', width: 74, render: (r) => <CellView to={`${AUDIT_LOG_BASE}/${r.id}`} /> },
 ];
 
@@ -99,14 +90,14 @@ const AuditLogPreview: React.FC<{ id: number; onClose: () => void }> = ({ id, on
     <AdminDrawer
       open
       width={560}
-      title={`Audit log #${id}`}
-      description={log ? `${log.action} · ${formatDateTimeIct(log.createdAtUtc)}` : undefined}
+      title={log ? actionLabel(log.action) : tr('Activity')}
+      description={log ? formatDateTimeIct(log.createdAtUtc) : undefined}
       actions={
         <Link
           to={`${AUDIT_LOG_BASE}/${id}`}
           className="adm-type-link-default inline-flex h-8 items-center rounded-[2px] px-2 text-(--admin-brand-navy-900) adm-tr-colors hover:bg-(--admin-surface-selected)"
         >
-          Open full page
+          {tr('Open full page')}
         </Link>
       }
       onClose={onClose}
@@ -116,20 +107,20 @@ const AuditLogPreview: React.FC<{ id: number; onClose: () => void }> = ({ id, on
           status={query.status}
           error={query.error}
           onRetry={query.refetch}
-          copy={{ emptyTitle: 'Audit entry not found', emptyMessage: 'It may have been archived.', errorTitle: 'Could not load the audit entry', service: 'AdminService' }}
+          copy={{ emptyTitle: tr('Audit entry not found'), emptyMessage: tr('It may have been archived.'), errorTitle: tr('Could not load the audit entry'), service: 'AdminService' }}
         />
       ) : (
         <div className="adm-motion-fade flex flex-col gap-4">
-          <AuditOriginNote log={log} />
-          <section className="flex flex-col border border-(--admin-border-default)">
-            <h3 className="adm-type-panel-title m-0 border-b border-(--admin-border-default) px-3 py-2 uppercase text-(--admin-text-secondary)">
-              Changed fields
-            </h3>
-            <AuditChangesTable changes={log.changes} />
-          </section>
           <section className="flex flex-col border border-(--admin-border-default) p-3">
             <AuditEntryList log={log} />
           </section>
+          <section className="flex flex-col border border-(--admin-border-default)">
+            <h3 className="adm-type-panel-title m-0 border-b border-(--admin-border-default) px-3 py-2 uppercase text-(--admin-text-secondary)">
+              {tr('Changed fields')}
+            </h3>
+            <AuditChangesTable changes={log.changes} />
+          </section>
+          <AuditTechnicalDetails log={log} />
           <AuditRelatedLinks log={log} />
         </div>
       )}
@@ -139,7 +130,7 @@ const AuditLogPreview: React.FC<{ id: number; onClose: () => void }> = ({ id, on
 
 /**
  * Access & Configuration / Audit Log (US-100): GET /api/v1/admin/audit-logs – lọc, tìm, phân trang trên server, mới nhất trước.
- * Gồm audit AdminService ghi trực tiếp và audit service khác gửi qua sự kiện AuditRecorded (T-802). Chỉ đọc: không có sửa / xóa.
+ * Gồm audit AdminService ghi trực tiếp và audit service khác gửi sang (T-802). Chỉ đọc: không có sửa / xóa.
  */
 export const AuditLogListPage: React.FC = () => {
   const toast = useAdminToast();
@@ -175,14 +166,15 @@ export const AuditLogListPage: React.FC = () => {
   const facets = options.data;
   const hasFilter = Object.values(filter).some((v) => v !== null && v !== undefined && v !== '');
   const linkedChips = LINKED_FILTERS.filter((f) => params.get(f.param) !== '');
+  const nameOf = usePersonNames((query.data?.items ?? []).filter((r) => !r.actorName).map((r) => r.userId));
 
   const exportCsv = async () => {
     setExporting(true);
     try {
       saveFile(await adminAuditLogsApi.export(filter), 'audit-logs.csv');
-      toast.show({ type: 'success', title: 'Export ready', message: 'The CSV uses the filters shown on screen (max 10,000 rows).' });
+      toast.show({ type: 'success', title: tr('Export ready'), message: tr('The CSV uses the filters shown on screen (max 10,000 rows).') });
     } catch (err: unknown) {
-      toast.show({ type: 'error', title: 'Export failed', message: err instanceof Error ? err.message : String(err) });
+      toast.show({ type: 'error', title: tr('Export failed'), message: err instanceof Error ? err.message : String(err) });
     } finally {
       setExporting(false);
     }
@@ -190,26 +182,24 @@ export const AuditLogListPage: React.FC = () => {
 
   return (
     <ListScreen
-      title="Audit Log"
+      title={tr('Audit Log')}
       subtitle={
-        total === null
-          ? 'AuditLogs · append-only'
-          : `${formatNumber(total)} entries · newest first · cannot be edited`
+        total === null ? tr('Who changed what, and when') : tr('{0} entries · newest first · cannot be edited', formatNumber(total))
       }
       actions={
         <AdminButton variant="onNavy" icon="download" onClick={exportCsv} disabled={exporting || query.status !== 'ready'}>
-          {exporting ? 'Exporting…' : 'Export CSV'}
+          {exporting ? tr('Exporting…') : tr('Export CSV')}
         </AdminButton>
       }
       filters={
         <FilterColumn>
           <FilterPanel
-            title="Source service"
+            title={tr('Area')}
             value={filter.sourceService ?? ''}
             onChange={(v) => params.set({ service: v || null })}
             options={[
-              { value: '', label: 'All', count: facets?.totalCount },
-              ...withSelectedFacet(facets?.sourceServices, filter.sourceService).map((f) => ({ value: f.value, label: f.value, count: f.count })),
+              { value: '', label: tr('All'), count: facets?.totalCount },
+              ...withSelectedFacet(facets?.sourceServices, filter.sourceService).map((f) => ({ value: f.value, label: areaLabel(f.value), count: f.count })),
             ]}
           />
         </FilterColumn>
@@ -217,29 +207,29 @@ export const AuditLogListPage: React.FC = () => {
       toolbar={
         <ToolbarRow>
           <SearchBox
-            placeholder="Search action, entity, reason, user ID…"
+            placeholder={tr('Search reason or code…')}
             width={320}
             value={params.get('q')}
             onSearch={(q) => params.set({ q: q || null })}
           />
           <ToolbarSelect
-            label="Action"
+            label={tr('Action')}
             width={230}
             value={filter.action ?? ''}
-            options={facetOptions(facets?.actions, filter.action)}
+            options={facetOptions(facets?.actions, filter.action, actionLabel)}
             onChange={(v) => params.set({ action: v || null })}
           />
           <ToolbarSelect
-            label="Entity"
-            width={190}
+            label={tr('About')}
+            width={220}
             value={filter.entityName ?? ''}
-            options={facetOptions(facets?.entityNames, filter.entityName)}
+            options={facetOptions(facets?.entityNames, filter.entityName, entityLabel)}
             onChange={(v) => params.set({ entity: v || null })}
           />
-          <DayBox label="From" value={fromDay} onChange={(v) => params.set({ from: v || null })} />
-          <DayBox label="To" value={toDay} onChange={(v) => params.set({ to: v || null })} />
+          <DayBox label={tr('From')} value={fromDay} onChange={(v) => params.set({ from: v || null })} />
+          <DayBox label={tr('To')} value={toDay} onChange={(v) => params.set({ to: v || null })} />
           {linkedChips.map((f) => (
-            <FilterChip key={f.param} label={f.label(params.get(f.param))} onRemove={() => params.set({ [f.param]: null })} />
+            <FilterChip key={f.param} label={f.label()} onRemove={() => params.set({ [f.param]: null })} />
           ))}
           {hasFilter && (
             <AdminButton
@@ -249,7 +239,7 @@ export const AuditLogListPage: React.FC = () => {
                 params.set({ service: null, action: null, entity: null, entityId: null, userId: null, ownerProfileId: null, from: null, to: null, q: null })
               }
             >
-              Clear filters
+              {tr('Clear filters')}
             </AdminButton>
           )}
         </ToolbarRow>
@@ -258,7 +248,7 @@ export const AuditLogListPage: React.FC = () => {
       <DataTable
         animateRows
         busy={query.isFetching && query.data !== null}
-        columns={columns}
+        columns={columnsFor(nameOf)}
         rows={query.data?.items ?? []}
         rowKey={(r) => r.id}
         selectedKey={previewId}
@@ -269,9 +259,9 @@ export const AuditLogListPage: React.FC = () => {
             error={query.error}
             onRetry={query.refetch}
             copy={{
-              emptyTitle: 'No audit entries',
-              emptyMessage: hasFilter ? 'No entry matches these filters.' : 'Nothing has been recorded yet.',
-              errorTitle: 'Could not load audit log',
+              emptyTitle: tr('No audit entries'),
+              emptyMessage: hasFilter ? tr('No entry matches these filters.') : tr('Nothing has been recorded yet.'),
+              errorTitle: tr('Could not load audit log'),
               service: 'AdminService',
             }}
           />

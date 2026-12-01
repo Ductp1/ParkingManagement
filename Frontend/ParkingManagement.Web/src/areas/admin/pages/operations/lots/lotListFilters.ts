@@ -1,4 +1,5 @@
 import { KybStatus, ParkingLotStatus } from '@/types/adminEnums';
+import { tr } from '@/i18n';
 import type { AdminKybApplicationSummaryDto } from '@/types/adminKyb';
 import type { AdminLotSummaryRow } from '@/types/adminLots';
 
@@ -27,8 +28,8 @@ export const withKybStatus = (lots: AdminLotSummaryRow[], kyb: Map<number, strin
   );
 
 export const LOT_FLAGS = [
-  { value: 'emergency', label: 'Emergency stopped' },
-  { value: 'paused', label: 'Instant booking paused' },
+  { value: 'emergency', label: tr('Emergency stopped') },
+  { value: 'paused', label: tr('Instant booking paused') },
 ] as const;
 
 const matchesFlag = (lot: AdminLotSummaryRow, flag: string) =>

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { tr } from '@/i18n';
 import { createPortal } from 'react-dom';
 import { AdminButton } from '../../../components/AdminButton';
 
@@ -56,12 +57,12 @@ export const ContractViewer: React.FC<ContractViewerProps> = ({ title, html, onC
     >
       <header className="flex items-center gap-3 border-b border-(--admin-border-default) bg-(--admin-surface-card) px-4 py-2">
         <h2 className="adm-type-heading-dialog m-0 min-w-0 flex-1 truncate text-(--admin-text-primary)">{title}</h2>
-        <span className="adm-type-body-small text-(--admin-text-secondary)">In the print dialog choose “Save as PDF”.</span>
+        <span className="adm-type-body-small text-(--admin-text-secondary)">{tr('In the print dialog choose “Save as PDF”.')}</span>
         <AdminButton icon="download" onClick={print}>
-          Save as PDF
+          {tr('Save as PDF')}
         </AdminButton>
         <AdminButton variant="secondary" onClick={onClose}>
-          Close
+          {tr('Close')}
         </AdminButton>
       </header>
       <iframe

@@ -1,14 +1,19 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { adminSettingsApi } from '@/api/adminSettingsApi';
 import type { FeatureFlagDto } from '@/types/adminSettings';
 import { ListScreen, QueryState } from '../../components/PageLayout';
-import { CellMono, CellMuted, DataTable } from '../../components/DataTable';
+import { CellMuted, CellText, DataTable } from '../../components/DataTable';
 import { TextAreaField, ToggleField } from '../../components/FormFields';
 import { AdminDialog } from '../../components/AdminDialog';
 import { DetailRow } from '../../components/DetailRow';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
 import { useAdminToast } from '../../hooks/useAdminToast';
 import { formatDateTimeIct, formatNumber } from '../../utils/format';
+import { usePersonNames } from '../../hooks/usePersonNames';
+import { FEATURE_CATALOG } from './settingsCatalog';
+
+const featureName = (key: string) => FEATURE_CATALOG[key]?.name ?? key;
 
 /** Dialog xác nhận bật/tắt: bắt buộc nhập lý do (ghi vào AuditLogs); lỗi API (409 khi Admin khác vừa đổi) hiện ngay trong dialog. */
 const ToggleFlagDialog: React.FC<{
@@ -21,7 +26,7 @@ const ToggleFlagDialog: React.FC<{
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
-  const reasonError = reason.trim() === '' ? 'A reason is required.' : null;
+  const reasonError = reason.trim() === '' ? tr('A reason is required.') : null;
 
   const confirm = async () => {
     setSubmitted(true);
@@ -40,21 +45,21 @@ const ToggleFlagDialog: React.FC<{
   return (
     <AdminDialog
       open
-      title={`${flag.isEnabled ? 'Disable' : 'Enable'} ${flag.key}?`}
-      description="Takes effect immediately for every service that reads this flag. Recorded in the audit log."
+      title={`${flag.isEnabled ? tr('Disable') : tr('Enable')} ${featureName(flag.key)}?`}
+      description={tr('Screens pick up the change within 5 minutes. Recorded in the audit log.')}
       onClose={onClose}
       onConfirm={confirm}
-      confirmLabel={flag.isEnabled ? 'Disable flag' : 'Enable flag'}
+      confirmLabel={flag.isEnabled ? tr('Turn off') : tr('Turn on')}
       destructive={flag.isEnabled}
       submitting={submitting}
       error={apiError}
     >
       <div className="rounded-[2px] border border-(--admin-border-default)">
-        <DetailRow label="Flag">{flag.key}</DetailRow>
-        <DetailRow label="Current">{flag.isEnabled ? 'On' : 'Off'}</DetailRow>
-        <DetailRow label="New">{flag.isEnabled ? 'Off' : 'On'}</DetailRow>
+        <DetailRow label={tr('Feature')}>{featureName(flag.key)}</DetailRow>
+        <DetailRow label={tr('Current')}>{flag.isEnabled ? tr('On') : tr('Off')}</DetailRow>
+        <DetailRow label={tr('New')}>{flag.isEnabled ? tr('Off') : tr('On')}</DetailRow>
       </div>
-      <TextAreaField label="Reason" required value={reason} onChange={setReason} maxLength={1000} error={submitted ? reasonError : null} />
+      <TextAreaField label={tr('Reason')} required value={reason} onChange={setReason} maxLength={1000} error={submitted ? reasonError : null} />
     </AdminDialog>
   );
 };
@@ -62,32 +67,33 @@ const ToggleFlagDialog: React.FC<{
 /** Access & Configuration / Feature Flags (US-099) – đọc từ GET /api/v1/admin/settings, bật/tắt qua PUT .../feature-flags/{key}. */
 export const FeatureFlagsPage: React.FC = () => {
   const toast = useAdminToast();
-  const query = useAdminQuery(() => adminSettingsApi.getAll(), [], (d) => d.featureFlags.length === 0);
+  const query = useAdminQuery(() => adminSettingsApi.getAll(), [], (d) => !d.featureFlags.some((f) => f.key in FEATURE_CATALOG));
   const [target, setTarget] = useState<FeatureFlagDto | null>(null);
-  const flags = query.data?.featureFlags ?? [];
+  const flags = (query.data?.featureFlags ?? []).filter((f) => f.key in FEATURE_CATALOG);
+  const personName = usePersonNames(flags.map((f) => f.updatedByUserId));
 
   return (
-    <ListScreen title="Feature Flags" subtitle={query.data ? `${formatNumber(flags.length)} ${flags.length === 1 ? 'flag' : 'flags'}` : undefined}>
+    <ListScreen title={tr('Features')} subtitle={query.data ? tr('{0} {1} you can turn on or off', formatNumber(flags.length), flags.length === 1 ? tr('feature') : tr('features')) : undefined}>
       <DataTable
         rows={query.status === 'ready' ? flags : []}
         rowKey={(r) => r.key}
         columns={[
-          { key: 'key', header: 'Key', width: 280, render: (r) => <CellMono>{r.key}</CellMono> },
-          { key: 'desc', header: 'Description', render: (r) => <CellMuted>{r.description ?? '—'}</CellMuted> },
+          { key: 'name', header: tr('Feature'), width: 280, render: (r) => <CellText>{featureName(r.key)}</CellText> },
+          { key: 'desc', header: tr('Description'), render: (r) => <CellMuted>{FEATURE_CATALOG[r.key]?.description ?? '—'}</CellMuted> },
           {
             key: 'enabled',
-            header: 'Enabled',
+            header: tr('Enabled'),
             width: 120,
-            render: (r) => <ToggleField label={r.isEnabled ? 'On' : 'Off'} checked={r.isEnabled} onChange={() => setTarget(r)} />,
+            render: (r) => <ToggleField label={r.isEnabled ? tr('On') : tr('Off')} checked={r.isEnabled} onChange={() => setTarget(r)} />,
           },
           {
             key: 'by',
-            header: 'Updated by',
+            header: tr('Updated by'),
             width: 170,
             render: (r) =>
               r.updatedByUserId != null ? (
                 <CellMuted>
-                  User #{r.updatedByUserId}
+                  {personName(r.updatedByUserId)}
                   <br />
                   {formatDateTimeIct(r.updatedAtUtc)}
                 </CellMuted>
@@ -101,7 +107,7 @@ export const FeatureFlagsPage: React.FC = () => {
             status={query.status}
             error={query.error}
             onRetry={query.refetch}
-            copy={{ emptyTitle: 'No feature flags', emptyMessage: 'Seeded flags appear here.', errorTitle: 'Could not load feature flags', service: 'AdminService' }}
+            copy={{ emptyTitle: tr('No features'), emptyMessage: tr('There is nothing to turn on or off.'), errorTitle: tr('Could not load features'), service: 'AdminService' }}
           />
         }
       />
@@ -113,7 +119,7 @@ export const FeatureFlagsPage: React.FC = () => {
           onFailed={query.refetch}
           onDone={(flag) => {
             setTarget(null);
-            toast.show({ type: 'success', title: 'Feature flag updated', message: `${flag.key} is now ${flag.isEnabled ? 'On' : 'Off'}.` });
+            toast.show({ type: 'success', title: tr('Feature updated'), message: tr('{0} is now {1}.', featureName(flag.key), flag.isEnabled ? tr('On') : tr('Off')) });
             query.refetch();
           }}
         />
