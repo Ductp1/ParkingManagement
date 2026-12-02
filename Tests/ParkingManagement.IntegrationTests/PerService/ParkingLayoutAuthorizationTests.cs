@@ -102,6 +102,7 @@ public class ParkingLayoutAuthorizationTests(ParkingAuthHostFixture fixture) : I
 
         Func<HttpClient, Task<HttpResponseMessage>>[] ownerEndpoints =
         [
+            c => c.DeleteAsync($"{lotRoot}?ownerProfileId={DemoIds.OwnerVincom}"),
             c => c.GetAsync($"{lotRoot}/dashboard"),
             c => c.PostAsync($"{lotRoot}/heartbeat", null),
             c => c.PostAsJsonAsync($"{lotRoot}/emergency-stop", new { reason = "Su co dien", confirm = true }),

@@ -120,7 +120,7 @@ public class JwtAuthenticationSetupTests
 
         string[] ownerActions =
         [
-            nameof(ParkingLotsController.Create), nameof(ParkingLotsController.Update),
+            nameof(ParkingLotsController.Create), nameof(ParkingLotsController.Update), nameof(ParkingLotsController.Delete),
             nameof(ParkingLotsController.GetOwnerExitImpact), nameof(ParkingLotsController.SuspendOwnerLots),
         ];
         foreach (var action in controller.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
@@ -131,6 +131,7 @@ public class JwtAuthenticationSetupTests
             else Assert.Null(authorize);
         }
         Assert.NotNull(controller.GetMethod(nameof(ParkingLotsController.Update))!.GetCustomAttribute<RequireLotOwnerAttribute>());
+        Assert.NotNull(controller.GetMethod(nameof(ParkingLotsController.Delete))!.GetCustomAttribute<RequireLotOwnerAttribute>());
     }
 
     [Fact]

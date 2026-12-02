@@ -144,13 +144,18 @@ public sealed class ParkingLotsController(
 
     /// <summary>DELETE /api/v1/parking-lots/{id} – Xóa bãi đỗ xe của chủ bãi (Soft-delete).</summary>
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "LotOwner,Admin")]
+    [RequireLotOwner(LotPart.Lot, "id")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult> Delete(int id, [FromQuery] int ownerProfileId, CancellationToken cancellationToken)
+    public async Task<ActionResult> Delete(int id, [FromQuery] int ownerProfileId = 0, CancellationToken cancellationToken = default)
     {
-        await deleteParkingLot.ExecuteAsync(id, ownerProfileId, cancellationToken);
+        if (ActingOwnerId(ownerProfileId) is not { } resolvedOwnerId) return Forbid();
+        await deleteParkingLot.ExecuteAsync(id, resolvedOwnerId, cancellationToken);
         return NoContent();
     }
 
