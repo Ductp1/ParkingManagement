@@ -6,7 +6,7 @@ namespace AdminService.Application.Features.AuditLogs;
 // ===== DTO =====
 /// <summary>US-100: một dòng audit log trong danh sách (giá trị cũ/mới xem ở chi tiết).</summary>
 public sealed record AuditLogSummaryDto(int Id, DateTime CreatedAtUtc, string SourceService, int? UserId, int? OwnerProfileId,
-    string Action, string EntityName, string? EntityId, string? Reason);
+    string Action, string EntityName, string? EntityId, string? Reason, string? ActorName = null, string? ActorEmail = null);
 
 /// <summary>Tham số lọc nhận từ query string (chưa kiểm tra). from/to là UTC; q tìm trong Action, EntityName, EntityId, Reason, UserId.</summary>
 public sealed record AuditLogListQuery(DateTime? From = null, DateTime? To = null, string? SourceService = null, string? Action = null,

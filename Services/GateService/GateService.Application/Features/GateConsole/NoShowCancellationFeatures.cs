@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using GateService.Application.Features.GateEvents;
 using GateService.Application.Features.StaffCancellations;
 using GateService.Domain.Entities;
@@ -35,6 +36,25 @@ public interface IParkingSlotClient
     /// <summary>Ghi đè trạng thái slot (nguồn: StaffOverride/Gate/Sensor/Pms) – ParkingService tự ghi SlotStateLogs.</summary>
     Task<SlotStateOverrideResult> OverrideSlotStateAsync(int parkingLotId, int slotId, SlotState newState,
         SlotStateSource source, int? staffUserId, string reason, CancellationToken cancellationToken);
+}
+
+public static class ParkingSlotClientExtensions
+{
+    /// <summary>Đồng bộ ô của lượt gửi (nếu có). ParkingService lỗi chỉ ghi cảnh báo – barie không được kẹt vì sơ đồ ô.</summary>
+    public static async Task TrySetStateAsync(this IParkingSlotClient? slots, ParkingSession session, SlotState state, int? staffUserId,
+        string reason, ILogger? logger, CancellationToken cancellationToken)
+    {
+        if (slots is null || session.SlotId is not > 0) return;
+        try
+        {
+            await slots.OverrideSlotStateAsync(session.ParkingLotId, session.SlotId.Value, state, SlotStateSource.Gate,
+                staffUserId, reason, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogWarning(ex, "Không đổi được ô {SlotId} sang {State} cho lượt {Session}.", session.SlotId, state, session.Code);
+        }
+    }
 }
 
 // ===== PORT CA TRỰC =====

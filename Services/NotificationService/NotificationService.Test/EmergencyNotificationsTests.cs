@@ -49,14 +49,13 @@ public class EmergencyNotificationsTests
         await Create().HandleLotEmergencyStoppedAsync(
             StoppedEvent(Affected(12, "BK-0001", 5), Affected(13, "BK-0002", 6)), EventId);
 
-        // 2 khách × 3 kênh (Push/Sms/Email broadcast) + chủ bãi × 2 kênh (InApp + Email) = 8
-        Assert.Equal(8, _dispatcher.Requests.Count);
+        // 2 khách × 2 kênh (Push/Email broadcast) + chủ bãi × 2 kênh (InApp + Email) = 6
+        Assert.Equal(6, _dispatcher.Requests.Count);
 
         // Mỗi (user × channel) đúng 1 DedupeKey — idempotent khi replay.
         var keys = _dispatcher.Requests.Select(r => r.DedupeKey).ToList();
         Assert.Equal(keys.Count, keys.Distinct().Count());
         Assert.Contains($"evt:{EventId}:u5:Push", keys);
-        Assert.Contains($"evt:{EventId}:u5:Sms", keys);
         Assert.Contains($"evt:{EventId}:u5:Email", keys);
         Assert.Contains($"evt:{EventId}:u6:Push", keys);
         Assert.Contains($"evt:{EventId}:u9:InApp", keys);
@@ -88,8 +87,8 @@ public class EmergencyNotificationsTests
         await Create().HandleLotEmergencyStoppedAsync(
             StoppedEvent(Affected(12, "BK-0001", 5), Affected(13, "BK-0002", 5)), EventId);
 
-        // 1 khách × 3 + chủ bãi × 2 = 5 (không nhân đôi theo số booking của cùng user)
-        Assert.Equal(5, _dispatcher.Requests.Count);
+        // 1 khách × 2 + chủ bãi × 2 = 4 (không nhân đôi theo số booking của cùng user)
+        Assert.Equal(4, _dispatcher.Requests.Count);
     }
 
 
@@ -101,8 +100,8 @@ public class EmergencyNotificationsTests
         await Create().HandleLotEmergencyStoppedAsync(StoppedEvent(Affected(12, "BK-0001", 5)), EventId);
 
         var user5 = _dispatcher.Requests.Where(r => r.UserId == 5).ToList();
-        // Broadcast vẫn đẩy đủ 3 kênh chính (tracking Push=Failed), KHÔNG fallback vì Sms/Email còn thành công.
-        Assert.Equal(3, user5.Count);
+        // Broadcast vẫn đẩy đủ 2 kênh chính (tracking Push=Failed), KHÔNG fallback vì Email còn thành công.
+        Assert.Equal(2, user5.Count);
         Assert.Contains(user5, r => r.Channel == NotificationChannel.Push);
         Assert.DoesNotContain(user5, r => r.DedupeKey!.Contains(":fb:"));
     }
@@ -111,14 +110,13 @@ public class EmergencyNotificationsTests
     public async Task All_channels_failed_triggers_inapp_fallback_with_fallback_dedupe_key()
     {
         _dispatcher.StatusByChannel[NotificationChannel.Push] = NotificationStatus.Failed;
-        _dispatcher.StatusByChannel[NotificationChannel.Sms] = NotificationStatus.Failed;
         _dispatcher.StatusByChannel[NotificationChannel.Email] = NotificationStatus.Failed;
 
         await Create().HandleLotEmergencyStoppedAsync(StoppedEvent(Affected(12, "BK-0001", 5)), EventId);
 
         var user5 = _dispatcher.Requests.Where(r => r.UserId == 5).ToList();
-        // Cả 3 kênh chính FAILED → fallback InApp với DedupeKey ":fb:InApp" (kênh nội bộ nền tảng).
-        Assert.Equal(4, user5.Count);
+        // Cả 2 kênh chính FAILED → fallback InApp với DedupeKey ":fb:InApp" (kênh nội bộ nền tảng).
+        Assert.Equal(3, user5.Count);
         Assert.Contains(user5, r => r.Channel == NotificationChannel.InApp && r.DedupeKey == $"evt:{EventId}:u5:fb:InApp");
         // Chủ bãi vẫn nhận đủ kênh của mình.
         Assert.Equal(2, _dispatcher.Requests.Count(r => r.UserId == 9));
@@ -128,13 +126,12 @@ public class EmergencyNotificationsTests
     public async Task Pending_channels_are_still_retrying_and_do_not_fall_back()
     {
         _dispatcher.StatusByChannel[NotificationChannel.Push] = NotificationStatus.Pending;
-        _dispatcher.StatusByChannel[NotificationChannel.Sms] = NotificationStatus.Pending;
         _dispatcher.StatusByChannel[NotificationChannel.Email] = NotificationStatus.Pending;
 
         await Create().HandleLotEmergencyStoppedAsync(StoppedEvent(Affected(12, "BK-0001", 5)), EventId);
 
         // Lỗi tạm thời — dispatcher còn retry với backoff → không fallback chồng.
-        Assert.Equal(3, _dispatcher.Requests.Count(r => r.UserId == 5));
+        Assert.Equal(2, _dispatcher.Requests.Count(r => r.UserId == 5));
         Assert.DoesNotContain(_dispatcher.Requests, r => r.DedupeKey!.Contains(":fb:"));
     }
 
@@ -145,7 +142,7 @@ public class EmergencyNotificationsTests
 
         await Create().HandleLotEmergencyStoppedAsync(StoppedEvent(Affected(12, "BK-0001", 5)), EventId);
 
-        Assert.Equal(3, _dispatcher.Requests.Count); // chỉ khách
+        Assert.Equal(2, _dispatcher.Requests.Count); // chỉ khách
         Assert.DoesNotContain(_dispatcher.Requests, r => r.UserId == 9);
         var alert = Assert.Single(_alertStore.Alerts);
         Assert.Equal(1, alert.TotalRecipients);

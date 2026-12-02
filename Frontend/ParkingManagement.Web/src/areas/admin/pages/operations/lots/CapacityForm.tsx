@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { tr } from '@/i18n';
 import type { CapacityFieldName, CapacityTextValues } from '@/features/capacity/capacityRules';
 import { AdminButton } from '../../../components/AdminButton';
 import { Banner } from '../../../components/Banner';
@@ -43,7 +44,7 @@ const NumberField: React.FC<NumberFieldProps> = ({ name, value, error, onChange,
           }`}
         />
         <span aria-hidden="true" className="adm-type-body-default absolute top-1.5 right-2.5 text-(--admin-text-secondary)">
-          spots
+          {tr('spots')}
         </span>
       </div>
       <span id={msgId} className={`adm-type-body-small ${error ? 'text-(--admin-status-danger)' : 'text-(--admin-text-secondary)'}`}>
@@ -75,7 +76,7 @@ export interface CapacityFormProps {
 
 /** Cột "Configuration": 3 ô số + chỗ dùng chung tính trực tiếp + cảnh báo + Save / Reset. */
 export const CapacityForm: React.FC<CapacityFormProps> = (p) => (
-  <Panel title="Configuration">
+  <Panel title={tr('Configuration')}>
     <form
       noValidate
       className="flex flex-col gap-4"
@@ -85,7 +86,7 @@ export const CapacityForm: React.FC<CapacityFormProps> = (p) => (
       }}
     >
       {!p.configured && (
-        <p className="adm-type-body-regular-12 m-0 text-(--admin-text-secondary)">This lot has no capacity yet. Fill in all three numbers to create it.</p>
+        <p className="adm-type-body-regular-12 m-0 text-(--admin-text-secondary)">{tr('This lot has no capacity yet. Fill in all three numbers to create it.')}</p>
       )}
       {FIELDS.map((name) => (
         <NumberField key={name} name={name} value={p.values[name]} error={p.errorFor(name)} onChange={p.onChange} onBlur={p.onBlur} />
@@ -93,8 +94,8 @@ export const CapacityForm: React.FC<CapacityFormProps> = (p) => (
 
       {p.shared !== null && (
         <div className="flex items-center justify-between border-t border-(--admin-border-default) pt-3" data-testid="shared-spots">
-          <span className="adm-type-body-regular-12 text-(--admin-text-secondary)">Shared spots (first come, first served)</span>
-          <span className="adm-type-body-strong tabular-nums text-(--admin-text-primary)">{`${formatNumber(p.shared)} ${p.shared === 1 ? 'spot' : 'spots'}`}</span>
+          <span className="adm-type-body-regular-12 text-(--admin-text-secondary)">{tr('Shared spots (first come, first served)')}</span>
+          <span className="adm-type-body-strong tabular-nums text-(--admin-text-primary)">{`${formatNumber(p.shared)} ${p.shared === 1 ? tr('spot') : tr('spots')}`}</span>
         </div>
       )}
 
@@ -111,13 +112,13 @@ export const CapacityForm: React.FC<CapacityFormProps> = (p) => (
       {p.alert}
 
       <div className="flex flex-wrap items-center gap-2">
-        <AdminButton type="submit" variant="primary" disabled={!p.canSave} loading={p.saving} loadingLabel="Saving…">
-          Save
+        <AdminButton type="submit" variant="primary" disabled={!p.canSave} loading={p.saving} loadingLabel={tr('Saving…')}>
+          {tr('Save')}
         </AdminButton>
         <AdminButton type="button" variant="secondary" disabled={!p.dirty || p.saving} onClick={p.onReset}>
-          Reset
+          {tr('Reset')}
         </AdminButton>
-        {p.lastUpdated && <span className="adm-type-body-small ml-auto text-(--admin-text-secondary)">{`Last updated ${p.lastUpdated}`}</span>}
+        {p.lastUpdated && <span className="adm-type-body-small ml-auto text-(--admin-text-secondary)">{tr('Last updated {0}', p.lastUpdated)}</span>}
       </div>
     </form>
   </Panel>

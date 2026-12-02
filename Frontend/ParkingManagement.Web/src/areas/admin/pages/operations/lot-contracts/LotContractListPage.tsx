@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { useNavigate } from 'react-router-dom';
 import { adminLotContractsApi } from '@/api/adminLotContractsApi';
 import { LotContractStatus } from '@/types/adminEnums';
@@ -6,7 +7,7 @@ import type { LotContractSummaryDto } from '@/types/adminLotContracts';
 import { ListScreen, QueryState } from '../../../components/PageLayout';
 import { FilterColumn, FilterPanel } from '../../../components/FilterColumn';
 import { SearchBox, ToolbarRow } from '../../../components/Toolbar';
-import { CellMono, CellMuted, CellStatus, CellText, CellTwoLine, CellView, DataTable, type DataTableColumn } from '../../../components/DataTable';
+import { CellMono, CellMuted, CellStatus, CellTwoLine, CellView, DataTable, type DataTableColumn } from '../../../components/DataTable';
 import { Pagination } from '../../../components/Pagination';
 import { useAdminQuery } from '../../../hooks/useAdminQuery';
 import { DEFAULT_PAGE_SIZE, useListParams } from '../../../hooks/useListParams';
@@ -19,12 +20,12 @@ const STATUSES = Object.values(LotContractStatus);
 const isStatus = (v: string): v is LotContractStatus => (STATUSES as string[]).includes(v);
 
 const columns: DataTableColumn<LotContractSummaryDto>[] = [
-  { key: 'number', header: 'Contract', width: 150, render: (r) => <CellMono>{r.contractNumber}</CellMono> },
-  { key: 'lot', header: 'Lot', render: (r) => <CellTwoLine primary={r.lotName} secondary={`Lot #${r.parkingLotId} · ${r.lotCity}`} /> },
-  { key: 'owner', header: 'Owner', render: (r) => <CellTwoLine primary={r.businessName} secondary={`Owner #${r.ownerProfileId}`} /> },
+  { key: 'number', header: tr('Contract'), width: 150, render: (r) => <CellMono>{r.contractNumber}</CellMono> },
+  { key: 'lot', header: tr('Lot'), render: (r) => <CellTwoLine primary={r.lotName} secondary={r.lotCity} /> },
+  { key: 'owner', header: tr('Owner'), render: (r) => <CellTwoLine primary={r.businessName}  /> },
   {
     key: 'terms',
-    header: 'Fee / term',
+    header: tr('Fee / term'),
     width: 190,
     render: (r) => (
       <CellTwoLine
@@ -33,10 +34,9 @@ const columns: DataTableColumn<LotContractSummaryDto>[] = [
       />
     ),
   },
-  { key: 'status', header: 'Status', width: 110, render: (r) => <CellStatus value={r.status} /> },
-  { key: 'updated', header: 'Updated', width: 123, render: (r) => <CellMuted>{formatDateTime(r.updatedAtUtc ?? r.createdAtUtc)}</CellMuted> },
-  { key: 'kyb', header: 'KYB', width: 70, render: (r) => <CellText>{`#${r.kybApplicationId}`}</CellText> },
-  { key: 'actions', header: '', width: 96, render: (r) => <CellView to={`${KYB_BASE}/${r.kybApplicationId}`} label="Open KYB" /> },
+  { key: 'status', header: tr('Status'), width: 110, render: (r) => <CellStatus value={r.status} /> },
+  { key: 'updated', header: tr('Updated'), width: 123, render: (r) => <CellMuted>{formatDateTime(r.updatedAtUtc ?? r.createdAtUtc)}</CellMuted> },
+  { key: 'actions', header: '', width: 96, render: (r) => <CellView to={`${KYB_BASE}/${r.kybApplicationId}`} label={tr('Open KYB')} /> },
 ];
 
 /**
@@ -60,16 +60,16 @@ export const LotContractListPage: React.FC = () => {
 
   return (
     <ListScreen
-      title="Lot Contracts"
-      subtitle={total === null ? undefined : `${formatNumber(total)} contracts`}
+      title={tr('Lot Contracts')}
+      subtitle={total === null ? undefined : tr('{0} contracts', formatNumber(total))}
       filters={
         <FilterColumn>
           <FilterPanel
-            title="Status"
+            title={tr('Status')}
             value={status ?? ''}
             onChange={(v) => params.set({ status: v || null })}
             options={[
-              { value: '', label: 'All', count: !status ? total : undefined },
+              { value: '', label: tr('All'), count: !status ? total : undefined },
               ...STATUSES.map((s) => ({ value: s, label: humanizeEnum(s), count: status === s ? total : undefined })),
             ]}
           />
@@ -77,7 +77,7 @@ export const LotContractListPage: React.FC = () => {
       }
       toolbar={
         <ToolbarRow>
-          <SearchBox placeholder="Search contract number, lot, business, tax code…" width={360} value={search} onSearch={(q) => params.set({ q: q || null })} />
+          <SearchBox placeholder={tr('Search contract number, lot, business, tax code…')} width={360} value={search} onSearch={(q) => params.set({ q: q || null })} />
         </ToolbarRow>
       }
     >
@@ -92,9 +92,9 @@ export const LotContractListPage: React.FC = () => {
             error={query.error}
             onRetry={query.refetch}
             copy={{
-              emptyTitle: 'No lot contracts',
-              emptyMessage: 'Contracts are created from KYB Review while a lot’s KYB is under review.',
-              errorTitle: 'Could not load lot contracts',
+              emptyTitle: tr('No lot contracts'),
+              emptyMessage: tr('Contracts are created from KYB Review while a lot’s KYB is under review.'),
+              errorTitle: tr('Could not load lot contracts'),
               service: 'AdminService',
             }}
           />

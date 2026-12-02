@@ -23,12 +23,18 @@ public class ReminderSchedulerTests
 
     private BookingReminderScheduler Create()
     {
+        SetupRendererAndSettings();
+        return new BookingReminderScheduler(_repo, _renderer, _settings,
+            new RecordingSender(_sent), new ReminderOptions(), new FixedClock(Now));
+    }
+
+    /// <summary>Cấu hình NSubstitute cho renderer + settings (dùng chung bởi Create và các test lỗi gửi).</summary>
+    private void SetupRendererAndSettings()
+    {
         _renderer.RenderAsync(Arg.Any<string>(), Arg.Any<NotificationChannel>(), Arg.Any<string>(),
                 Arg.Any<IReadOnlyDictionary<string, string>>(), Arg.Any<CancellationToken>())
             .Returns(new RenderedTemplate("t", "b", 1));
         _settings.GetLanguageAsync(Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns("vi");
-        return new BookingReminderScheduler(_repo, _renderer, _settings,
-            new RecordingSender(_sent), new ReminderOptions(), new FixedClock(Now));
     }
 
     private static BookingConfirmed Confirmed(DateTime startUtc, DateTime endUtc) => new(
@@ -101,6 +107,43 @@ public class ReminderSchedulerTests
         Assert.Equal($"reminder:{job.Id}", sent.DedupeKey); // idempotent — job gửi lại không tạo bản sao thông báo
     }
 
+    [Fact]
+    public async Task ProcessDue_dead_letters_job_when_send_fails_permanently()
+    {
+        // Fix TV6 ("gửi trùng/lỗi thông báo khiến job nhắc lịch lặp mãi"): kết quả Failed (dispatcher
+        // đã retry nội bộ hết lượt / kênh sai cấu hình) phải dead-letter job (Status=Failed) thay vì
+        // giữ Pending → worker quét lại vô hạn; đồng thời KHÔNG đánh dấu Sent khi chưa gửi được.
+        var failing = new FailedStatusSender();
+        SetupRendererAndSettings();
+        var scheduler = new BookingReminderScheduler(_repo, _renderer, _settings,
+            failing, new ReminderOptions(), new FixedClock(Now));
+        await scheduler.ScheduleForBookingAsync(Confirmed(Now.AddHours(3), Now.AddHours(5)));
+
+        var sentCount = await scheduler.ProcessDueAsync(Now.AddHours(2)); // chỉ job arrival đến hạn
+
+        Assert.Equal(0, sentCount);
+        var job = Assert.Single(_repo.Jobs, j => j.Status == ReminderJobStatus.Failed);
+        Assert.Equal(ReminderKind.BeforeArrival, job.Kind);
+        Assert.Equal(1, failing.Attempts); // job được thử đúng 1 lần rồi dead-letter (không quét lại mãi)
+        Assert.Contains(_repo.Jobs, j => j.Status == ReminderJobStatus.Pending); // job chưa đến hạn giữ nguyên
+    }
+
+    [Fact]
+    public async Task ProcessDue_keeps_job_pending_on_transient_error()
+    {
+        // Lỗi TẠM THỜI (exception hạ tầng: renderer/DB) → giữ Pending để vòng poll sau thử lại (không đổi).
+        var failing = new TransientFailingSender();
+        SetupRendererAndSettings();
+        var scheduler = new BookingReminderScheduler(_repo, _renderer, _settings,
+            failing, new ReminderOptions(), new FixedClock(Now));
+        await scheduler.ScheduleForBookingAsync(Confirmed(Now.AddHours(3), Now.AddHours(5)));
+
+        var sentCount = await scheduler.ProcessDueAsync(Now.AddHours(2));
+
+        Assert.Equal(0, sentCount);
+        Assert.All(_repo.Jobs, j => Assert.Equal(ReminderJobStatus.Pending, j.Status));
+    }
+
     private sealed class FakeReminderJobRepo : IReminderJobRepository
     {
         public List<ReminderJob> Jobs { get; } = [];
@@ -131,12 +174,33 @@ public class ReminderSchedulerTests
     {
         public List<(int UserId, NotificationChannel Channel, string TemplateKey, string Title, string Body, string? DataJson, string? DedupeKey)> Sent { get; } = sink;
 
-        public Task SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
+        public Task<NotificationStatus> SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
             string? dataJson, string? dedupeKey, CancellationToken cancellationToken = default)
         {
             Sent.Add((userId, channel, templateKey, title, body, dataJson, dedupeKey));
-            return Task.CompletedTask;
+            return Task.FromResult(NotificationStatus.Sent);
         }
+    }
+
+    /// <summary>Gửi luôn trả Failed (dispatcher chốt lỗi vĩnh viễn) — đếm số lần bị gọi, không ném exception.</summary>
+    private sealed class FailedStatusSender : ITransactionalNotificationSender
+    {
+        public int Attempts { get; private set; }
+
+        public Task<NotificationStatus> SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
+            string? dataJson, string? dedupeKey, CancellationToken cancellationToken = default)
+        {
+            Attempts++;
+            return Task.FromResult(NotificationStatus.Failed);
+        }
+    }
+
+    /// <summary>Gửi lỗi TẠM THỜI (exception hạ tầng — mô phỏng SMTP/SMS chớp mắt) → job phải giữ Pending.</summary>
+    private sealed class TransientFailingSender : ITransactionalNotificationSender
+    {
+        public Task<NotificationStatus> SendAsync(int userId, NotificationChannel channel, string templateKey, string title, string body,
+            string? dataJson, string? dedupeKey, CancellationToken cancellationToken = default)
+            => throw new IOException("SMTP tạm thời không phản hồi");
     }
 
     private sealed class FixedClock(DateTime utc) : TimeProvider

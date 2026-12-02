@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { tr } from '@/i18n';
 import { adminCommunicationsApi } from '@/api/adminCommunicationsApi';
 import type { FaqAudience, FaqItemDto } from '@/types/adminSupport';
 import { ListScreen, QueryState } from '../../components/PageLayout';
@@ -10,8 +11,8 @@ import { humanizeEnum } from '../../utils/enumLabels';
 import { formatNumber } from '../../utils/format';
 
 const AUDIENCES: Array<{ value: FaqAudience; label: string }> = [
-  { value: 'Driver', label: 'Driver' },
-  { value: 'LotOwner', label: 'Lot owner' },
+  { value: 'Driver', label: tr('Driver') },
+  { value: 'LotOwner', label: tr('Lot owner') },
 ];
 
 /**
@@ -38,15 +39,15 @@ export const FaqListPage: React.FC = () => {
 
   return (
     <ListScreen
-      title="FAQ"
-      subtitle={query.data ? `${formatNumber(items.length)} published ${items.length === 1 ? 'article' : 'articles'}` : undefined}
+      title={tr('FAQ')}
+      subtitle={query.data ? tr('{0} published {1}', formatNumber(items.length), items.length === 1 ? tr('article') : tr('articles')) : undefined}
       filters={
         <FilterColumn>
           <FilterPanel
-            title="Audience"
+            title={tr('Audience')}
             value={audience ?? ''}
             onChange={(v) => params.set({ audience: v || null })}
-            options={[{ value: '', label: 'All', count: !audience && query.data ? items.length : undefined }, ...AUDIENCES.map((a) => ({ ...a, count: audience === a.value && query.data ? items.length : undefined }))]}
+            options={[{ value: '', label: tr('All'), count: !audience && query.data ? items.length : undefined }, ...AUDIENCES.map((a) => ({ ...a, count: audience === a.value && query.data ? items.length : undefined }))]}
           />
         </FilterColumn>
       }
@@ -55,19 +56,19 @@ export const FaqListPage: React.FC = () => {
         rows={query.status === 'ready' ? items : []}
         rowKey={(r) => r.id}
         columns={[
-          { key: 'cat', header: 'Category', width: 120, render: (r) => <CellText>{r.category}</CellText> },
-          { key: 'q', header: 'Question', render: (r) => <CellText>{r.question}</CellText> },
-          { key: 'aud', header: 'Audience', width: 110, render: (r) => <CellText>{humanizeEnum(r.audience)}</CellText> },
-          { key: 'order', header: 'Order', width: 70, render: (r) => <CellText>{r.sortOrder}</CellText> },
-          { key: 'pub', header: 'Published', width: 110, render: () => <CellStatus value="Published" /> },
-          { key: 'views', header: 'Views', width: 80, align: 'right', render: (r) => <CellAmount>{formatNumber(r.viewCount)}</CellAmount> },
+          { key: 'cat', header: tr('Category'), width: 120, render: (r) => <CellText>{r.category}</CellText> },
+          { key: 'q', header: tr('Question'), render: (r) => <CellText>{r.question}</CellText> },
+          { key: 'aud', header: tr('Audience'), width: 110, render: (r) => <CellText>{humanizeEnum(r.audience)}</CellText> },
+          { key: 'order', header: tr('Order'), width: 70, render: (r) => <CellText>{r.sortOrder}</CellText> },
+          { key: 'pub', header: tr('Published'), width: 110, render: () => <CellStatus value="Published" /> },
+          { key: 'views', header: tr('Views'), width: 80, align: 'right', render: (r) => <CellAmount>{formatNumber(r.viewCount)}</CellAmount> },
         ]}
         placeholder={
           <QueryState
             status={query.status}
             error={query.error}
             onRetry={query.refetch}
-            copy={{ emptyTitle: 'No FAQ articles', emptyMessage: 'Published articles for drivers and owners appear here.', errorTitle: 'Could not load FAQ articles', service: 'SupportService' }}
+            copy={{ emptyTitle: tr('No FAQ articles'), emptyMessage: tr('Published articles for drivers and owners appear here.'), errorTitle: tr('Could not load FAQ articles'), service: 'SupportService' }}
           />
         }
       />

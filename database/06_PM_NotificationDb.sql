@@ -87,8 +87,7 @@ BEGIN
     IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'BodyTemplate', N'Channel', N'CreatedAtUtc', N'IsActive', N'Key', N'TitleTemplate', N'UpdatedAtUtc') AND [object_id] = OBJECT_ID(N'[NotificationTemplates]'))
         SET IDENTITY_INSERT [NotificationTemplates] ON;
     EXEC(N'INSERT INTO [NotificationTemplates] ([Id], [BodyTemplate], [Channel], [CreatedAtUtc], [IsActive], [Key], [TitleTemplate], [UpdatedAtUtc])
-    VALUES (1, N''Mã OTP Smart Parking của bạn là {Code}, hiệu lực 5 phút.'', N''Sms'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''OTP_CODE'', N''Mã xác thực'', NULL),
-    (2, N''Booking {BookingCode} tại {LotName} lúc {StartAt} đã được xác nhận.'', N''InApp'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''BOOKING_CONFIRMED'', N''Đặt chỗ thành công'', NULL),
+    VALUES (2, N''Booking {BookingCode} tại {LotName} lúc {StartAt} đã được xác nhận.'', N''InApp'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''BOOKING_CONFIRMED'', N''Đặt chỗ thành công'', NULL),
     (3, N''Bạn đã đặt chỗ tại {LotName}, slot {SlotCode}, từ {StartAt} đến {EndAt}. Số tiền: {Amount}.'', N''Email'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''BOOKING_CONFIRMED'', N''Xác nhận đặt chỗ {BookingCode}'', NULL),
     (4, N''Booking {BookingCode} đã hết 15 phút giữ chỗ do chưa thanh toán.'', N''InApp'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''BOOKING_HOLD_EXPIRED'', N''Hết thời gian giữ chỗ'', NULL),
     (5, N''Booking {BookingCode} bắt đầu lúc {StartAt}. Bạn có 15 phút ân hạn khi đến trễ.'', N''InApp'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''BOOKING_REMINDER'', N''Sắp đến giờ đỗ xe'', NULL),
@@ -99,8 +98,7 @@ BEGIN
     (10, N''Thanh toán cho {BookingCode} không thành công. Vui lòng thử lại.'', N''InApp'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''PAYMENT_FAILED'', N''Thanh toán thất bại'', NULL),
     (11, N''Bãi {LotName} đã được duyệt và hiển thị trên Smart Parking.'', N''Email'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''KYB_APPROVED'', N''Bãi xe đã được duyệt'', NULL),
     (12, N''Hồ sơ bãi {LotName} chưa được duyệt. Lý do: {Reason}.'', N''Email'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''KYB_REJECTED'', N''Hồ sơ bãi xe cần bổ sung'', NULL),
-    (13, N''Khiếu nại {ComplaintCode} cho bãi {LotName}. Vui lòng phản hồi trong 48 giờ.'', N''InApp'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''COMPLAINT_CREATED'', N''Có khiếu nại mới'', NULL),
-    (14, N''Bãi {LotName} tạm đóng. Booking {BookingCode} sẽ được hoàn tiền hoặc đổi bãi.'', N''Sms'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''EMERGENCY_CLOSURE'', N''Bãi đóng khẩn cấp'', NULL)');
+    (13, N''Khiếu nại {ComplaintCode} cho bãi {LotName}. Vui lòng phản hồi trong 48 giờ.'', N''InApp'', ''2026-10-01T00:00:00.0000000Z'', CAST(1 AS bit), N''COMPLAINT_CREATED'', N''Có khiếu nại mới'', NULL)');
     IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'BodyTemplate', N'Channel', N'CreatedAtUtc', N'IsActive', N'Key', N'TitleTemplate', N'UpdatedAtUtc') AND [object_id] = OBJECT_ID(N'[NotificationTemplates]'))
         SET IDENTITY_INSERT [NotificationTemplates] OFF;
 END;

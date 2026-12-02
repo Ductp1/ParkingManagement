@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/api/adminLotsApi', () => ({
   adminLotsApi: { capacity: h.capacity, operatingHours: h.operatingHours, closures: h.closures, attributes: h.attributes, rateCards: h.rateCards },
 }));
-vi.mock('@/api/adminOperationsApi', () => ({ adminOperationsApi: { getParkingLot: h.getParkingLot, getParkingLotHierarchy: h.getParkingLotHierarchy } }));
+vi.mock('@/api/adminOperationsApi', () => ({ adminOperationsApi: { getParkingLot: h.getParkingLot, getParkingLotHierarchy: h.getParkingLotHierarchy, getOperationalStatus: () => new Promise(() => {}) } }));
 vi.mock('@/api/adminSanctionsApi', () => ({ adminSanctionsApi: { lotState: h.lotState, list: h.list } }));
 
 const renderTab = (node: React.ReactNode) => render(<MemoryRouter>{node}</MemoryRouter>);

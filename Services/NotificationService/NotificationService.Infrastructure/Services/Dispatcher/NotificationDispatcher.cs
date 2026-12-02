@@ -27,7 +27,6 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         ILogger<NotificationDispatcher> logger,
         TimeProvider timeProvider,
         IEmailNotificationSender emailSender,
-        ISmsNotificationSender smsSender,
         IFcmNotificationSender fcmSender,
         IInAppNotificationSender inAppSender
     )
@@ -39,7 +38,6 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         _senders = new Dictionary<NotificationChannel, INotificationChannelSender>
         {
             { NotificationChannel.Email, emailSender ?? throw new ArgumentNullException(nameof(emailSender)) },
-            { NotificationChannel.Sms, smsSender ?? throw new ArgumentNullException(nameof(smsSender)) },
             { NotificationChannel.Push, fcmSender ?? throw new ArgumentNullException(nameof(fcmSender)) },
             { NotificationChannel.InApp, inAppSender ?? throw new ArgumentNullException(nameof(inAppSender)) }
         };
@@ -56,6 +54,36 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Body))
             throw new ValidationException("Title và Body không được trống");
 
+        // IDEMPOTENT theo DedupeKey (fix TV6: gửi trùng key không được ném lỗi unique index
+        // IX_Notifications_DedupeKey — trước đây job nhắc lịch bắt lỗi và giữ Pending → lặp mãi):
+        //  - Key đã tồn tại + Sent  → trả về kết quả cũ, KHÔNG tạo bản sao (webhook/event replay).
+        //  - Key đã tồn tại + Pending/Failed → tái sử dụng row cũ để thử gửi tiếp (không insert thêm).
+        if (!string.IsNullOrWhiteSpace(request.DedupeKey))
+        {
+            var existing = await _repository.GetByDedupeKeyAsync(request.DedupeKey, cancellationToken);
+            if (existing is not null)
+            {
+                if (existing.Status == NotificationStatus.Sent)
+                {
+                    _logger.LogInformation(
+                        "♻️ DISPATCH DEDUPE SKIP: dedupeKey={DedupeKey} đã gửi (notificationId={Id}) → bỏ qua không gửi lại.",
+                        request.DedupeKey, existing.Id);
+                    return new SendNotificationResponse(existing.Id, NotificationStatus.Sent, "OK (deduplicated)");
+                }
+
+                _logger.LogInformation(
+                    "🔁 DISPATCH DEDUPE REUSE: dedupeKey={DedupeKey} trùng notificationId={Id} (status={Status}) → thử gửi tiếp trên row cũ.",
+                    request.DedupeKey, existing.Id, existing.Status);
+                if (!_senders.TryGetValue(request.Channel, out var reuseSender))
+                    return await FailUnsupportedChannelAsync(existing, request.Channel, cancellationToken);
+                await SendWithRetryAsync(existing, reuseSender, cancellationToken);
+                return new SendNotificationResponse(
+                    existing.Id,
+                    existing.Status,
+                    existing.Status == NotificationStatus.Sent ? "OK" : existing.LastError ?? "Gửi thất bại");
+            }
+        }
+
         // Lưu TRƯỚC khi gửi: nếu app chết giữa chừng, hàng vẫn Pending trong DB và retry job xử lý tiếp.
         var notification = new Notification
         {
@@ -70,7 +98,32 @@ public sealed class NotificationDispatcher : INotificationDispatcher
             RetryCount = 0,
             DedupeKey = request.DedupeKey
         };
-        await _repository.AddAsync(notification, cancellationToken);
+        try
+        {
+            await _repository.AddAsync(notification, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException
+                                   && request.DedupeKey is not null
+                                   && IsDuplicateDedupeKeyError(ex))
+        {
+            // Race: 2 luồng gửi cùng key chèn gần như đồng thời → thua cuộc nhận unique violation.
+            // Coi như dedupe: row của luồng thắng cuộc đã có trong DB.
+            var winner = await _repository.GetByDedupeKeyAsync(request.DedupeKey!, cancellationToken);
+            if (winner is null) throw; // không tìm thấy → lỗi khác, ném lại nguyên trạng.
+
+            _logger.LogInformation(
+                "♻️ DISPATCH DEDUPE RACE: dedupeKey={DedupeKey} đã được luồng khác chèn (notificationId={Id}, status={Status}).",
+                request.DedupeKey, winner.Id, winner.Status);
+            if (winner.Status == NotificationStatus.Sent)
+                return new SendNotificationResponse(winner.Id, NotificationStatus.Sent, "OK (deduplicated)");
+            if (!_senders.TryGetValue(request.Channel, out var raceSender))
+                return await FailUnsupportedChannelAsync(winner, request.Channel, cancellationToken);
+            await SendWithRetryAsync(winner, raceSender, cancellationToken);
+            return new SendNotificationResponse(
+                winner.Id,
+                winner.Status,
+                winner.Status == NotificationStatus.Sent ? "OK" : winner.LastError ?? "Gửi thất bại");
+        }
 
         if (!_senders.TryGetValue(request.Channel, out var sender))
         {
@@ -286,5 +339,29 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         var delaySeconds = NotificationConstants.RetryDelaySeconds
                            * Math.Pow(NotificationConstants.ExponentialBackoffMultiplier, attempt - 1);
         return Task.Delay(TimeSpan.FromSeconds(delaySeconds), _timeProvider, cancellationToken);
+    }
+
+    /// <summary>Kênh không được hỗ trợ → chốt row Failed (không rơi vào retry vòng lặp) và trả response có cấu trúc.</summary>
+    private async Task<SendNotificationResponse> FailUnsupportedChannelAsync(
+        Notification notification, NotificationChannel channel, CancellationToken cancellationToken)
+    {
+        notification.Status = NotificationStatus.Failed;
+        notification.LastError = $"Channel {channel} không được hỗ trợ";
+        await _repository.UpdateAsync(notification, cancellationToken);
+        return new SendNotificationResponse(notification.Id, NotificationStatus.Failed, notification.LastError);
+    }
+
+    /// <summary>
+    /// Nhận diện lỗi vi phạm unique index IX_Notifications_DedupeKey (PostgreSQL 23505)
+    /// từ DbUpdateException/NpgsqlException — dùng cho race chèn trùng DedupeKey.
+    /// </summary>
+    private static bool IsDuplicateDedupeKeyError(Exception ex)
+    {
+        for (Exception? current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is Npgsql.PostgresException { SqlState: "23505" })
+                return true;
+        }
+        return false;
     }
 }

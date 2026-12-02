@@ -4,16 +4,17 @@ import {
   type CommissionPeriod,
   type CommissionRange,
 } from '../finance/commission/commissionPeriod';
+import { tr } from '@/i18n';
 
 /**
  * P0-5 (US-081): kỳ của Reports › Revenue – dùng lại cách tính khoảng ICT của trang Commission (resolveRange),
  * nhãn và thông báo lỗi tiếng Anh (commissionPeriod.ts vẫn trả tiếng Việt cho trang Commission; Nhánh 5 thống nhất).
  */
 export const REVENUE_PERIOD_OPTIONS: Array<{ value: CommissionPeriod; label: string }> = [
-  { value: 'month', label: 'This month' },
-  { value: 'prev-month', label: 'Last month' },
-  { value: '7d', label: 'Last 7 days' },
-  { value: 'custom', label: 'Custom range' },
+  { value: 'month', label: tr('This month') },
+  { value: 'prev-month', label: tr('Last month') },
+  { value: '7d', label: tr('Last 7 days') },
+  { value: 'custom', label: tr('Custom range') },
 ];
 
 export type RevenueRangeResult = { ok: true; range: CommissionRange } | { ok: false; error: string; period: CommissionPeriod };
@@ -23,11 +24,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const customError = (from: string, to: string): string => {
   if (!DATE_RE.test(from) || !DATE_RE.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) {
-    return 'Pick a valid start and end date.';
+    return tr('Pick a valid start and end date.');
   }
-  if (from > to) return 'The start date must be on or before the end date.';
-  if ((Date.parse(to) - Date.parse(from)) / DAY_MS + 1 > MAX_RANGE_DAYS) return `Pick a range of at most ${MAX_RANGE_DAYS} days.`;
-  return 'Pick a valid start and end date.';
+  if (from > to) return tr('The start date must be on or before the end date.');
+  if ((Date.parse(to) - Date.parse(from)) / DAY_MS + 1 > MAX_RANGE_DAYS) return tr('Pick a range of at most {0} days.', MAX_RANGE_DAYS);
+  return tr('Pick a valid start and end date.');
 };
 
 /** Kỳ từ URL (?period=&from=&to=); sai → lỗi tiếng Anh và màn hình KHÔNG gọi API. */

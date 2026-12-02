@@ -36,7 +36,7 @@ public sealed class SlotStatesController(IOverrideSlotStateUseCase overrideSlotS
     public async Task<ActionResult<SlotStateOverrideResultDto>> OverrideState(
         int slotId, [FromBody] OverrideSlotStateRequest request, CancellationToken cancellationToken)
     {
-        authenticator.Require(Request.Headers.Authorization, "GateService");
+        authenticator.Require(Request.Headers.Authorization, "GateService", "BookingService");
         return Ok(await overrideSlotState.ExecuteAsync(new OverrideSlotStateCommand(
             slotId, request.ParkingLotId, request.NewState, request.Source, request.StaffUserId, request.Reason,
             request.BookingId, request.ParkingSessionId), cancellationToken));

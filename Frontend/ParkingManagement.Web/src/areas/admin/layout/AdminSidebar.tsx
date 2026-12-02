@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { tr } from '@/i18n';
 import { Link } from 'react-router-dom';
 import { useSlidingIndicator } from '../hooks/useSlidingIndicator';
 import { ADMIN_SECTIONS, firstTabPath, type AdminSection } from '../navigation';
@@ -21,10 +22,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ activeSection, userN
   return (
     <aside className="sticky top-0 flex h-screen w-[220px] shrink-0 flex-col border-r border-(--admin-border-default) bg-(--admin-surface-card)">
       <div className="flex h-12 shrink-0 items-center border-b border-(--admin-border-default) px-4">
-        <span className="adm-type-nav-logo uppercase text-(--admin-brand-navy-900)">Smart Parking Admin</span>
+        <span className="adm-type-nav-logo uppercase text-(--admin-brand-navy-900)">{tr('Smart Parking Admin')}</span>
       </div>
 
-      <nav ref={navRef} aria-label="Admin sections" className="relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto px-1 py-1.5">
+      <nav ref={navRef} aria-label={tr('Admin sections')} className="relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto px-1 py-1.5">
         <span ref={indicatorRef} aria-hidden="true" className="adm-indicator rounded-[2px] bg-(--admin-brand-navy-800)" />
         {ADMIN_SECTIONS.map((section) => {
           const isActive = section.key === activeSection.key;

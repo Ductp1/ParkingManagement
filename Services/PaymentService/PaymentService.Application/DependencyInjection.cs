@@ -17,6 +17,7 @@ public static class DependencyInjection
     {
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IQuotePriceUseCase, QuotePriceUseCase>();
+        services.AddScoped<IGetFromPricesUseCase, GetFromPricesUseCase>();
         services.AddScoped<IGetPaymentsByBookingUseCase, GetPaymentsByBookingUseCase>();
         // UC-22: chốt phí lượt gửi tại cổng ra + ghi thanh toán tiền mặt do staff xác nhận.
         services.AddScoped<IComputeSessionFeeUseCase, ComputeSessionFeeUseCase>();
@@ -28,6 +29,8 @@ public static class DependencyInjection
         services.AddScoped<IProcessAutoRefundUseCase, ProcessAutoRefundUseCase>();
         // US-041: Chủ bãi chủ động hoàn tiền khi lỗi tại bãi
         services.AddScoped<IProcessOwnerRefundUseCase, ProcessOwnerRefundUseCase>();
+        // Consumer RabbitMQ: Tự động hoàn tiền khi nhận sự kiện BookingCancelled từ BookingService
+        services.AddScoped<IProcessBookingCancelledRefundUseCase, ProcessBookingCancelledRefundUseCase>();
         // US-070 & US-071: Quản lý biểu giá và phụ thu
         services.AddScoped<ICreateRateCardUseCase, CreateRateCardUseCase>();
         services.AddScoped<IGetRateCardsByLotUseCase, GetRateCardsByLotUseCase>();

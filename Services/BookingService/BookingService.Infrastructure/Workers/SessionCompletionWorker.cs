@@ -131,19 +131,8 @@ public sealed class SessionCompletionWorker(
             await db.SaveChangesAsync(cancellationToken);
 
             var slotSync = scope.ServiceProvider.GetService<IParkingSlotSyncClient>();
-            if (slotSync is not null)
-            {
-                foreach (var booking in autoComplete.Where(x => x.SlotId is > 0))
-                {
-                    await slotSync.SyncSlotStateAsync(
-                        booking.ParkingLotId, booking.SlotId!.Value, "Available", "AutoCompleted", booking.Id, cancellationToken);
-                }
-                foreach (var booking in toNoShow.Where(x => x.SlotId is > 0))
-                {
-                    await slotSync.SyncSlotStateAsync(
-                        booking.ParkingLotId, booking.SlotId!.Value, "Available", "AutoNoShow", booking.Id, cancellationToken);
-                }
-            }
+            foreach (var booking in autoComplete.Concat(toNoShow))
+                await slotSync.ReleaseAsync(booking, cancellationToken);
         }
 
         return processed;

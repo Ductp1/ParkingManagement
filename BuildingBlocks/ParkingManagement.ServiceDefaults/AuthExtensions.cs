@@ -23,6 +23,17 @@ public static class AuthExtensions
             {
                 options.Events = new JwtBearerEvents
                 {
+                    // SignalR WebSocket không set được header Authorization → client nối
+                    // /hubs/* kèm ?access_token=... (chuẩn SignalR). Chỉ nhận token từ query
+                    // cho đúng các path hub, các endpoint REST vẫn đọc header như thường.
+                    OnMessageReceived = context =>
+                    {
+                        var accessToken = context.Request.Query["access_token"].ToString();
+                        var path = context.HttpContext.Request.Path;
+                        if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                            context.Token = accessToken;
+                        return Task.CompletedTask;
+                    },
                     OnTokenValidated = async context =>
                     {
                         var validator = context.HttpContext.RequestServices.GetService<ITokenPrincipalValidator>();

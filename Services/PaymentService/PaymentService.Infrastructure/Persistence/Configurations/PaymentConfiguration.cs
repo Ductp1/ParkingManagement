@@ -23,6 +23,7 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         e.Property(x => x.ProviderResponseCode).HasMaxLength(20);
         e.Property(x => x.RawCallbackJson).IsMaxText();
         e.Property(x => x.TransferContent).HasMaxLength(100);
+        e.Property(x => x.RowVersion).IsConcurrencyToken();
 
         // ----- Quan hệ: 1 booking / 1 lượt gửi có thể có nhiều payment (đặt chỗ, gia hạn, phụ thu) -----
         e.HasMany(x => x.Refunds).WithOne(r => r.Payment).HasForeignKey(r => r.PaymentId);

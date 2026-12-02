@@ -7,8 +7,10 @@ namespace NotificationService.Test;
 
 /// <summary>
 /// T-601/US-065/US-066 – Unit test ParkingHub (route /hubs/parking) THẬT:
-/// subscribe/unsubscribe group "lot-{parkingLotId}", broadcast SlotStateChanged/CapacityChanged
-/// CHỈ tới group của bãi đó (client bãi khác không nhận), payload đầy đủ field có trong hợp đồng.
+/// subscribe/unsubscribe group "lot-{parkingLotId}" (client bãi khác không nhận).
+/// BẢO MẬT (fix TV6): hub KHÔNG còn method broadcast client-gọi-được (BroadcastSlotStateChange/
+/// BroadcastCapacityChange) — server push event qua IHubContext (SignalRLotStatusBroadcaster,
+/// broadcaster sức chứa US-066) nên client không thể mạo danh server phát event giả mạo.
 /// </summary>
 public class ParkingHubTests
 {
@@ -66,48 +68,5 @@ public class ParkingHubTests
         await _groups.Received(1).RemoveFromGroupAsync("conn-1", "lot-3", Arg.Any<CancellationToken>());
         await _proxy.Received(1).SendCoreAsync("UnsubscribedFromLot",
             Arg.Is<object[]>(args => args.Length == 1 && (int)args[0] == 3), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task SlotStateChange_is_broadcast_only_to_that_lot_group_with_full_payload()
-    {
-        var hub = CreateHub();
-        var changedAt = new DateTime(2026, 1, 15, 8, 30, 0, DateTimeKind.Utc);
-        var message = new SlotStateChangeMessage(SlotId: 12, ParkingLotId: 3, NewState: "Occupied",
-            PreviousState: "Available", Reason: "CheckedIn", ChangedAtUtc: changedAt);
-
-        await hub.BroadcastSlotStateChangeAsync(3, message);
-
-        _clients.Received(1).Group("lot-3");
-        _clients.DidNotReceive().Group("lot-4");
-        await _proxy.Received(1).SendCoreAsync("SlotStateChanged",
-            Arg.Is<object[]>(args => args.Length == 1 && args[0] is SlotStateChangeMessage
-                && ((SlotStateChangeMessage)args[0]).SlotId == 12
-                && ((SlotStateChangeMessage)args[0]).ParkingLotId == 3
-                && ((SlotStateChangeMessage)args[0]).NewState == "Occupied"
-                && ((SlotStateChangeMessage)args[0]).PreviousState == "Available"
-                && ((SlotStateChangeMessage)args[0]).Reason == "CheckedIn"
-                && ((SlotStateChangeMessage)args[0]).ChangedAtUtc == changedAt),
-            Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task CapacityChange_is_broadcast_only_to_that_lot_group()
-    {
-        // US-066: đổi cấu hình sức chứa → phát event cập nhật số chỗ (CapacityChanged) qua hub US-065.
-        var hub = CreateHub();
-        var message = new CapacityChangeMessage(ParkingLotId: 3, AvailableSlots: 7, TotalSlots: 20,
-            OccupiedSlots: 10, ReservedSlots: 3, IsEmergencyMode: false, UpdatedAtUtc: DateTime.UtcNow);
-
-        await hub.BroadcastCapacityChangeAsync(3, message);
-
-        _clients.Received(1).Group("lot-3");
-        _clients.DidNotReceive().Group("lot-9");
-        await _proxy.Received(1).SendCoreAsync("CapacityChanged",
-            Arg.Is<object[]>(args => args.Length == 1 && args[0] is CapacityChangeMessage
-                && ((CapacityChangeMessage)args[0]).AvailableSlots == 7
-                && ((CapacityChangeMessage)args[0]).TotalSlots == 20
-                && !((CapacityChangeMessage)args[0]).IsEmergencyMode),
-            Arg.Any<CancellationToken>());
     }
 }

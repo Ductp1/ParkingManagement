@@ -57,10 +57,21 @@ public static class DependencyInjection
             client.BaseAddress = parkingBaseUri;
             client.Timeout = TimeSpan.FromSeconds(5);
         });
+        var parkingApiKey = configuration["Services:ParkingService:ApiKey"];
         services.AddHttpClient(ParkingSlotSyncClient.ParkingClientName, client =>
         {
             client.BaseAddress = parkingBaseUri;
             client.Timeout = TimeSpan.FromSeconds(2);
+            // Endpoint đổi trạng thái ô chỉ nhận khóa nội bộ (InternalEvents:ApiKeys ở ParkingService).
+            if (!string.IsNullOrWhiteSpace(parkingApiKey))
+                client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", parkingApiKey);
+        });
+        // PaymentService là nguồn giá duy nhất ("Services:PaymentService:BaseUrl").
+        var paymentServiceUrl = configuration["Services:PaymentService:BaseUrl"];
+        services.AddHttpClient<IPriceQuoteClient, PaymentPriceQuoteClient>(client =>
+        {
+            client.BaseAddress = new Uri((string.IsNullOrWhiteSpace(paymentServiceUrl) ? "http://localhost:5105" : paymentServiceUrl.TrimEnd('/')) + "/");
+            client.Timeout = TimeSpan.FromSeconds(5);
         });
         var notificationServiceUrl = configuration["Services:NotificationService:BaseUrl"] ?? configuration["NotificationService:BaseUrl"];
         services.AddHttpClient(ParkingSlotSyncClient.NotifyClientName, client =>

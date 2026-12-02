@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { PersonName } from '../../../components/Names';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminUsersApi } from '@/api/adminUsersApi';
 import { adminOperationsApi } from '@/api/adminOperationsApi';
@@ -28,7 +30,7 @@ import { UserDataRequestsPanel } from './UserDataRequestsPanel';
 
 type UserDialog = 'lock' | 'unlock' | 'suspend' | 'reactivate' | 'delete' | null;
 
-const queryCopy = (title: string, service: string) => ({ emptyTitle: 'Nothing here yet', emptyMessage: 'No records.', errorTitle: title, service });
+const queryCopy = (title: string, service: string) => ({ emptyTitle: tr('Nothing here yet'), emptyMessage: tr('No records.'), errorTitle: title, service });
 
 /** Panel con tự gọi API riêng và hiển thị trạng thái gọn trong panel. */
 const PanelQuery = <T,>({ query, service, title, children }: { query: AdminQueryResult<T>; service: string; title: string; children: (data: T) => React.ReactNode }) =>
@@ -44,58 +46,57 @@ const OwnerSections: React.FC<{ user: AdminUserDto; sanctions: AdminQueryResult<
 
   return (
     <>
-      <Panel title="Owner profile">
+      <Panel title={tr('Owner profile')}>
         <DetailList>
-          <DetailRow label="OwnerProfile">#{ownerProfileId}</DetailRow>
-          <DetailRow label="Business name">{user.ownerProfile!.businessName}</DetailRow>
+          <DetailRow label={tr('Business name')}>{user.ownerProfile!.businessName}</DetailRow>
         </DetailList>
       </Panel>
-      <Panel title="Lots" padded={false}>
-        <PanelQuery query={lots} service="ParkingService" title="Could not load lots">
+      <Panel title={tr('Lots')} padded={false}>
+        <PanelQuery query={lots} service="ParkingService" title={tr('Could not load lots')}>
           {(data) => (
             <DataTable
               bare
               rows={data}
               rowKey={(r) => r.id}
               columns={[
-                { key: 'lot', header: 'Lot', render: (r) => <CellLink to={`/admin/operations/parking-lots/${r.id}`}>{r.name}</CellLink> },
-                { key: 'city', header: 'City', render: (r) => <CellText>{r.city}</CellText> },
-                { key: 'slots', header: 'Slots', render: (r) => <CellText>{r.totalSlots}</CellText> },
-                { key: 'status', header: 'Status', render: (r) => <CellStatus value={r.status} /> },
+                { key: 'lot', header: tr('Lot'), render: (r) => <CellLink to={`/admin/operations/parking-lots/${r.id}`}>{r.name}</CellLink> },
+                { key: 'city', header: tr('City'), render: (r) => <CellText>{r.city}</CellText> },
+                { key: 'slots', header: tr('Slots'), render: (r) => <CellText>{r.totalSlots}</CellText> },
+                { key: 'status', header: tr('Status'), render: (r) => <CellStatus value={r.status} /> },
               ]}
             />
           )}
         </PanelQuery>
       </Panel>
       <Panel
-        title="Sanction history"
-        description="Owner- and lot-level"
+        title={tr('Sanction history')}
+        description={tr('Owner- and lot-level')}
         padded={false}
-        action={{ label: 'Open in Sanctions →', to: `/admin/support/sanctions?ownerProfileId=${ownerProfileId}` }}
+        action={{ label: tr('Open in Sanctions →'), to: `/admin/support/sanctions?ownerProfileId=${ownerProfileId}` }}
       >
-        <PanelQuery query={sanctions} service="AdminService" title="Could not load sanctions">
+        <PanelQuery query={sanctions} service="AdminService" title={tr('Could not load sanctions')}>
           {(data) => (
             <DataTable
               bare
               rows={data.items}
               rowKey={(r) => r.id}
-              placeholder={<StateBlock type="empty" bare title="No sanctions" message="Issued sanctions appear here." />}
+              placeholder={<StateBlock type="empty" bare title={tr('No sanctions')} message={tr('Issued sanctions appear here.')} />}
               columns={[
                 { key: 'id', header: '#', width: 50, render: (r) => <CellMono>{r.id}</CellMono> },
-                { key: 'level', header: 'Level', render: (r) => <CellText>{humanizeEnum(r.level)}</CellText> },
-                { key: 'scope', header: 'Scope', render: (r) => <CellText>{r.parkingLotId ? `Lot #${r.parkingLotId}` : 'Owner'}</CellText> },
-                { key: 'reason', header: 'Reason', render: (r) => <CellText>{r.reason}</CellText> },
+                { key: 'level', header: tr('Level'), render: (r) => <CellText>{humanizeEnum(r.level)}</CellText> },
+                { key: 'scope', header: tr('Scope'), render: (r) => <CellText>{r.parkingLotId ? tr('Lot {0}', r.parkingLotId) : tr('Owner')}</CellText> },
+                { key: 'reason', header: tr('Reason'), render: (r) => <CellText>{r.reason}</CellText> },
                 {
                   key: 'period',
-                  header: 'Period',
+                  header: tr('Period'),
                   render: (r) => (
                     <CellMuted>
                       {formatDateTime(r.startsAtUtc)} → {r.endsAtUtc ? formatDateTime(r.endsAtUtc) : '—'}
                     </CellMuted>
                   ),
                 },
-                { key: 'status', header: 'Status', render: (r) => <CellStatus value={r.status} /> },
-                { key: 'sync', header: 'Account update', render: (r) => <CellStatus value={r.userServiceSyncStatus} /> },
+                { key: 'status', header: tr('Status'), render: (r) => <CellStatus value={r.status} /> },
+                { key: 'sync', header: tr('Account update'), render: (r) => <CellStatus value={r.userServiceSyncStatus} /> },
               ]}
             />
           )}
@@ -110,39 +111,39 @@ const DriverSections: React.FC<{ userId: number }> = ({ userId }) => {
   const bookings = useAdminQuery(() => adminOperationsApi.getUserBookings(userId), [userId], (d) => d.length === 0);
   return (
     <>
-      <Panel title="Vehicles" padded={false}>
-        <PanelQuery query={vehicles} service="VehicleService" title="Could not load vehicles">
+      <Panel title={tr('Vehicles')} padded={false}>
+        <PanelQuery query={vehicles} service="VehicleService" title={tr('Could not load vehicles')}>
           {(data) => (
             <DataTable
               bare
               rows={data}
               rowKey={(r) => r.id}
               columns={[
-                { key: 'plate', header: 'Plate', render: (r) => <CellMono>{r.plateDisplay || r.plateNumber}</CellMono> },
-                { key: 'type', header: 'Type', render: (r) => <CellText>{humanizeEnum(r.vehicleType)}</CellText> },
-                { key: 'fuel', header: 'Fuel', render: (r) => <CellText>{humanizeEnum(r.fuelType)}</CellText> },
-                { key: 'model', header: 'Brand / model', render: (r) => <CellText>{[r.brand, r.model].filter(Boolean).join(' ') || '—'}</CellText> },
-                { key: 'color', header: 'Color', render: (r) => <CellText>{orEmpty(r.color)}</CellText> },
-                { key: 'height', header: 'Height', render: (r) => <CellText>{r.heightCm} cm</CellText> },
-                { key: 'default', header: 'Default', render: (r) => <CellText>{r.isDefault ? 'Yes' : 'No'}</CellText> },
+                { key: 'plate', header: tr('Plate'), render: (r) => <CellMono>{r.plateDisplay || r.plateNumber}</CellMono> },
+                { key: 'type', header: tr('Type'), render: (r) => <CellText>{humanizeEnum(r.vehicleType)}</CellText> },
+                { key: 'fuel', header: tr('Fuel'), render: (r) => <CellText>{humanizeEnum(r.fuelType)}</CellText> },
+                { key: 'model', header: tr('Brand / model'), render: (r) => <CellText>{[r.brand, r.model].filter(Boolean).join(' ') || '—'}</CellText> },
+                { key: 'color', header: tr('Color'), render: (r) => <CellText>{orEmpty(r.color)}</CellText> },
+                { key: 'height', header: tr('Height'), render: (r) => <CellText>{r.heightCm}{' '}{tr('cm')}</CellText> },
+                { key: 'default', header: tr('Default'), render: (r) => <CellText>{r.isDefault ? tr('Yes') : tr('No')}</CellText> },
               ]}
             />
           )}
         </PanelQuery>
       </Panel>
-      <Panel title="Recent bookings" padded={false}>
-        <PanelQuery query={bookings} service="BookingService" title="Could not load bookings">
+      <Panel title={tr('Recent bookings')} padded={false}>
+        <PanelQuery query={bookings} service="BookingService" title={tr('Could not load bookings')}>
           {(data) => (
             <DataTable
               bare
               rows={data.slice(0, 5)}
               rowKey={(r) => r.id}
               columns={[
-                { key: 'code', header: 'Booking', render: (r) => <CellLink to={`/admin/operations/bookings/${r.code}`}>{r.code}</CellLink> },
-                { key: 'lot', header: 'Lot', render: (r) => <CellText>{r.parkingLotName}</CellText> },
-                { key: 'start', header: 'Start', render: (r) => <CellMuted>{formatShortDateTime(r.startAtUtc)}</CellMuted> },
-                { key: 'status', header: 'Status', render: (r) => <CellStatus value={r.status} /> },
-                { key: 'total', header: 'Total', render: (r) => <CellAmount>{formatVnd(r.totalAmount)}</CellAmount> },
+                { key: 'code', header: tr('Booking'), render: (r) => <CellLink to={`/admin/operations/bookings/${r.code}`}>{r.code}</CellLink> },
+                { key: 'lot', header: tr('Lot'), render: (r) => <CellText>{r.parkingLotName}</CellText> },
+                { key: 'start', header: tr('Start'), render: (r) => <CellMuted>{formatShortDateTime(r.startAtUtc)}</CellMuted> },
+                { key: 'status', header: tr('Status'), render: (r) => <CellStatus value={r.status} /> },
+                { key: 'total', header: tr('Total'), render: (r) => <CellAmount>{formatVnd(r.totalAmount)}</CellAmount> },
               ]}
             />
           )}
@@ -172,18 +173,18 @@ export const UserDetailPage: React.FC = () => {
     (d) => d.items.length === 0
   );
 
-  useAdminBreadcrumb(user ? user.fullName : valid ? `#${userId}` : null);
+  useAdminBreadcrumb(user ? user.fullName : null);
 
   if (!user) {
     return (
       <>
-        <AdminTitleBar title="Users" />
+        <AdminTitleBar title={tr('Users')} />
         <QueryState
           status={valid ? query.status : 'empty'}
           error={query.error}
           onRetry={query.refetch}
           bare={false}
-          copy={{ emptyTitle: 'User not found', emptyMessage: 'Check the link or go back to the Users list.', errorTitle: 'Could not load the user', service: 'UserService' }}
+          copy={{ emptyTitle: tr('User not found'), emptyMessage: tr('Check the link or go back to the Users list.'), errorTitle: tr('Could not load the user'), service: 'UserService' }}
         />
       </>
     );
@@ -202,31 +203,30 @@ export const UserDetailPage: React.FC = () => {
   const syncFailed = latest !== null && latest.userServiceSyncStatus === SanctionSyncStatus.Failed;
 
   const subtitle = [
-    `User #${user.id}`,
     user.roles.map(humanizeEnum).join(', '),
-    user.ownerProfile ? `Owner #${user.ownerProfile.id}` : null,
-    isLocked ? 'Locked' : null,
-    suspended ? (suspendedUntil ? `Suspended until ${formatDateTime(suspendedUntil)} ICT` : 'Suspended') : null,
+    user.ownerProfile ? user.ownerProfile.businessName : null,
+    isLocked ? tr('Locked') : null,
+    suspended ? (suspendedUntil ? tr('Suspended until {0} ICT', formatDateTime(suspendedUntil)) : tr('Suspended')) : null,
   ]
     .filter(Boolean)
     .join(' · ');
 
   const titleAction = isOwner ? (
     isLocked ? (
-      <AdminButton onClick={() => setDialog('unlock')}>Unlock owner</AdminButton>
+      <AdminButton onClick={() => setDialog('unlock')}>{tr('Unlock owner')}</AdminButton>
     ) : (
       <AdminButton variant="destructive" onClick={() => setDialog('lock')}>
-        Lock owner
+        {tr('Lock owner')}
       </AdminButton>
     )
   ) : suspended ? (
-    <AdminButton onClick={() => setDialog('reactivate')}>Reactivate</AdminButton>
+    <AdminButton onClick={() => setDialog('reactivate')}>{tr('Reactivate')}</AdminButton>
   ) : canManage ? (
     <AdminButton variant="destructive" onClick={() => setDialog('suspend')}>
-      Suspend
+      {tr('Suspend')}
     </AdminButton>
   ) : undefined;
-  const moreActions = isSelf ? [] : [{ key: 'delete', label: 'Delete user…', destructive: true, onSelect: () => setDialog('delete') }];
+  const moreActions = isSelf ? [] : [{ key: 'delete', label: tr('Delete user…'), destructive: true, onSelect: () => setDialog('delete') }];
 
   const done = (title: string, message: string) => {
     toast.show({ type: 'success', title, message });
@@ -250,37 +250,37 @@ export const UserDetailPage: React.FC = () => {
 
       {suspended && (
         <Banner tone="danger">
-          Suspended {suspendedUntil ? `until ${formatDateTime(suspendedUntil)} ICT` : 'indefinitely'} · “{orEmpty(user.lockReason)}”. The user is signed out and cannot sign in.
+          {tr('Suspended')}{' '}{suspendedUntil ? tr('until {0} ICT', formatDateTime(suspendedUntil)) : tr('indefinitely')} · “{orEmpty(user.lockReason)}{tr('”. The user is signed out and cannot sign in.')}
         </Banner>
       )}
 
       {isOwner && isLocked && latest && !syncFailed && (
         <Banner tone="danger">
-          Owner locked {formatDateTime(latest.startsAtUtc)} ICT by Admin #{latest.issuedByUserId} · Sanction #{latest.id} {humanizeEnum(latest.level)} · “{latest.reason}”.
+          {tr('Owner locked')}{' '}{formatDateTime(latest.startsAtUtc)}{' '}{tr('ICT by')}{' '}<PersonName id={latest.issuedByUserId} /> · {humanizeEnum(latest.level)} · “{latest.reason}”.
         </Banner>
       )}
       {isOwner && syncFailed && latest && (
         <Banner tone="danger">
-          Sanction #{latest.id} was saved, but the account has not been updated yet. Ask the technical team to apply it.
+          {tr('The sanction was saved, but the account has not been updated yet. Ask the technical team to apply it.')}
         </Banner>
       )}
 
       <DetailColumns
         main={
           <>
-            <Panel title="Account">
+            <Panel title={tr('Account')}>
               <DetailList>
-                <DetailRow label="User ID">{user.id}</DetailRow>
-                <DetailRow label="Email">{orEmpty(user.email)}</DetailRow>
-                <DetailRow label="Phone">{orEmpty(user.phoneNumber)}</DetailRow>
-                <DetailRow label="Status">
+                <DetailRow label={tr('User ID')}>{user.id}</DetailRow>
+                <DetailRow label={tr('Email')}>{orEmpty(user.email)}</DetailRow>
+                <DetailRow label={tr('Phone')}>{orEmpty(user.phoneNumber)}</DetailRow>
+                <DetailRow label={tr('Status')}>
                   <StatusIndicator value={user.status} />
                 </DetailRow>
               </DetailList>
             </Panel>
-            <Panel title="KYC" description="The document number is stored encrypted">
+            <Panel title={tr('KYC')} description={tr('The document number is stored encrypted')}>
               <DetailList>
-                <DetailRow label="KYC status">
+                <DetailRow label={tr('KYC status')}>
                   <StatusIndicator value={user.kycStatus} />
                 </DetailRow>
               </DetailList>
@@ -291,12 +291,12 @@ export const UserDetailPage: React.FC = () => {
         }
         side={
           <>
-            <Panel title="Roles" padded={false}>
+            <Panel title={tr('Roles')} padded={false}>
               <DataTable
                 bare
                 rows={user.roles}
                 rowKey={(r) => r}
-                columns={[{ key: 'role', header: 'Role', render: (r) => <CellText>{humanizeEnum(r)}</CellText> }]}
+                columns={[{ key: 'role', header: tr('Role'), render: (r) => <CellText>{humanizeEnum(r)}</CellText> }]}
               />
             </Panel>
             <UserDataRequestsPanel userId={user.id} />
@@ -308,20 +308,20 @@ export const UserDetailPage: React.FC = () => {
         open={dialog === 'suspend'}
         user={user}
         onClose={() => setDialog(null)}
-        onDone={() => done('User suspended', `${user.fullName} is signed out and cannot sign in.`)}
+        onDone={() => done(tr('User suspended'), tr('{0} is signed out and cannot sign in.', user.fullName))}
       />
       <ReactivateUserDialog
         open={dialog === 'reactivate'}
         user={user}
         onClose={() => setDialog(null)}
-        onDone={() => done('User reactivated', `${user.fullName} can sign in again.`)}
+        onDone={() => done(tr('User reactivated'), tr('{0} can sign in again.', user.fullName))}
       />
       <DeleteUserDialog
         open={dialog === 'delete'}
         user={user}
         onClose={() => setDialog(null)}
         onDone={() => {
-          toast.show({ type: 'success', title: 'User deleted', message: `${user.fullName} was anonymized and the email can be used again.` });
+          toast.show({ type: 'success', title: tr('User deleted'), message: tr('{0} was anonymized and the email can be used again.', user.fullName) });
           navigate('/admin/operations/users', { replace: true });
         }}
       />
@@ -332,14 +332,14 @@ export const UserDetailPage: React.FC = () => {
             open={dialog === 'lock'}
             user={user}
             onClose={() => setDialog(null)}
-            onDone={() => done('Owner locked', `${user.fullName} can no longer sign in.`)}
+            onDone={() => done(tr('Owner locked'), tr('{0} can no longer sign in.', user.fullName))}
           />
           <UnlockOwnerDialog
             open={dialog === 'unlock'}
             user={user}
             activeLock={activeLock}
             onClose={() => setDialog(null)}
-            onDone={() => done('Owner unlocked', `${user.fullName} can sign in again.`)}
+            onDone={() => done(tr('Owner unlocked'), tr('{0} can sign in again.', user.fullName))}
           />
         </>
       )}

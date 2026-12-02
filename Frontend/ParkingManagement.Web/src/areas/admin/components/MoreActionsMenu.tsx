@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { tr } from '@/i18n';
 
 export interface MoreActionItem {
   key: string;
@@ -13,7 +14,7 @@ export interface MoreActionItem {
  * Menu "More actions" ở header trang chi tiết: nút mở + danh sách role="menu". Đóng bằng Escape / bấm ngoài / chọn mục; mũi tên lên xuống
  * di chuyển giữa các mục; focus trả về nút khi đóng.
  */
-export const MoreActionsMenu: React.FC<{ items: MoreActionItem[]; label?: string }> = ({ items, label = 'More actions' }) => {
+export const MoreActionsMenu: React.FC<{ items: MoreActionItem[]; label?: string }> = ({ items, label = tr('More actions') }) => {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);

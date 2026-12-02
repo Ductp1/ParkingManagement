@@ -12,6 +12,8 @@ internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
     {
         e.ToTable("AuditLogs");
         e.Property(x => x.SourceService).HasMaxLength(50).IsRequired();
+        e.Property(x => x.ActorName).HasMaxLength(200);
+        e.Property(x => x.ActorEmail).HasMaxLength(256);
         e.Property(x => x.Action).HasMaxLength(100).IsRequired();
         e.Property(x => x.EntityName).HasMaxLength(100).IsRequired();
         e.Property(x => x.EntityId).HasMaxLength(50);

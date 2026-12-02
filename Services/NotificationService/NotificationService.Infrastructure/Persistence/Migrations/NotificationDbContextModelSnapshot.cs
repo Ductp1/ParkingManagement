@@ -309,17 +309,6 @@ namespace NotificationService.Infrastructure.Persistence.Migrations
                     b.HasData(
                         new
                         {
-                            Id = 1,
-                            BodyTemplate = "Mã OTP Smart Parking của bạn là {Code}, hiệu lực 5 phút.",
-                            Channel = "Sms",
-                            CreatedAtUtc = new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            IsActive = true,
-                            Key = "OTP_CODE",
-                            Language = "vi",
-                            TitleTemplate = "Mã xác thực"
-                        },
-                        new
-                        {
                             Id = 2,
                             BodyTemplate = "Booking {BookingCode} tại {LotName} lúc {StartAt} đã được xác nhận.",
                             Channel = "InApp",
@@ -504,28 +493,6 @@ namespace NotificationService.Infrastructure.Persistence.Migrations
                             Key = "COMPLAINT_CREATED",
                             Language = "vi",
                             TitleTemplate = "Có khiếu nại mới"
-                        },
-                        new
-                        {
-                            Id = 19,
-                            BodyTemplate = "Bãi {LotName} tạm đóng. Booking {BookingCode} sẽ được hoàn tiền hoặc đổi bãi.",
-                            Channel = "Sms",
-                            CreatedAtUtc = new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            IsActive = true,
-                            Key = "EMERGENCY_CLOSURE",
-                            Language = "vi",
-                            TitleTemplate = "Bãi đóng khẩn cấp"
-                        },
-                        new
-                        {
-                            Id = 20,
-                            BodyTemplate = "Lot {LotName} is temporarily closed. Booking {BookingCode} will be refunded or relocated.",
-                            Channel = "Sms",
-                            CreatedAtUtc = new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            IsActive = true,
-                            Key = "EMERGENCY_CLOSURE",
-                            Language = "en",
-                            TitleTemplate = "Emergency closure"
                         },
                         new
                         {
@@ -783,7 +750,7 @@ namespace NotificationService.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = 44,
-                            BodyTemplate = "Bãi {LotName} đã ĐÓNG khẩn cấp lúc {StoppedAt}. Lý do: {Reason}. {Count} booking bị ảnh hưởng — khách đã nhận thông báo đa kênh (push/SMS/email/in-app). Booking mới bị chặn cho đến khi mở lại bãi.",
+                            BodyTemplate = "Bãi {LotName} đã ĐÓNG khẩn cấp lúc {StoppedAt}. Lý do: {Reason}. {Count} booking bị ảnh hưởng — khách đã nhận thông báo đa kênh (push/email/in-app). Booking mới bị chặn cho đến khi mở lại bãi.",
                             Channel = "Email",
                             CreatedAtUtc = new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,
@@ -794,7 +761,7 @@ namespace NotificationService.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = 45,
-                            BodyTemplate = "Lot {LotName} was emergency-stopped at {StoppedAt}. Reason: {Reason}. {Count} affected bookings were notified across channels (push/SMS/email/in-app). New bookings are blocked until you lift the closure.",
+                            BodyTemplate = "Lot {LotName} was emergency-stopped at {StoppedAt}. Reason: {Reason}. {Count} affected bookings were notified across channels (push/email/in-app). New bookings are blocked until you lift the closure.",
                             Channel = "Email",
                             CreatedAtUtc = new DateTime(2026, 10, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             IsActive = true,

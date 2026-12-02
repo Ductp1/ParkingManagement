@@ -1,4 +1,5 @@
 import type { FloorLayoutDto, LayoutCellDto, LayoutCellInputDto } from '@/types/ownerLayout';
+import { tr } from '@/i18n';
 
 /** Hàm thuần cho trình thiết kế sơ đồ tầng: chỉ giữ ô có nội dung, ô trống được suy ra từ kích thước lưới. */
 export interface LayoutModel {
@@ -32,7 +33,7 @@ export type Direction = 'n' | 'e' | 's' | 'w';
 /** Thứ tự xoay: E → S → W → N. */
 export const DIRECTIONS: Direction[] = ['e', 's', 'w', 'n'];
 export const DIRECTION_STEP: Record<Direction, [number, number]> = { e: [1, 0], s: [0, 1], w: [-1, 0], n: [0, -1] };
-export const DIRECTION_NAMES: Record<Direction, string> = { n: 'north', e: 'east', s: 'south', w: 'west' };
+export const DIRECTION_NAMES: Record<Direction, string> = { n: tr('north'), e: tr('east'), s: tr('south'), w: tr('west') };
 export const DIRECTION_ARROWS: Record<Direction, string> = { n: '↑', e: '→', s: '↓', w: '←' };
 export const directionOf = (c: LayoutCellDto): Direction | null =>
   DIRECTIONS.includes(c.direction as Direction) ? (c.direction as Direction) : null;
@@ -467,22 +468,22 @@ export const diffSlots = (published: LayoutModel, draft: LayoutModel): LayoutDif
 
 /** Câu chữ của validateLayout – luật dùng chung, mỗi cổng một ngôn ngữ (Admin: tiếng Anh, chủ bãi: tiếng Việt). */
 export const EN_LAYOUT_MESSAGES = {
-  listed: (items: string[]) => (items.length > 5 ? `${items.slice(0, 5).join(', ')} and ${items.length - 5} more` : items.join(', ')),
-  cellAt: (type: string, column: number, row: number) => `${type} at column ${column}, row ${row}`,
-  outside: (list: string) => `Outside the grid: ${list}.`,
-  and: ' and ',
-  overlapping: (list: string) => `Overlapping cells: ${list}.`,
-  noCode: (n: number) => `${n} slot(s) have no code.`,
-  duplicates: (list: string) => `Duplicate slot codes: ${list}.`,
-  inUse: (list: string) => `Occupied or reserved slots cannot be removed or renamed: ${list}.`,
-  unreachable: (n: number, list: string) => `${n} slot(s) do not touch a road: ${list}.`,
-  noEntry: 'No entry or ramp on this floor.',
-  deadEnds: (n: number, list: string) => `${n} arrow(s) point into a wall, slot or edge: ${list}.`,
+  listed: (items: string[]) => (items.length > 5 ? tr('{0} and {1} more', items.slice(0, 5).join(', '), items.length - 5) : items.join(', ')),
+  cellAt: (type: string, column: number, row: number) => tr('{0} at column {1}, row {2}', type, column, row),
+  outside: (list: string) => tr('Outside the grid: {0}.', list),
+  and: tr(' and '),
+  overlapping: (list: string) => tr('Overlapping cells: {0}.', list),
+  noCode: (n: number) => tr('{0} slot(s) have no code.', n),
+  duplicates: (list: string) => tr('Duplicate slot codes: {0}.', list),
+  inUse: (list: string) => tr('Occupied or reserved slots cannot be removed or renamed: {0}.', list),
+  unreachable: (n: number, list: string) => tr('{0} slot(s) do not touch a road: {1}.', n, list),
+  noEntry: tr('No entry or ramp on this floor.'),
+  deadEnds: (n: number, list: string) => tr('{0} arrow(s) point into a wall, slot or edge: {1}.', n, list),
   rampNoFloor: (column: number, row: number, target: 'up' | 'down') =>
-    `Ramp at column ${column}, row ${row} goes ${target} but there is no floor ${target === 'up' ? 'above' : 'below'}.`,
-  rampNoDirection: (column: number, row: number) => `Ramp at column ${column}, row ${row} has no uphill direction.`,
+    tr('Ramp at column {0}, row {1} goes {2} but there is no floor {3}.', column, row, target, target === 'up' ? tr('above') : tr('below')),
+  rampNoDirection: (column: number, row: number) => tr('Ramp at column {0}, row {1} has no uphill direction.', column, row),
   rampNoLanding: (column: number, row: number, floors: string, x: number, y: number) =>
-    `Ramp at column ${column}, row ${row} does not end on a road on ${floors} (column ${x}, row ${y}).`,
+    tr('Ramp at column {0}, row {1} does not end on a road on {2} (column {3}, row {4}).', column, row, floors, x, y),
 };
 export type LayoutMessages = typeof EN_LAYOUT_MESSAGES;
 

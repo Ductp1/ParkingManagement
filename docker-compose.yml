@@ -51,6 +51,7 @@ services:
       dockerfile: Services/UserService/UserService.API/Dockerfile
     environment:
       - ASPNETCORE_ENVIRONMENT=Docker
+      - InternalEvents__ApiKeys__NotificationService=${NOTIFICATION_USER_API_KEY:-}
     volumes:
       - user_app_data:/app/App_Data
     depends_on:
@@ -79,6 +80,7 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Docker
       - QRTOKEN_SECRET=SmartParking_Secret_QrToken_2026_Secure_Key!
+      - Services__PaymentService__BaseUrl=http://payment-service:8080
     depends_on:
       - postgres
     networks:
@@ -112,6 +114,16 @@ services:
       dockerfile: Services/NotificationService/NotificationService.API/Dockerfile
     environment:
       - ASPNETCORE_ENVIRONMENT=Docker
+      - UserService__BaseUrl=http://user-service:8080
+      # Khóa nội bộ (≥ 32 ký tự) và SMTP lấy từ biến môi trường / .env, không commit giá trị.
+      - Services__UserService__ApiKey=${NOTIFICATION_USER_API_KEY:-}
+      - SmtpConfiguration__UseMock=${SMTP_USE_MOCK:-true}
+      - SmtpConfiguration__Host=${SMTP_HOST:-localhost}
+      - SmtpConfiguration__Port=${SMTP_PORT:-587}
+      - SmtpConfiguration__EnableSsl=${SMTP_ENABLE_SSL:-true}
+      - SmtpConfiguration__Username=${SMTP_USERNAME:-}
+      - SmtpConfiguration__Password=${SMTP_PASSWORD:-}
+      - SmtpConfiguration__FromEmail=${SMTP_FROM_EMAIL:-noreply@parkingmanagement.local}
     depends_on:
       - postgres
       - rabbitmq

@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
+import { PersonName } from '../../../../components/Names';
 import { adminLayoutApi } from '@/api/adminLayoutApi';
 import type { ZoneHierarchyDto } from '@/types/adminOperations';
 import type { LayoutVersionSummaryDto } from '@/types/ownerLayout';
@@ -57,9 +59,9 @@ export const AddFloorDialog: React.FC<AddFloorDialogProps> = ({ lotId, zones, de
   // Khu vừa tạo (tạo tầng lỗi thì thử lại không tạo khu lần nữa).
   const [createdZone, setCreatedZone] = useState<{ id: number; label: string } | null>(null);
 
-  const required = (v: string) => (v.trim() === '' ? 'Required.' : null);
+  const required = (v: string) => (v.trim() === '' ? tr('Required.') : null);
   const whole = (v: string, min: number, max: number) =>
-    v.trim() !== '' && Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max ? null : `A whole number from ${min} to ${max}.`;
+    v.trim() !== '' && Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max ? null : tr('A whole number from {0} to {1}.', min, max);
   const isNew = zoneId === NEW_ZONE;
   const errors = {
     zoneCode: isNew ? required(zoneCode) : null,
@@ -101,45 +103,45 @@ export const AddFloorDialog: React.FC<AddFloorDialogProps> = ({ lotId, zones, de
   const zoneOptions = [
     ...zones.map((z) => ({ value: String(z.id), label: `${z.code} · ${z.name}` })),
     ...(createdZone ? [{ value: String(createdZone.id), label: createdZone.label }] : []),
-    { value: NEW_ZONE, label: 'New zone…' },
+    { value: NEW_ZONE, label: tr('New zone…') },
   ];
 
   return (
     <AdminDialog
       open
       size={640}
-      title="Add floor"
-      description="The floor starts empty; design its layout after it is created."
-      confirmLabel="Add floor"
+      title={tr('Add floor')}
+      description={tr('The floor starts empty; design its layout after it is created.')}
+      confirmLabel={tr('Add floor')}
       onClose={onClose}
       onConfirm={confirm}
       submitting={submitting}
       error={apiError}
     >
-      <SelectField label="Zone" required value={zoneId} onChange={(v) => v && setZoneId(v)} options={zoneOptions} />
+      <SelectField label={tr('Zone')} required value={zoneId} onChange={(v) => v && setZoneId(v)} options={zoneOptions} />
       {isNew && (
         <>
           <div className="grid grid-cols-2 gap-4">
-            <TextField label="Zone code" required value={zoneCode} onChange={setZoneCode} maxLength={10} error={show(errors.zoneCode)} />
-            <TextField label="Zone name" required value={zoneName} onChange={setZoneName} maxLength={100} error={show(errors.zoneName)} />
+            <TextField label={tr('Zone code')} required value={zoneCode} onChange={setZoneCode} maxLength={10} error={show(errors.zoneCode)} />
+            <TextField label={tr('Zone name')} required value={zoneName} onChange={setZoneName} maxLength={100} error={show(errors.zoneName)} />
           </div>
-          <ToggleField label="Outdoor zone" checked={outdoor} onChange={setOutdoor} />
+          <ToggleField label={tr('Outdoor zone')} checked={outdoor} onChange={setOutdoor} />
         </>
       )}
       <div className="grid grid-cols-2 gap-4">
-        <TextField label="Floor name" required value={name} onChange={setName} maxLength={100} placeholder="B1" error={show(errors.name)} />
-        <TextField label="Level" type="number" required value={level} onChange={setLevel} helper="0 = ground, -1 = basement 1" error={show(errors.level)} />
+        <TextField label={tr('Floor name')} required value={name} onChange={setName} maxLength={100} placeholder="B1" error={show(errors.name)} />
+        <TextField label={tr('Level')} type="number" required value={level} onChange={setLevel} helper={tr('0 = ground, -1 = basement 1')} error={show(errors.level)} />
       </div>
       <TextField
-        label="Parking slots on this floor"
+        label={tr('Parking slots on this floor')}
         type="number"
         value={slots}
         onChange={onSlots}
-        helper={`The lot declares ${declaredSlots} spaces; other floors already have ${existingSlots}. The grid below is sized to fit.`}
+        helper={tr('The lot declares {0} spaces; other floors already have {1}. The grid below is sized to fit.', declaredSlots, existingSlots)}
       />
       <div className="grid grid-cols-2 gap-4">
         <TextField
-          label="Grid columns"
+          label={tr('Grid columns')}
           type="number"
           required
           value={columns}
@@ -150,7 +152,7 @@ export const AddFloorDialog: React.FC<AddFloorDialogProps> = ({ lotId, zones, de
           error={show(errors.columns)}
         />
         <TextField
-          label="Grid rows"
+          label={tr('Grid rows')}
           type="number"
           required
           value={rows}
@@ -164,7 +166,7 @@ export const AddFloorDialog: React.FC<AddFloorDialogProps> = ({ lotId, zones, de
       {gridOk && (
         <p className="adm-type-body-small m-0 text-(--admin-text-secondary)">
           {`${gridC} × ${gridR} = ${gridC * gridR} grid cells → about ${fits} parking slots with “Generate standard layout” (walls, aisles and pillars take the rest).`}
-          {Number(slots) > fits && fits > 0 && ` That is ${Number(slots) - fits} fewer than you asked for – enlarge the grid.`}
+          {Number(slots) > fits && fits > 0 && tr(' That is {0} fewer than you asked for – enlarge the grid.', Number(slots) - fits)}
         </p>
       )}
     </AdminDialog>
@@ -185,10 +187,10 @@ export const VersionsDialog: React.FC<{ floor: FloorModel; onClose: () => void; 
     return (
       <ActionDialog
         open
-        title={`Restore version ${restoring.versionNo}?`}
-        description="It is published again as a new version and parking slots are synchronised with it."
-        confirmLabel="Restore"
-        field={{ label: 'Reason', required: true, placeholder: 'Why restore this version?', maxLength: 500 }}
+        title={tr('Restore version {0}?', restoring.versionNo)}
+        description={tr('It is published again as a new version and parking slots are synchronised with it.')}
+        confirmLabel={tr('Restore')}
+        field={{ label: tr('Reason'), required: true, placeholder: tr('Why restore this version?'), maxLength: 500 }}
         onClose={() => setRestoring(null)}
         onSubmit={async (note) => {
           await adminLayoutApi.rollback(floor.floorId, restoring.versionNo, note);
@@ -199,13 +201,13 @@ export const VersionsDialog: React.FC<{ floor: FloorModel; onClose: () => void; 
   }
 
   return (
-    <AdminDialog open size={640} title={`Layout versions · ${floor.floorName}`} cancelLabel="Close" onClose={onClose}>
+    <AdminDialog open size={640} title={tr('Layout versions · {0}', floor.floorName)} cancelLabel={tr('Close')} onClose={onClose}>
       {query.status !== 'ready' ? (
         <QueryState
           status={query.status}
           error={query.error}
           onRetry={query.refetch}
-          copy={{ emptyTitle: 'No published version', emptyMessage: 'This floor has not been published yet.', errorTitle: 'Could not load versions', service: 'ParkingService' }}
+          copy={{ emptyTitle: tr('No published version'), emptyMessage: tr('This floor has not been published yet.'), errorTitle: tr('Could not load versions'), service: 'ParkingService' }}
         />
       ) : (
         <DataTable
@@ -213,24 +215,24 @@ export const VersionsDialog: React.FC<{ floor: FloorModel; onClose: () => void; 
           rows={published}
           rowKey={(v) => v.id}
           columns={[
-            { key: 'version', header: 'Version', width: 90, render: (v) => <CellText>{`v${v.versionNo}`}</CellText> },
+            { key: 'version', header: tr('Version'), width: 90, render: (v) => <CellText>{`v${v.versionNo}`}</CellText> },
             {
               key: 'published',
-              header: 'Published',
+              header: tr('Published'),
               width: 170,
-              render: (v) => <CellTwoLine primary={v.publishedAtUtc ? formatDateTimeIct(v.publishedAtUtc) : '—'} secondary={`User #${v.createdByUserId}`} />,
+              render: (v) => <CellTwoLine primary={v.publishedAtUtc ? formatDateTimeIct(v.publishedAtUtc) : '—'} secondary={<PersonName id={v.createdByUserId} />} />,
             },
-            { key: 'note', header: 'Note', render: (v) => <CellText>{v.changeNote ?? '—'}</CellText> },
+            { key: 'note', header: tr('Note'), render: (v) => <CellText>{v.changeNote ?? '—'}</CellText> },
             {
               key: 'restore',
               header: '',
               width: 100,
               render: (v) =>
                 v === published[0] ? (
-                  <CellText>Current</CellText>
+                  <CellText>{tr('Current')}</CellText>
                 ) : (
                   <AdminButton variant="ghost" icon="refresh" onClick={() => setRestoring(v)}>
-                    Restore
+                    {tr('Restore')}
                   </AdminButton>
                 ),
             },

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { tr } from '@/i18n';
 import { adminContractTemplatesApi } from '@/api/adminContractTemplatesApi';
 import { adminLotContractsApi } from '@/api/adminLotContractsApi';
 import { LotContractVersionStatus } from '@/types/adminEnums';
@@ -21,9 +22,9 @@ import { percentText, saveFile, templateKindLabel, termsErrors, termText } from 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 const TERM_OPTIONS = [
-  { value: '12', label: '12 months' },
-  { value: '24', label: '24 months' },
-  { value: '36', label: '36 months' },
+  { value: '12', label: tr('12 months') },
+  { value: '24', label: tr('24 months') },
+  { value: '36', label: tr('36 months') },
 ];
 
 /** Lập mới cho một hồ sơ KYB đang thẩm định (L1) hoặc sửa hợp đồng đang chờ ký (L2). */
@@ -65,10 +66,10 @@ export const ContractTermsDialog: React.FC<TermsDialogProps> = ({ target, onClos
   const allErrors = termsErrors({ rate, effectiveFrom, termMonths });
   // Loại DOCX: chỉ kiểm tra phí nền tảng.
   const errors = isDocument ? { rate: allErrors.rate, effectiveFrom: null, termMonths: null } : allErrors;
-  const templateError = chosenId ? null : 'Choose a contract type.';
-  const reasonError = target.mode === 'revise' && reason.trim() === '' ? 'A reason is required.' : null;
+  const templateError = chosenId ? null : tr('Choose a contract type.');
+  const reasonError = target.mode === 'revise' && reason.trim() === '' ? tr('A reason is required.') : null;
   const specialLines = specialTerms.trim() === '' ? 0 : specialTerms.trim().split(/\r?\n/).length;
-  const specialError = !isDocument && specialLines > SPECIAL_TERMS_MAX_LINES ? `At most ${SPECIAL_TERMS_MAX_LINES} lines.` : null;
+  const specialError = !isDocument && specialLines > SPECIAL_TERMS_MAX_LINES ? tr('At most {0} lines.', SPECIAL_TERMS_MAX_LINES) : null;
   const invalid = Object.values(errors).some(Boolean) || !!specialError || !!templateError;
   const show = (message: string | null) => (submitted ? message : null);
 
@@ -118,7 +119,7 @@ export const ContractTermsDialog: React.FC<TermsDialogProps> = ({ target, onClos
         target.mode === 'create'
           ? await adminLotContractsApi.create({ ...terms(), kybApplicationId: target.kybApplicationId })
           : await adminLotContractsApi.revise(target.contract.id, { ...terms(), reason: reason.trim() });
-      onDone(saved, target.mode === 'create' ? 'Lot contract created' : 'Contract revised');
+      onDone(saved, target.mode === 'create' ? tr('Lot contract created') : tr('Contract revised'));
       onClose();
     } catch (err: unknown) {
       setApiError(errorText(err));
@@ -129,11 +130,11 @@ export const ContractTermsDialog: React.FC<TermsDialogProps> = ({ target, onClos
 
   const summary =
     target.mode === 'create' ? (
-      <DialogSummary title={target.lotName} subtitle={`KYB #${target.kybApplicationId} · ${target.ownerLabel}`} />
+      <DialogSummary title={target.lotName} subtitle={target.ownerLabel} />
     ) : (
       <DialogSummary
         title={`${target.contract.contractNumber} · ${target.contract.lotName}`}
-        subtitle={`${target.contract.businessName} · current v${current?.version ?? '—'}`}
+        subtitle={tr('{0} · current v{1}', target.contract.businessName, current?.version ?? '—')}
       />
     );
 
@@ -143,84 +144,84 @@ export const ContractTermsDialog: React.FC<TermsDialogProps> = ({ target, onClos
     <AdminDialog
       open
       size={960}
-      title={target.mode === 'create' ? 'Create lot contract' : 'Revise lot contract'}
+      title={target.mode === 'create' ? tr('Create lot contract') : tr('Revise lot contract')}
       description={
         target.mode === 'create'
-          ? 'Generates contract v1 for this lot from the chosen contract type. Send it to the owner; uploading the signed contract approves the KYB.'
-          : `Generates v${(current?.version ?? 0) + 1} with the same contract number; the current version becomes Superseded.`
+          ? tr('Generates contract v1 for this lot from the chosen contract type. Send it to the owner; uploading the signed contract approves the KYB.')
+          : tr('Generates v{0} with the same contract number; the current version becomes Superseded.', (current?.version ?? 0) + 1)
       }
-      confirmLabel={target.mode === 'create' ? 'Create contract' : 'Save revision'}
+      confirmLabel={target.mode === 'create' ? tr('Create contract') : tr('Save revision')}
       onClose={onClose}
       onConfirm={confirm}
       submitting={busy === 'save'}
-      error={apiError ?? (templates.error ? `Could not load contract types: ${templates.error.message}` : null)}
-      footerNote="Email to the owner is not automated yet – download the file from the versions table."
+      error={apiError ?? (templates.error ? tr('Could not load contract types: {0}', templates.error.message) : null)}
+      footerNote={tr('Email to the owner is not automated yet – download the file from the versions table.')}
     >
       {summary}
       <SelectField
-        label="Contract type"
+        label={tr('Contract type')}
         required
         value={chosenId}
         onChange={setTemplateId}
         options={templateOptions}
-        placeholder={templates.data ? (active.length === 0 ? 'No active contract type' : 'Choose…') : 'Loading…'}
-        helper="Active contract templates (Operations → Contract Templates)."
+        placeholder={templates.data ? (active.length === 0 ? tr('No active contract type') : tr('Choose…')) : tr('Loading…')}
+        helper={tr('Active contract templates (Operations → Contract Templates).')}
         error={show(templateError)}
       />
       <div className="grid grid-cols-3 gap-4">
         <TextField
-          label="Platform fee (%)"
+          label={tr('Platform fee (%)')}
           type="number"
           required
           value={rate}
           onChange={setRate}
-          helper="Percent of GMV per settlement period, e.g. 7.5"
+          helper={tr('Percent of GMV per settlement period, e.g. 7.5')}
           error={show(errors.rate)}
         />
         {!isDocument && (
           <>
-            <DateTimeField label="Effective from" mode="date" required value={effectiveFrom} onChange={setEffectiveFrom} error={show(errors.effectiveFrom)} />
-            <SelectField label="Term" required value={termMonths} onChange={setTermMonths} options={TERM_OPTIONS} error={show(errors.termMonths)} />
+            <DateTimeField label={tr('Effective from')} mode="date" required value={effectiveFrom} onChange={setEffectiveFrom} error={show(errors.effectiveFrom)} />
+            <SelectField label={tr('Term')} required value={termMonths} onChange={setTermMonths} options={TERM_OPTIONS} error={show(errors.termMonths)} />
           </>
         )}
       </div>
       {isDocument ? (
         <Banner tone="info">
-          This contract type is an uploaded DOCX file: effective date, term and other clauses are in the document. Fields such as
-          {' {{BusinessName}} '}in the file are filled in automatically; the platform fee is still needed for settlements.
+          {tr('This contract type is an uploaded DOCX file: effective date, term and other clauses are in the document. Fields such as')}
+          {' {{BusinessName}} '}{tr('in the file are filled in automatically; the platform fee is still needed for settlements.')}
         </Banner>
       ) : (
         <TextAreaField
-          label="Special terms"
+          label={tr('Special terms')}
           value={specialTerms}
           onChange={setSpecialTerms}
           maxLength={SPECIAL_TERMS_MAX_LENGTH}
           rows={4}
-          placeholder={'The owner pays no platform fee for the first month.\n…'}
-          helper="Optional, only for this lot. One clause per line; printed in the template's special-terms article. Leave blank if none."
+          placeholder={tr('The owner pays no platform fee for the first month.\n…')}
+          helper={tr('Optional, only for this lot. One clause per line; printed in the template\'s special-terms article. Leave blank if none.')}
           error={show(specialError)}
         />
       )}
       {target.mode === 'revise' && (
         <TextAreaField
-          label="Reason for revision"
+          label={tr('Reason for revision')}
           required
           value={reason}
           onChange={setReason}
           maxLength={1000}
-          placeholder="What changed and why?"
+          placeholder={tr('What changed and why?')}
           error={show(reasonError)}
         />
       )}
       <div className="flex items-center gap-2">
         <AdminButton variant="secondary" icon="file" onClick={preview} disabled={busy !== null}>
-          {busy === 'preview' ? 'Generating…' : isDocument ? 'Download filled DOCX' : 'Preview contract'}
+          {busy === 'preview' ? tr('Generating…') : isDocument ? tr('Download filled DOCX') : tr('Preview contract')}
         </AdminButton>
         <span className="adm-type-body-small text-(--admin-text-secondary)">
-          {isDocument ? 'Nothing is saved.' : 'Opens in a new tab, watermarked; nothing is saved.'}
+          {isDocument ? tr('Nothing is saved.') : tr('Opens in a new tab, watermarked; nothing is saved.')}
         </span>
       </div>
-      {previewHtml !== null && <ContractViewer title="Contract preview" html={previewHtml} onClose={() => setPreviewHtml(null)} />}
+      {previewHtml !== null && <ContractViewer title={tr('Contract preview')} html={previewHtml} onClose={() => setPreviewHtml(null)} />}
     </AdminDialog>
   );
 };
@@ -237,11 +238,11 @@ interface SignDialogProps {
  */
 /** Các mục Admin tự kiểm trên bản scan (thay công tắc "khớp phiên bản"); khớp SignedScanChecklist của AdminService. */
 const CHECKLIST: { key: string; label: string; optional?: boolean }[] = [
-  { key: 'pages', label: 'Every page of the contract is in the scan' },
-  { key: 'verificationCode', label: 'The footer shows this contract number, version and check code' },
-  { key: 'signatures', label: 'Both parties signed the signature page and initialled each page' },
-  { key: 'dates', label: 'Signing and effective dates match the terms above' },
-  { key: 'seal', label: 'Company seal is stamped (only when Party B is a company)', optional: true },
+  { key: 'pages', label: tr('Every page of the contract is in the scan') },
+  { key: 'verificationCode', label: tr('The footer shows this contract number, version and check code') },
+  { key: 'signatures', label: tr('Both parties signed the signature page and initialled each page') },
+  { key: 'dates', label: tr('Signing and effective dates match the terms above') },
+  { key: 'seal', label: tr('Company seal is stamped (only when Party B is a company)'), optional: true },
 ];
 
 export const SignContractDialog: React.FC<SignDialogProps> = ({ contract, onClose, onDone }) => {
@@ -266,7 +267,7 @@ export const SignContractDialog: React.FC<SignDialogProps> = ({ contract, onClos
         checklist: checked,
         note: note.trim() || undefined,
       });
-      onDone(saved, 'Signed contract saved – approve the KYB when it is ready');
+      onDone(saved, tr('Signed contract saved – approve the KYB when it is ready'));
       onClose();
     } catch (err: unknown) {
       setApiError(errorText(err));
@@ -279,37 +280,37 @@ export const SignContractDialog: React.FC<SignDialogProps> = ({ contract, onClos
     <AdminDialog
       open
       size={640}
-      title="Upload signed contract"
-      description="Stores the signed scan and marks the contract Signed. Approving the KYB is a separate step, so you can save the scan before the survey or rate card is ready."
-      confirmLabel="Save signed contract"
+      title={tr('Upload signed contract')}
+      description={tr('Stores the signed scan and marks the contract Signed. Approving the KYB is a separate step, so you can save the scan before the survey or rate card is ready.')}
+      confirmLabel={tr('Save signed contract')}
       onClose={onClose}
       onConfirm={confirm}
       confirmDisabled={!current}
       submitting={submitting}
       error={apiError}
     >
-      <DialogSummary title={`${contract.contractNumber} · ${contract.lotName}`} subtitle={`${contract.businessName} · MST ${contract.taxCode}`} />
+      <DialogSummary title={`${contract.contractNumber} · ${contract.lotName}`} subtitle={tr('{0} · MST {1}', contract.businessName, contract.taxCode)} />
       {current ? (
         <DetailList>
-          <DetailRow label="Version">{`v${current.version}`}</DetailRow>
-          <DetailRow label="Check code">
+          <DetailRow label={tr('Version')}>{`v${current.version}`}</DetailRow>
+          <DetailRow label={tr('Check code')}>
             <span className="font-mono">{current.verificationCode || '—'}</span>
           </DetailRow>
-          <DetailRow label="Platform fee">{percentText(current.commissionRate)}</DetailRow>
-          <DetailRow label="Term">{termText(current)}</DetailRow>
+          <DetailRow label={tr('Platform fee')}>{percentText(current.commissionRate)}</DetailRow>
+          <DetailRow label={tr('Term')}>{termText(current)}</DetailRow>
         </DetailList>
       ) : (
-        <Banner tone="warning">No version is waiting for signature.</Banner>
+        <Banner tone="warning">{tr('No version is waiting for signature.')}</Banner>
       )}
       <UploadZone
-        label="Signed contract scan"
+        label={tr('Signed contract scan')}
         required
         file={file}
         onChange={setFile}
-        error={submitted && !file ? 'Upload the signed contract (PDF, JPG or PNG).' : null}
+        error={submitted && !file ? tr('Upload the signed contract (PDF, JPG or PNG).') : null}
       />
       <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-        <legend className="adm-type-label mb-1 text-(--admin-text-primary)">Checked on the scan</legend>
+        <legend className="adm-type-label mb-1 text-(--admin-text-primary)">{tr('Checked on the scan')}</legend>
         {CHECKLIST.map((item) => (
           <ToggleField
             key={item.key}
@@ -320,9 +321,9 @@ export const SignContractDialog: React.FC<SignDialogProps> = ({ contract, onClos
         ))}
       </fieldset>
       {submitted && missing.length > 0 && (
-        <span className="adm-type-body-small text-(--admin-status-danger)">Check every required item on the scan.</span>
+        <span className="adm-type-body-small text-(--admin-status-danger)">{tr('Check every required item on the scan.')}</span>
       )}
-      <TextAreaField label="Note" value={note} onChange={setNote} maxLength={1000} placeholder="How the signed copy was received, anything unusual…" />
+      <TextAreaField label={tr('Note')} value={note} onChange={setNote} maxLength={1000} placeholder={tr('How the signed copy was received, anything unusual…')} />
     </AdminDialog>
   );
 };
@@ -343,7 +344,7 @@ export const ApproveKybDialog: React.FC<{
     setApiError(null);
     try {
       const saved = await adminLotContractsApi.approveKyb(contract.id, { note: note.trim() || undefined });
-      onDone(saved, 'KYB approved – the lot is Active');
+      onDone(saved, tr('KYB approved – the lot is Active'));
       onClose();
     } catch (err: unknown) {
       setApiError(errorText(err));
@@ -356,24 +357,24 @@ export const ApproveKybDialog: React.FC<{
     <AdminDialog
       open
       size={520}
-      title="Approve KYB and open the lot"
-      description="Uses the signed contract. The KYB is approved and the lot goes live for bookings."
-      confirmLabel="Approve KYB"
+      title={tr('Approve KYB and open the lot')}
+      description={tr('Uses the signed contract. The KYB is approved and the lot goes live for bookings.')}
+      confirmLabel={tr('Approve KYB')}
       onClose={onClose}
       onConfirm={confirm}
       confirmDisabled={blockers.length > 0}
       submitting={submitting}
       error={apiError}
     >
-      <DialogSummary title={`${contract.contractNumber} · ${contract.lotName}`} subtitle={`${contract.businessName} · MST ${contract.taxCode}`} />
-      {blockers.length > 0 && <Banner tone="warning">Not ready to approve: {blockers.join(' ')}</Banner>}
+      <DialogSummary title={`${contract.contractNumber} · ${contract.lotName}`} subtitle={tr('{0} · MST {1}', contract.businessName, contract.taxCode)} />
+      {blockers.length > 0 && <Banner tone="warning">{tr('Not ready to approve:')}{' '}{blockers.join(' ')}</Banner>}
       <TextAreaField
-        label="Approval note"
+        label={tr('Approval note')}
         value={note}
         onChange={setNote}
         maxLength={1000}
-        placeholder="Anything the owner should know?"
-        helper="Saved to KybApplications.ReviewNote and both audit logs."
+        placeholder={tr('Anything the owner should know?')}
+        helper={tr('Kept with the application and the audit log.')}
       />
     </AdminDialog>
   );

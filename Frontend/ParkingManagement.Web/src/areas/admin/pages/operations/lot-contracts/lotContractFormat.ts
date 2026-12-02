@@ -1,4 +1,5 @@
 import type { LotContractVersionDto } from '@/types/adminLotContracts';
+import { tr } from '@/i18n';
 import type { AdminFile, PartnerBankAccountDto } from '@/types/adminPartnerOnboarding';
 import { formatDate, formatNumber } from '../../../utils/format';
 
@@ -8,12 +9,12 @@ export const percentText = (rate: number | null) => (rate === null ? '—' : `${
 /** "01/11/2026 – 31/10/2027 (12 months)"; hợp đồng theo file DOCX gốc: "Dates in the document". */
 export const termText = (v: Pick<LotContractVersionDto, 'effectiveFrom' | 'effectiveTo' | 'termMonths'>) =>
   v.effectiveFrom === null
-    ? 'Dates in the document'
+    ? tr('Dates in the document')
     : `${formatDate(v.effectiveFrom)} – ${formatDate(v.effectiveTo)} (${v.termMonths ?? '—'} months)`;
 
 /** Nhãn loại mẫu hợp đồng. */
 export const templateKindLabel = (kind: string | null | undefined) =>
-  kind === 'Document' ? 'DOCX file' : kind === 'Markup' ? 'Legacy markup' : kind === 'Structured' ? 'Form' : '—';
+  kind === 'Document' ? tr('DOCX file') : kind === 'Markup' ? tr('Legacy markup') : kind === 'Structured' ? tr('Form') : '—';
 
 /** "Vietcombank (970436) · 0011000000099 · CONG TY …". */
 export const bankText = (b: PartnerBankAccountDto) => `${b.name} (${b.bin}) · ${b.accountNumber} · ${b.accountName}`;
@@ -36,11 +37,11 @@ export const termsErrors = (v: { rate: string; effectiveFrom: string; termMonths
   return {
     rate:
       v.rate.trim() === ''
-        ? 'Platform fee is required.'
+        ? tr('Platform fee is required.')
         : !Number.isFinite(rate) || rate <= 0 || rate > 100 || Math.round(rate * 100) !== rate * 100
-          ? 'Use a rate above 0 and up to 100, with at most 2 decimals.'
+          ? tr('Use a rate above 0 and up to 100, with at most 2 decimals.')
           : null,
-    effectiveFrom: v.effectiveFrom ? null : 'Effective date is required.',
-    termMonths: v.termMonths ? null : 'Choose a term.',
+    effectiveFrom: v.effectiveFrom ? null : tr('Effective date is required.'),
+    termMonths: v.termMonths ? null : tr('Choose a term.'),
   };
 };

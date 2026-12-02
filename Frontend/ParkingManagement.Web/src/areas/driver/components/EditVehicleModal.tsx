@@ -117,7 +117,6 @@ export const EditVehicleModal: React.FC<EditVehicleModalProps> = ({ vehicle, isO
               >
                 <option value={VehicleType.Sedan}>Sedan (4 chỗ)</option>
                 <option value={VehicleType.Suv}>SUV (5-7 chỗ)</option>
-                <option value={VehicleType.Hatchback}>Hatchback</option>
                 <option value={VehicleType.Van}>Van</option>
                 <option value={VehicleType.Pickup}>Bán tải (Pickup)</option>
                 <option value={VehicleType.Oversized}>Xe quá khổ (Oversized / Limousine)</option>

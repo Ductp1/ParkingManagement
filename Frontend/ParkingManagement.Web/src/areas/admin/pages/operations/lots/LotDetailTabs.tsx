@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '@/i18n';
 import { Link } from 'react-router-dom';
 import { adminLotsApi } from '@/api/adminLotsApi';
 import { adminOperationsApi } from '@/api/adminOperationsApi';
@@ -40,7 +41,7 @@ const TabState: React.FC<TabStateProps> = ({ status, error, onRetry, emptyTitle,
     case 'empty':
       return <StateBlock type="empty" title={emptyTitle} message={emptyMessage} action={emptyAction} />;
     case 'forbidden':
-      return <StateBlock type="noPermission" message="Only administrators can view this lot's settings." />;
+      return <StateBlock type="noPermission" message={tr('Only administrators can view this lot\'s settings.')} />;
     case 'notFound':
     case 'offline':
     case 'sessionExpired':
@@ -51,7 +52,7 @@ const TabState: React.FC<TabStateProps> = ({ status, error, onRetry, emptyTitle,
         <StateBlock
           type="error"
           title={errorTitle}
-          message={error?.problem ? error.message : 'This information could not be loaded. Try again.'}
+          message={error?.problem ? error.message : tr('This information could not be loaded. Try again.')}
           onRetry={onRetry}
         />
       );
@@ -76,11 +77,11 @@ const LayoutSlots: React.FC<{ lotId: number }> = ({ lotId }) => {
   const active = slots.filter((s) => s.isActive);
   if (tree.status !== 'ready') return null;
   return (
-    <Panel title="From the layout">
+    <Panel title={tr('From the layout')}>
       <DetailList>
-        <DetailRow label="Slots drawn">{formatNumber(slots.length)}</DetailRow>
-        <DetailRow label="Active slots">{formatNumber(active.length)}</DetailRow>
-        <DetailRow label="Free right now">{formatNumber(active.filter((s) => s.state === 'Available').length)}</DetailRow>
+        <DetailRow label={tr('Slots drawn')}>{formatNumber(slots.length)}</DetailRow>
+        <DetailRow label={tr('Active slots')}>{formatNumber(active.length)}</DetailRow>
+        <DetailRow label={tr('Free right now')}>{formatNumber(active.filter((s) => s.state === 'Available').length)}</DetailRow>
       </DetailList>
     </Panel>
   );
@@ -96,12 +97,12 @@ export const CapacityTab: React.FC<{ lotId: number }> = ({ lotId }) => {
         status={query.status}
         error={query.error}
         onRetry={query.refetch}
-        emptyTitle="Gate capacity is not set up"
-        emptyMessage="Until an administrator sets it, the gate has no limit on how many vehicles this lot takes."
-        errorTitle="Could not load capacity"
+        emptyTitle={tr('Gate capacity is not set up')}
+        emptyMessage={tr('Until an administrator sets it, the gate has no limit on how many vehicles this lot takes.')}
+        errorTitle={tr('Could not load capacity')}
         emptyAction={
           <Link to={`/admin/operations/capacity-config?lotId=${lotId}`} className="adm-type-link-default text-(--admin-brand-navy-900) underline">
-            Set capacity
+            {tr('Set capacity')}
           </Link>
         }
       />
@@ -118,24 +119,24 @@ export const CapacityTab: React.FC<{ lotId: number }> = ({ lotId }) => {
   return (
     <DetailColumns
       main={
-        <Panel title="Gate capacity">
+        <Panel title={tr('Gate capacity')}>
           <DetailList>
-            <DetailRow label="Total capacity">{formatNumber(c.capacity)}</DetailRow>
-            <DetailRow label="Kept for walk-in">{formatNumber(c.transientBuffer)}</DetailRow>
-            <DetailRow label="Kept for subscribers">{formatNumber(c.subscriberQuota)}</DetailRow>
-            <DetailRow label="Active subscribers">{formatNumber(c.activeSubscribers)}</DetailRow>
-            {c.updatedAtUtc && <DetailRow label="Last changed">{formatDateTimeIct(c.updatedAtUtc)}</DetailRow>}
+            <DetailRow label={tr('Total capacity')}>{formatNumber(c.capacity)}</DetailRow>
+            <DetailRow label={tr('Kept for walk-in')}>{formatNumber(c.transientBuffer)}</DetailRow>
+            <DetailRow label={tr('Kept for subscribers')}>{formatNumber(c.subscriberQuota)}</DetailRow>
+            <DetailRow label={tr('Active subscribers')}>{formatNumber(c.activeSubscribers)}</DetailRow>
+            {c.updatedAtUtc && <DetailRow label={tr('Last changed')}>{formatDateTimeIct(c.updatedAtUtc)}</DetailRow>}
           </DetailList>
         </Panel>
       }
       side={
-        <Panel title="Right now">
+        <Panel title={tr('Right now')}>
           <DetailList>
-            <DetailRow label="Parked">{`${formatNumber(c.totalParked)} of ${formatNumber(c.capacity)}`}</DetailRow>
-            <DetailRow label="Walk-in parked">{formatNumber(c.transientParked)}</DetailRow>
-            <DetailRow label="Subscribers parked">{formatNumber(c.subscriberParked)}</DetailRow>
-            <DetailRow label="Free for walk-in">{formatNumber(c.availableForTransient)}</DetailRow>
-            <DetailRow label="Free for subscribers">{formatNumber(c.availableForSubscriber)}</DetailRow>
+            <DetailRow label={tr('Parked')}>{tr('{0} of {1}', formatNumber(c.totalParked), formatNumber(c.capacity))}</DetailRow>
+            <DetailRow label={tr('Walk-in parked')}>{formatNumber(c.transientParked)}</DetailRow>
+            <DetailRow label={tr('Subscribers parked')}>{formatNumber(c.subscriberParked)}</DetailRow>
+            <DetailRow label={tr('Free for walk-in')}>{formatNumber(c.availableForTransient)}</DetailRow>
+            <DetailRow label={tr('Free for subscribers')}>{formatNumber(c.availableForSubscriber)}</DetailRow>
           </DetailList>
         </Panel>
       }
@@ -154,27 +155,27 @@ const WeekHours: React.FC<{ lotId: number }> = ({ lotId }) => {
         status={query.status}
         error={query.error}
         onRetry={query.refetch}
-        emptyTitle="No opening hours"
-        emptyMessage="The owner has not set opening hours for this lot."
-        errorTitle="Could not load opening hours"
+        emptyTitle={tr('No opening hours')}
+        emptyMessage={tr('The owner has not set opening hours for this lot.')}
+        errorTitle={tr('Could not load opening hours')}
       />
     );
   }
-  const range = week.weekStartDate && week.weekEndDate ? `Week of ${formatDate(week.weekStartDate)} – ${formatDate(week.weekEndDate)}` : undefined;
+  const range = week.weekStartDate && week.weekEndDate ? tr('Week of {0} – {1}', formatDate(week.weekStartDate), formatDate(week.weekEndDate)) : undefined;
   return (
-    <Panel title="Opening hours this week" description={range} padded={false}>
+    <Panel title={tr('Opening hours this week')} description={range} padded={false}>
       <DataTable
         bare
         animateRows={false}
         rows={[...week.schedule].sort((a, b) => mondayFirst(a.dayOfWeekNumber) - mondayFirst(b.dayOfWeekNumber))}
         rowKey={(d) => d.dayOfWeek}
         columns={[
-          { key: 'day', header: 'Day', width: 140, render: (d) => <CellText>{humanizeEnum(d.dayOfWeek)}</CellText> },
-          { key: 'hours', header: 'Hours', render: (d) => <CellText>{hoursText(d)}</CellText> },
+          { key: 'day', header: tr('Day'), width: 140, render: (d) => <CellText>{humanizeEnum(d.dayOfWeek)}</CellText> },
+          { key: 'hours', header: tr('Hours'), render: (d) => <CellText>{hoursText(d)}</CellText> },
           {
             key: 'note',
-            header: 'Note',
-            render: (d) => (d.isOverride ? <CellTwoLine primary="Changed for this week" secondary={d.reason ?? undefined} /> : null),
+            header: tr('Note'),
+            render: (d) => (d.isOverride ? <CellTwoLine primary={tr('Changed for this week')} secondary={d.reason ?? undefined} /> : null),
           },
         ]}
       />
@@ -186,44 +187,44 @@ const Closures: React.FC<{ lotId: number }> = ({ lotId }) => {
   const query = useAdminQuery(() => adminLotsApi.closures(lotId), [lotId], (d) => d.length === 0);
   if (query.status !== 'ready' || !query.data) {
     return (
-      <Panel title="Closures">
+      <Panel title={tr('Closures')}>
         <TabState
           status={query.status}
           error={query.error}
           onRetry={query.refetch}
-          emptyTitle="No closures"
-          emptyMessage="The owner has not closed this lot or any part of it."
-          errorTitle="Could not load closures"
+          emptyTitle={tr('No closures')}
+          emptyMessage={tr('The owner has not closed this lot or any part of it.')}
+          errorTitle={tr('Could not load closures')}
         />
       </Panel>
     );
   }
   return (
-    <Panel title="Closures" padded={false}>
+    <Panel title={tr('Closures')} padded={false}>
       <DataTable
         bare
         rows={sortClosures(query.data)}
         rowKey={(c) => c.id}
         columns={[
-          { key: 'target', header: 'Closed area', render: (c) => <CellTwoLine primary={c.targetName} secondary={humanizeEnum(c.targetType)} /> },
-          { key: 'from', header: 'From', width: 150, render: (c) => <CellMuted>{formatDateTimeIct(c.startsAtUtc)}</CellMuted> },
+          { key: 'target', header: tr('Closed area'), render: (c) => <CellTwoLine primary={c.targetName} secondary={humanizeEnum(c.targetType)} /> },
+          { key: 'from', header: tr('From'), width: 150, render: (c) => <CellMuted>{formatDateTimeIct(c.startsAtUtc)}</CellMuted> },
           {
             key: 'to',
-            header: 'To',
+            header: tr('To'),
             width: 150,
-            render: (c) => <CellMuted>{c.endsAtUtc ? formatDateTimeIct(c.endsAtUtc) : 'Until reopened'}</CellMuted>,
+            render: (c) => <CellMuted>{c.endsAtUtc ? formatDateTimeIct(c.endsAtUtc) : tr('Until reopened')}</CellMuted>,
           },
-          { key: 'reason', header: 'Reason', render: (c) => <CellTwoLine primary={c.reason} secondary={c.isEmergency ? 'Emergency' : undefined} /> },
+          { key: 'reason', header: tr('Reason'), render: (c) => <CellTwoLine primary={c.reason} secondary={c.isEmergency ? tr('Emergency') : undefined} /> },
           {
             key: 'slots',
-            header: 'Slots',
+            header: tr('Slots'),
             width: 70,
             align: 'right',
             render: (c) => <CellText>{formatNumber(c.affectedSlotsCount)}</CellText>,
           },
           {
             key: 'status',
-            header: 'Status',
+            header: tr('Status'),
             width: 110,
             render: (c) => {
               const s = CLOSURE_LABEL[c.status];
@@ -252,7 +253,7 @@ const PhotoTile: React.FC<{ url: string; alt: string }> = ({ url, alt }) => {
   const frame = 'aspect-[4/3] w-full border border-(--admin-border-default)';
   return failed ? (
     <div role="img" aria-label={alt} className={`${frame} flex items-center justify-center bg-(--admin-surface-page)`}>
-      <span className="adm-type-body-small text-(--admin-text-secondary)">Photo unavailable</span>
+      <span className="adm-type-body-small text-(--admin-text-secondary)">{tr('Photo unavailable')}</span>
     </div>
   ) : (
     <img src={url} alt={alt} loading="lazy" onError={() => setFailed(true)} className={`${frame} object-cover`} />
@@ -271,16 +272,16 @@ export const AmenitiesTab: React.FC<{ lotId: number }> = ({ lotId }) => {
         onRetry={query.refetch}
         emptyTitle=""
         emptyMessage=""
-        errorTitle="Could not load amenities and photos"
+        errorTitle={tr('Could not load amenities and photos')}
       />
     );
   }
   const photos = [...a.photos].sort((x, y) => Number(y.isCover) - Number(x.isCover) || x.sortOrder - y.sortOrder);
   return (
     <div className="flex flex-col gap-4">
-      <Panel title="Amenities">
+      <Panel title={tr('Amenities')}>
         {a.amenities.length === 0 ? (
-          <StateBlock type="empty" bare title="No amenities listed" message="The owner has not listed any amenities for this lot." />
+          <StateBlock type="empty" bare title={tr('No amenities listed')} message={tr('The owner has not listed any amenities for this lot.')} />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {a.amenities.map((m) => (
@@ -292,16 +293,16 @@ export const AmenitiesTab: React.FC<{ lotId: number }> = ({ lotId }) => {
           </ul>
         )}
       </Panel>
-      <Panel title="Photos">
+      <Panel title={tr('Photos')}>
         {photos.length === 0 ? (
-          <StateBlock type="empty" bare title="No photos" message="The owner has not uploaded photos of this lot." />
+          <StateBlock type="empty" bare title={tr('No photos')} message={tr('The owner has not uploaded photos of this lot.')} />
         ) : (
           <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3 p-0">
             {photos.map((p) => (
               <li key={p.id} className="flex flex-col gap-1">
-                <PhotoTile url={p.url} alt={p.caption ?? `${a.name} photo`} />
+                <PhotoTile url={p.url} alt={p.caption ?? tr('{0} photo', a.name)} />
                 <span className="adm-type-body-small text-(--admin-text-secondary)">
-                  {[p.isCover ? 'Cover photo' : null, p.caption].filter(Boolean).join(' · ')}
+                  {[p.isCover ? tr('Cover photo') : null, p.caption].filter(Boolean).join(' · ')}
                 </span>
               </li>
             ))}
@@ -315,20 +316,18 @@ export const AmenitiesTab: React.FC<{ lotId: number }> = ({ lotId }) => {
 // ===== Pricing =====
 
 const RateCardPanel: React.FC<{ card: RateCardDto }> = ({ card }) => {
-  const period = `${card.isActive ? 'Active' : 'Inactive'} · from ${formatDate(card.effectiveFromUtc)}${
-    card.effectiveToUtc ? ` to ${formatDate(card.effectiveToUtc)}` : ''
-  }`;
+  const period = tr('{0} · from {1}{2}', card.isActive ? tr('Active') : tr('Inactive'), formatDate(card.effectiveFromUtc), card.effectiveToUtc ? tr(' to {0}', formatDate(card.effectiveToUtc)) : '');
   const rules = [...card.rules].sort((a, b) => a.vehicleType.localeCompare(b.vehicleType) || a.sortOrder - b.sortOrder || a.fromMinute - b.fromMinute);
   return (
     <Panel title={card.name} description={period} padded={false}>
       <div className="px-3 py-3">
         <DetailList>
-          <DetailRow label="Weekend">{multiplier(card.weekendMultiplier)}</DetailRow>
-          <DetailRow label="Holiday">{multiplier(card.holidayMultiplier)}</DetailRow>
-          <DetailRow label="Oversized vehicle">{multiplier(card.oversizedMultiplier)}</DetailRow>
-          <DetailRow label="Overstay">{multiplier(card.overstayMultiplier)}</DetailRow>
-          <DetailRow label="Overnight surcharge">{formatVnd(card.overnightSurcharge)}</DetailRow>
-          <DetailRow label="Daily cap">{card.maxDailyAmount === null ? 'No cap' : formatVnd(card.maxDailyAmount)}</DetailRow>
+          <DetailRow label={tr('Weekend')}>{multiplier(card.weekendMultiplier)}</DetailRow>
+          <DetailRow label={tr('Holiday')}>{multiplier(card.holidayMultiplier)}</DetailRow>
+          <DetailRow label={tr('Oversized vehicle')}>{multiplier(card.oversizedMultiplier)}</DetailRow>
+          <DetailRow label={tr('Overstay')}>{multiplier(card.overstayMultiplier)}</DetailRow>
+          <DetailRow label={tr('Overnight surcharge')}>{formatVnd(card.overnightSurcharge)}</DetailRow>
+          <DetailRow label={tr('Daily cap')}>{card.maxDailyAmount === null ? tr('No cap') : formatVnd(card.maxDailyAmount)}</DetailRow>
         </DetailList>
       </div>
       {rules.length > 0 && (
@@ -338,10 +337,10 @@ const RateCardPanel: React.FC<{ card: RateCardDto }> = ({ card }) => {
           rows={rules}
           rowKey={(r) => r.id}
           columns={[
-            { key: 'vehicle', header: 'Vehicle', width: 140, render: (r) => <CellText>{humanizeEnum(r.vehicleType)}</CellText> },
-            { key: 'band', header: 'Time band', render: (r) => <CellText>{band(r.fromMinute, r.toMinute)}</CellText> },
-            { key: 'block', header: 'Charged per', width: 120, render: (r) => <CellText>{`${formatNumber(r.blockMinutes)} min`}</CellText> },
-            { key: 'price', header: 'Price', width: 120, align: 'right', render: (r) => <CellText>{formatVnd(r.pricePerBlock)}</CellText> },
+            { key: 'vehicle', header: tr('Vehicle'), width: 140, render: (r) => <CellText>{humanizeEnum(r.vehicleType)}</CellText> },
+            { key: 'band', header: tr('Time band'), render: (r) => <CellText>{band(r.fromMinute, r.toMinute)}</CellText> },
+            { key: 'block', header: tr('Charged per'), width: 120, render: (r) => <CellText>{tr('{0} min', formatNumber(r.blockMinutes))}</CellText> },
+            { key: 'price', header: tr('Price'), width: 120, align: 'right', render: (r) => <CellText>{formatVnd(r.pricePerBlock)}</CellText> },
           ]}
         />
       )}
@@ -358,9 +357,9 @@ export const PricingTab: React.FC<{ lotId: number }> = ({ lotId }) => {
         status={query.status}
         error={query.error}
         onRetry={query.refetch}
-        emptyTitle="No price list yet"
-        emptyMessage="The owner has not published prices for this lot."
-        errorTitle="Could not load prices"
+        emptyTitle={tr('No price list yet')}
+        emptyMessage={tr('The owner has not published prices for this lot.')}
+        errorTitle={tr('Could not load prices')}
       />
     );
   }

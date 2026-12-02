@@ -11,6 +11,9 @@ const h = vi.hoisted(() => ({ list: vi.fn(), stats: vi.fn(), getById: vi.fn(), r
 vi.mock('@/api/adminSanctionsApi', () => ({
   adminSanctionsApi: { list: h.list, stats: h.stats, getById: h.getById, retrySync: h.retrySync, revoke: h.revoke, suggestion: vi.fn(), issue: vi.fn() },
 }));
+vi.mock('@/api/adminLotsApi', () => ({
+  adminLotsApi: { lotsSummary: async () => ({ lots: [{ parkingLotId: 4, name: 'Bến Thành', status: 'Active' }] }) },
+}));
 vi.mock('@/api/adminUsersApi', () => ({ adminUsersApi: { list: vi.fn(() => new Promise(() => undefined)), getById: vi.fn() } }));
 
 const sanction = (patch: Partial<SanctionSummaryDto> = {}): SanctionSummaryDto => ({
@@ -90,7 +93,7 @@ describe('SanctionsListPage (US-097)', () => {
     renderPage();
     const row = (await screen.findByText('Từ chối 5 booking trong tuần')).closest('tr')!;
     expect(within(row).getByText('L2 · Ranking penalty')).toBeTruthy();
-    expect(within(row).getByText('Lot #4')).toBeTruthy();
+    expect(await within(row).findByText('Bến Thành')).toBeTruthy();
     expect(within(row).getByText('Failed')).toBeTruthy();
     expect(within(row).getByText('₫500.000')).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId('kpi-Sync failed').textContent).toContain('2 pending'));
@@ -136,7 +139,7 @@ describe('SanctionsListPage (US-097)', () => {
     renderPage('/admin/support/sanctions?sanction=7');
 
     await user.click(await screen.findByRole('button', { name: 'Revoke sanction' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Revoke sanction #7' });
+    const dialog = await screen.findByRole('dialog', { name: 'Revoke sanction' });
     await user.click(within(dialog).getByRole('button', { name: 'Revoke sanction' }));
     expect(await within(dialog).findByText('A reason is required.')).toBeTruthy();
     expect(h.revoke).not.toHaveBeenCalled();
@@ -144,6 +147,6 @@ describe('SanctionsListPage (US-097)', () => {
     await user.type(within(dialog).getByLabelText('Reason'), 'Khiếu nại được chấp nhận');
     await user.click(within(dialog).getByRole('button', { name: 'Revoke sanction' }));
     await waitFor(() => expect(h.revoke).toHaveBeenCalledWith(7, { reason: 'Khiếu nại được chấp nhận' }));
-    expect(await screen.findByText('Sanction #7 revoked')).toBeTruthy();
+    expect(await screen.findByText('Sanction revoked')).toBeTruthy();
   });
 });

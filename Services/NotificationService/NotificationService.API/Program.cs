@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using NotificationService.API.Hubs;
 using NotificationService.API.Services;
@@ -19,10 +20,18 @@ builder.Services.AddNotificationApplication();                                  
 builder.Services.AddNotificationInfrastructure(builder.Configuration);          // Infrastructure: DbContext riêng + Repository
 builder.Services.AddSignalR();                                                  // SignalR for real-time notifications & parking lot updates
 
-// US-086: JWT do UserService phát hành (RS256) — chỉ endpoint emergency-alerts yêu cầu đăng nhập
-// ([Authorize] trên EmergencyAlertsController); các endpoint giữ nguyên hành vi cũ.
+// JWT do UserService phát hành (RS256).
 builder.Services.AddJwtAuth(Path.GetFullPath(
     builder.Configuration["Jwt:PublicKeyPath"] ?? "Keys/public.key", builder.Environment.ContentRootPath));
+// SignalR qua WebSocket không gửi được header nên hub /hubs/notify nhận token ở query.
+builder.Services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+    options.Events.OnMessageReceived = context =>
+    {
+        if (context.HttpContext.Request.Path.StartsWithSegments("/hubs/notify") && context.Request.Query["access_token"] is { Count: > 0 } token)
+            context.Token = token;
+        return Task.CompletedTask;
+    });
+builder.Services.AddSingleton<ParkingManagement.ServiceDefaults.Security.InternalApiKeyAuthenticator>(); // /send nhận khóa của AdminService
 
 // IInAppNotificationBroadcaster: implementation SignalR – BẮT BUỘC đăng ký,
 // nếu không resolve IInAppNotificationSender (Injected vào Dispatcher) sẽ nổ runtime.

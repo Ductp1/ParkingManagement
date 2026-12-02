@@ -1,4 +1,5 @@
-﻿using GateService.Application.Features.Shifts;
+﻿using Microsoft.Extensions.Logging;
+using GateService.Application.Features.Shifts;
 using GateService.Application.Features.GateEvents;
 using GateService.Application.Features.LotCapacity;
 using GateService.Application.Features.PlateRecognition;
@@ -51,7 +52,7 @@ public interface ICheckInUseCase
 
 /// <summary>
 /// T-702: Check-in cổng vào. Biển số LUÔN đi qua IPlateRecognizer để Phase 2 thay OCR
-/// mà không phải sửa use case này. Phí và slot thuộc task khác – KHÔNG làm ở đây.
+/// mà không phải sửa use case này. Phí thuộc task khác; booking có ô đỗ thì ô chuyển Occupied ở ParkingService.
 /// T-704: Method=Qr bắt buộc QR token hợp lệ của BookingService (đúng chữ ký, còn hạn, đúng bãi);
 /// token hỏng/hết hạn/sai bãi bị từ chối; 1 booking chỉ check-in được 1 lần; biển số thực tế khác
 /// biển trên QR thì vẫn cho vào nhưng GHI audit note vào GateEvents để đối soát.
@@ -64,7 +65,8 @@ public interface ICheckInUseCase
 public sealed class CheckInUseCase(IPlateRecognizer plateRecognizer, IBookingQrTokenValidator qrTokens,
     IGateBookingClient bookings, IParkingSessionWriter writer, IGateEventWriter gateEvents,
     TimeProvider timeProvider, GateConsoleOptions options,
-    ILotAdmissionGate admissionGate, ILotCapacityRealtimePublisher capacityPublisher, CurrentShift? shift = null) : ICheckInUseCase
+    ILotAdmissionGate admissionGate, ILotCapacityRealtimePublisher capacityPublisher, CurrentShift? shift = null,
+    IParkingSlotClient? slots = null, ILogger<CheckInUseCase>? logger = null) : ICheckInUseCase
 {
     public async Task<ParkingSessionDto> ExecuteAsync(CheckInCommand command, CancellationToken cancellationToken = default)
     {
@@ -141,6 +143,8 @@ public sealed class CheckInUseCase(IPlateRecognizer plateRecognizer, IBookingQrT
                 ParkingLotId = command.ParkingLotId,
                 OwnerProfileId = shift?.Value?.OwnerProfileId ?? 0, // ca trực mang tenant của bãi
                 BookingCode = bookingCode,
+                SlotId = booking?.SlotId,
+                SlotCode = booking?.SlotCode,
                 PlateNumber = recognized.PlateNumber,
                 VehicleType = booking is not null && Enum.TryParse<VehicleType>(booking.VehicleType, out var bookedType)
                     ? bookedType
@@ -184,6 +188,7 @@ public sealed class CheckInUseCase(IPlateRecognizer plateRecognizer, IBookingQrT
 
         // US-066: publish CapacityChanged (lỗi publish được publisher tự nuốt, không hỏng check-in).
         await capacityPublisher.PublishCapacityChangedAsync(command.ParkingLotId, cancellationToken);
+        await slots.TrySetStateAsync(session, SlotState.Occupied, command.StaffUserId, "Check-in tại cổng", logger, cancellationToken);
 
         // Đồng bộ booking → CheckedIn (UC-21). Lỗi hạ tầng → 503; lượt đã được tạo an toàn nhờ
         // unique index + guard phía trên nên thao tác lặp của staff bị chặn 409, không sinh lượt trùng.
@@ -210,7 +215,8 @@ public interface ICheckOutUseCase
 public sealed class CheckOutUseCase(IPlateRecognizer plateRecognizer, IGateBookingClient bookings,
     IExitFeeCalculator exitFees, IGateSettlementRecorder settlements, IParkingSessionWriter writer,
     IGateEventWriter gateEvents, TimeProvider timeProvider, GateConsoleOptions options,
-    ILotAdmissionGate admissionGate, ILotCapacityRealtimePublisher capacityPublisher, ICashDrawer drawer) : ICheckOutUseCase
+    ILotAdmissionGate admissionGate, ILotCapacityRealtimePublisher capacityPublisher, ICashDrawer drawer,
+    IParkingSlotClient? slots = null, ILogger<CheckOutUseCase>? logger = null) : ICheckOutUseCase
 {
     public async Task<CheckOutResultDto> ExecuteAsync(CheckOutCommand command, CancellationToken cancellationToken = default)
     {
@@ -298,6 +304,7 @@ public sealed class CheckOutUseCase(IPlateRecognizer plateRecognizer, IGateBooki
         // (lỗi publish được publisher tự nuốt — không hỏng check-out).
         await admissionGate.ReleaseAsync(command.ParkingLotId, session.AdmissionType, cancellationToken);
         await capacityPublisher.PublishCapacityChangedAsync(command.ParkingLotId, cancellationToken);
+        await slots.TrySetStateAsync(session, SlotState.Available, command.StaffUserId, "Check-out tại cổng", logger, cancellationToken);
 
         return new CheckOutResultDto(ParkingSessionMapper.ToDto(session, now), quote, warning);
     }

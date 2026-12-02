@@ -68,7 +68,12 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-11-13T03:00:00Z'));
   Object.values(h).forEach((fn) => fn.mockReset());
   h.summary.mockResolvedValue(summary());
-  h.adminRequest.mockResolvedValue({ lots: [{ parkingLotId: 2, name: 'Bãi Sân bay' }] });
+  h.adminRequest.mockResolvedValue({
+    lots: [
+      { parkingLotId: 2, name: 'Bãi Sân bay', city: 'TP.HCM', district: 'Tân Bình', status: 'Active' },
+      { parkingLotId: 3, name: 'Bãi Hàn', city: 'Đà Nẵng', district: 'Hải Châu', status: 'Active' },
+    ],
+  });
 });
 
 afterEach(() => {
@@ -82,7 +87,7 @@ describe('RevenueReportPage (P0-5, US-081)', () => {
     renderAt();
 
     await waitFor(() => expect(within(kpi('Gross revenue')).getByText('₫113.000')).toBeTruthy());
-    expect(h.summary).toHaveBeenCalledWith('2026-10-31T17:00:00.000Z', '2026-11-13T17:00:00.000Z');
+    expect(h.summary).toHaveBeenCalledWith('2026-10-31T17:00:00.000Z', '2026-11-13T17:00:00.000Z', undefined, undefined);
     expect(within(kpi('Gross revenue')).getByText('2 payments')).toBeTruthy();
     expect(within(kpi('Platform commission')).getByText('₫7.500')).toBeTruthy();
     expect(within(kpi('Platform commission')).getByText('7,5% of net revenue')).toBeTruthy();
@@ -111,13 +116,13 @@ describe('RevenueReportPage (P0-5, US-081)', () => {
     expect(within(table).getByText('08/11/2026').closest('tr')?.textContent).toContain('₫50.000');
   });
 
-  it('lists top lots by gross with names, falling back to "Lot #id", linking to the lot', async () => {
+  it('lists top lots by gross with names, falling back to "Lot id", linking to the lot', async () => {
     renderAt();
 
     const panel = (await screen.findByText('Top lots by gross revenue')).closest('section') as HTMLElement;
     await within(panel).findByRole('link', { name: 'Bãi Sân bay' }); // tên bãi tải sau số liệu doanh thu
     const links = within(panel).getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(['Bãi Sân bay', 'Lot #1']);
+    expect(links.map((l) => l.textContent)).toEqual(['Bãi Sân bay', 'Lot 1']);
     expect(links[0].getAttribute('href')).toBe('/admin/operations/parking-lots/2');
   });
 
@@ -128,7 +133,7 @@ describe('RevenueReportPage (P0-5, US-081)', () => {
     fireEvent.change(screen.getByLabelText('Period'), { target: { value: 'prev-month' } });
 
     await waitFor(() => expect(location()).toBe(`${PATH}?period=prev-month`));
-    await waitFor(() => expect(h.summary).toHaveBeenLastCalledWith('2026-09-30T17:00:00.000Z', '2026-10-31T17:00:00.000Z'));
+    await waitFor(() => expect(h.summary).toHaveBeenLastCalledWith('2026-09-30T17:00:00.000Z', '2026-10-31T17:00:00.000Z', undefined, undefined));
   });
 
   it('does not call the API for an invalid custom range and explains why', async () => {
@@ -157,6 +162,24 @@ describe('RevenueReportPage (P0-5, US-081)', () => {
     expect(screen.getByText('Khoảng thời gian tối đa 366 ngày.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(within(kpi('Gross revenue')).getByText('₫113.000')).toBeTruthy());
+  });
+
+  it('filters by city and district by sending the matching lot ids', async () => {
+    renderAt();
+    await waitFor(() => expect(within(screen.getByLabelText('City')).getAllByRole('option')).toHaveLength(3));
+
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'ho chi minh' } });
+    await waitFor(() => expect(h.summary).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), undefined, [2]));
+    expect(location()).toContain('city=ho+chi+minh');
+    expect(within(screen.getByLabelText('District')).getAllByRole('option').map((o) => o.textContent)).toEqual(['All districts', 'Tân Bình']);
+    expect(await screen.findByText('Revenue by area')).toBeTruthy();
+  });
+
+  it('does not ask for the whole platform when the chosen area has no lot', async () => {
+    renderAt(`${PATH}?city=hue`);
+
+    expect(await screen.findByText('No lots in this area')).toBeTruthy();
+    expect(h.summary).not.toHaveBeenCalled();
   });
 
   it('shows the no-permission state on 403', async () => {

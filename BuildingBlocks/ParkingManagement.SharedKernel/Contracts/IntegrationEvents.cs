@@ -133,4 +133,4 @@ public sealed record ParkingViolationFined(string ViolationCode, int ComplaintId
 
 // ===== Mọi service → AdminService =====
 public sealed record AuditRecorded(string SourceService, int? UserId, string Action, string EntityName, string? EntityId,
-    string? OldValuesJson, string? NewValuesJson, string? Reason) : IntegrationEvent;
+    string? OldValuesJson, string? NewValuesJson, string? Reason, string? ActorName = null, string? ActorEmail = null) : IntegrationEvent;

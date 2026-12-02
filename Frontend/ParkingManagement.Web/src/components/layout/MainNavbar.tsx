@@ -3,7 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAppSelector, useAppDispatch } from '@/store';
 import { avatarSource, logoutSession } from '@/api/authApi';
 import { logout } from '@/store/slices/authSlice';
-import { fetchNotificationInbox, markNotificationAsRead } from '@/store/slices/notificationSlice';
+import { fetchNotificationInbox, inboxCleared, markNotificationAsRead } from '@/store/slices/notificationSlice';
 import { notificationTargetRoute } from '@/utils/notificationBooking';
 import type { NotificationDto } from '@/types/notification';
 import type { UserRole } from '@/types/auth';
@@ -213,20 +213,21 @@ export const MainNavbar: React.FC = () => {
     (state) => state.notification
   );
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const userId = user?.id || 5;
+  const userId = user?.id;
 
   useEffect(() => {
-    dispatch(fetchNotificationInbox(userId));
+    // Khách: bỏ hộp thư của phiên trước, không gọi API (cần đăng nhập).
+    dispatch(userId ? fetchNotificationInbox(userId) : inboxCleared());
   }, [dispatch, userId]);
 
   const handleToggleNotifications = () => {
     const next = !isNotificationOpen;
     setIsNotificationOpen(next);
-    if (next) dispatch(fetchNotificationInbox(userId));
+    if (next && userId) dispatch(fetchNotificationInbox(userId));
   };
 
   const handleNotificationClick = (notification: NotificationDto) => {
-    if (!notification.isRead) {
+    if (!notification.isRead && userId) {
       dispatch(markNotificationAsRead({ notificationId: notification.id, userId }));
     }
     setIsNotificationOpen(false);
@@ -234,6 +235,7 @@ export const MainNavbar: React.FC = () => {
   };
 
   const handleMarkAllAsRead = async () => {
+    if (!userId) return;
     for (const n of notifications.filter((item) => !item.isRead)) {
       await dispatch(markNotificationAsRead({ notificationId: n.id, userId })).unwrap();
     }
@@ -418,7 +420,7 @@ export const MainNavbar: React.FC = () => {
                     <button
                       type="button"
                       title="Làm mới"
-                      onClick={() => dispatch(fetchNotificationInbox(userId))}
+                      onClick={() => { if (userId) void dispatch(fetchNotificationInbox(userId)); }}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[18px]">refresh</span>
@@ -487,6 +489,18 @@ export const MainNavbar: React.FC = () => {
               </div>
             )}
           </div>
+
+          {user && (
+            <NavLink
+              to="/help"
+              title="Hướng dẫn sử dụng"
+              aria-label="Hướng dẫn sử dụng"
+              className="flex items-center gap-1 rounded-xl p-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <span className="material-symbols-outlined text-[20px]">help</span>
+              <span className="hidden lg:inline">Hướng dẫn</span>
+            </NavLink>
+          )}
 
           {/* User Profile Dropdown: Gọn gàng, sạch bóng, có liên kết KYC & Logout */}
           <div className="relative">

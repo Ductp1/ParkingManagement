@@ -1,4 +1,5 @@
 import React, { useId, useRef } from 'react';
+import { tr } from '@/i18n';
 import type { ContractPlaceholderDto } from '@/types/adminContractTemplates';
 import { AdminButton } from '../../../components/AdminButton';
 import { move } from './contractTemplateFormat';
@@ -24,13 +25,13 @@ export const InsertFieldMenu: React.FC<InsertFieldMenuProps> = ({ catalog, onPic
   const groups = [...new Set(catalog.filter((p) => !p.block).map((p) => p.group))];
   return (
     <select
-      aria-label="Insert field"
+      aria-label={tr('Insert field')}
       value=""
       disabled={disabled || catalog.length === 0}
       onChange={(e) => e.target.value && onPick(e.target.value)}
       className="h-7 max-w-40 shrink-0 rounded-[2px] border border-(--admin-border-default) bg-(--admin-surface-card) px-1.5 text-xs text-(--admin-brand-navy-900) disabled:opacity-40"
     >
-      <option value="">+ Insert field</option>
+      <option value="">{tr('+ Insert field')}</option>
       {groups.map((g) => (
         <optgroup key={g} label={g}>
           {catalog
@@ -144,13 +145,13 @@ interface RowActionsProps {
 }
 
 /** Nút lên / xuống / xóa của một mục trong danh sách. */
-export const RowActions: React.FC<RowActionsProps> = ({ index, count, onMove, onRemove, readOnly, removeLabel = 'Remove' }) =>
+export const RowActions: React.FC<RowActionsProps> = ({ index, count, onMove, onRemove, readOnly, removeLabel = tr('Remove') }) =>
   readOnly ? null : (
     <div className="flex shrink-0 items-center gap-1">
-      <AdminButton variant="ghost" aria-label="Move up" title="Move up" disabled={index === 0} onClick={() => onMove(index, index - 1)}>
+      <AdminButton variant="ghost" aria-label={tr('Move up')} title={tr('Move up')} disabled={index === 0} onClick={() => onMove(index, index - 1)}>
         ↑
       </AdminButton>
-      <AdminButton variant="ghost" aria-label="Move down" title="Move down" disabled={index === count - 1} onClick={() => onMove(index, index + 1)}>
+      <AdminButton variant="ghost" aria-label={tr('Move down')} title={tr('Move down')} disabled={index === count - 1} onClick={() => onMove(index, index + 1)}>
         ↓
       </AdminButton>
       <AdminButton variant="ghost" aria-label={removeLabel} title={removeLabel} onClick={() => onRemove(index)}>
@@ -178,7 +179,7 @@ export const ListEditor: React.FC<ListEditorProps> = ({ label, items, onChange, 
   <div className="flex flex-col gap-2">
     <span className="adm-type-body-strong text-(--admin-text-primary)">{label}</span>
     {helper && <span className="adm-type-body-small -mt-1 text-(--admin-text-secondary)">{helper}</span>}
-    {items.length === 0 && <span className="adm-type-body-small text-(--admin-text-secondary)">None.</span>}
+    {items.length === 0 && <span className="adm-type-body-small text-(--admin-text-secondary)">{tr('None.')}</span>}
     {items.map((item, i) => (
       <div key={i} className="flex items-start gap-2">
         {prefix && <span className="adm-type-body-strong w-10 shrink-0 pt-8 text-(--admin-text-secondary)">{prefix(i)}</span>}

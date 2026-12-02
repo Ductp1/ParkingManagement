@@ -9,6 +9,10 @@ namespace NotificationService.API.Hubs;
 ///  - Mọi SendAsync đều được await → không còn fire-and-forget; lỗi gửi được ném lên caller.
 ///  - Disconnect → SignalR tự rời group, không còn mapping stale cần dọn thủ công.
 ///  - Nhiều connection cùng lot, nhiều server instance (scale-out) vẫn đúng.
+/// BẢO MẬT (fix TV6): client CHỈ tự do subscribe/unsubscribe lot (dữ liệu chỗ đỗ là công khai);
+/// các event push (SlotStateChanged/CapacityChanged/LotStatusChanged) do server gửi qua
+/// IHubContext (SignalRLotStatusBroadcaster, broadcaster cấu hình sức chứa) — hub không còn
+/// method broadcast client-gọi-được để client không mạo danh server phát event giả mạo.
 /// </summary>
 public sealed class ParkingHub : Hub
 {
@@ -65,30 +69,6 @@ public sealed class ParkingHub : Hub
             parkingLotId, Context.ConnectionId);
 
         await Clients.Client(Context.ConnectionId).SendAsync("UnsubscribedFromLot", parkingLotId);
-    }
-
-    /// <summary>Broadcast slot state change tới mọi subscriber của lot (await group send – gửi 1 phát cho cả group).</summary>
-    public async Task BroadcastSlotStateChangeAsync(int parkingLotId, SlotStateChangeMessage message)
-    {
-        await Clients.Group(LotGroup(parkingLotId)).SendAsync("SlotStateChanged", message);
-        _logger.LogInformation("🔄 SLOT STATE CHANGED: lotId={LotId}, slotId={SlotId}, newState={NewState}",
-            parkingLotId, message.SlotId, message.NewState);
-    }
-
-    /// <summary>Broadcast capacity change tới mọi subscriber của lot.</summary>
-    public async Task BroadcastCapacityChangeAsync(int parkingLotId, CapacityChangeMessage message)
-    {
-        await Clients.Group(LotGroup(parkingLotId)).SendAsync("CapacityChanged", message);
-        _logger.LogInformation("📊 CAPACITY CHANGED: lotId={LotId}, available={Available}, total={Total}",
-            parkingLotId, message.AvailableSlots, message.TotalSlots);
-    }
-
-    /// <summary>US-066: broadcast cấu hình sức chứa mới + số chỗ trống tới mọi subscriber của lot.</summary>
-    public async Task BroadcastCapacityConfigChangedAsync(int parkingLotId, CapacityConfigChangedMessage message)
-    {
-        await Clients.Group(LotGroup(parkingLotId)).SendAsync("CapacityChanged", message);
-        _logger.LogInformation("📊 CAPACITY CONFIG CHANGED: lotId={LotId}, C={Capacity}, B={Buffer}, Q={Quota}, version={Version}",
-            parkingLotId, message.Capacity, message.TransientBuffer, message.SubscriberQuota, message.Version);
     }
 }
 

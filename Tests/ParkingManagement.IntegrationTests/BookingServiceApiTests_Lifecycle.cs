@@ -114,6 +114,9 @@ public sealed class BookingLifecycleFixture : IAsyncLifetime
                 services.AddSingleton(new ParkingManagement.ServiceDefaults.Security.InternalApiKeyAuthenticator(
                     new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
                     { ["InternalEvents:ApiKeys:GateService"] = GateKey }).Build()));
+                // Giá do PaymentService báo – suite này không dựng PaymentService, dùng báo giá cố định 20.000đ/giờ.
+                services.RemoveAll<BookingService.Application.Features.Bookings.IPriceQuoteClient>();
+                services.AddSingleton<BookingService.Application.Features.Bookings.IPriceQuoteClient, FlatPriceQuotes>();
                 services.RemoveAll<BookingAbuseOptions>();
                 services.AddSingleton(new BookingAbuseOptions
                 {
@@ -911,5 +914,17 @@ public class BookingServiceApiTests_Lifecycle(BookingLifecycleFixture fixture)
         var allowed = tolerance ?? TimeSpan.FromSeconds(1);
         Assert.True((actual - expected).Duration() <= allowed,
             $"Expected ~{expected:O} (±{allowed.TotalSeconds}s) but was {actual:O}");
+    }
+}
+
+/// <summary>Báo giá giả cho suite vòng đời booking: 20.000đ mỗi giờ bắt đầu.</summary>
+internal sealed class FlatPriceQuotes : BookingService.Application.Features.Bookings.IPriceQuoteClient
+{
+    public Task<BookingService.Application.Features.Bookings.BookingPrice> QuoteAsync(int parkingLotId,
+        ParkingManagement.SharedKernel.Enums.VehicleType vehicleType, DateTime startAtUtc, DateTime endAtUtc, string? promotionCode,
+        CancellationToken cancellationToken = default)
+    {
+        var amount = (decimal)Math.Ceiling((endAtUtc - startAtUtc).TotalHours) * 20_000m;
+        return Task.FromResult(new BookingService.Application.Features.Bookings.BookingPrice(1, amount, amount, 0m, "[]"));
     }
 }

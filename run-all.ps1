@@ -18,6 +18,11 @@ if (-not $env:InternalEvents__ApiKeys__GateService) { $env:InternalEvents__ApiKe
 if (-not $env:InternalEvents__ApiKeys__SupportService) { $env:InternalEvents__ApiKeys__SupportService = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N') }
 foreach ($target in 'BookingService', 'PaymentService', 'ParkingService') { Set-Item "env:Services__${target}__ApiKey" $env:InternalEvents__ApiKeys__GateService }
 $env:Services__GateService__ApiKey = $env:InternalEvents__ApiKeys__SupportService
+# Thong bao: AdminService goi POST /notifications/send; NotificationService tra email nguoi nhan o UserService.
+if (-not $env:InternalEvents__ApiKeys__AdminService) { $env:InternalEvents__ApiKeys__AdminService = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N') }
+if (-not $env:InternalEvents__ApiKeys__NotificationService) { $env:InternalEvents__ApiKeys__NotificationService = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N') }
+$env:Services__NotificationService__ApiKey = $env:InternalEvents__ApiKeys__AdminService
+$env:Services__UserService__ApiKey = $env:InternalEvents__ApiKeys__NotificationService
 
 # 2. Lấy giá trị từ biến môi trường (hoặc dùng mặc định nếu không có)
 $dbHost = if ($env:DB_HOST) { $env:DB_HOST } else { "localhost" }

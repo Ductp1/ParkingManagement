@@ -1,3 +1,4 @@
+import { tr } from '@/i18n';
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { StatusIndicator } from './StatusIndicator';
@@ -184,7 +185,7 @@ export const CellStatus: React.FC<{ value?: string | null; label?: string }> = (
 );
 
 /** Cột hành động: nút Ghost "View" đi tới chi tiết. */
-export const CellView: React.FC<{ to: string; label?: string }> = ({ to, label = 'View' }) => (
+export const CellView: React.FC<{ to: string; label?: string }> = ({ to, label = tr('View') }) => (
   <Link
     to={to}
     onClick={(e) => e.stopPropagation()}

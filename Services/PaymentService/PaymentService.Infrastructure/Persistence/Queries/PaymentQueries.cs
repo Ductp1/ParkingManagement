@@ -14,6 +14,17 @@ public sealed class RateCardRepository(PaymentDbContext db) : IRateCardRepositor
                      && c.EffectiveFromUtc <= atUtc && (c.EffectiveToUtc == null || c.EffectiveToUtc > atUtc))
             .OrderByDescending(c => c.EffectiveFromUtc)
             .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<RateCard>> GetActiveByLotsAsync(IReadOnlyCollection<int> parkingLotIds, DateTime atUtc,
+        CancellationToken cancellationToken)
+    {
+        var cards = await db.RateCards.AsNoTracking()
+            .Include(c => c.Rules)
+            .Where(c => parkingLotIds.Contains(c.ParkingLotId) && c.IsActive
+                     && c.EffectiveFromUtc <= atUtc && (c.EffectiveToUtc == null || c.EffectiveToUtc > atUtc))
+            .ToListAsync(cancellationToken);
+        return cards.GroupBy(c => c.ParkingLotId).Select(g => g.OrderByDescending(c => c.EffectiveFromUtc).First()).ToList();
+    }
 }
 
 /// <summary>Kho truy vấn lịch sử và giao dịch thanh toán.</summary>

@@ -5,7 +5,8 @@ namespace AdminService.API.Security;
 
 /// <summary>
 /// US-053: chống spam form public đăng ký đối tác. Mỗi địa chỉ client tối đa 5 lần gửi / 10 phút, quá thì 429.
-/// Request đi qua Gateway (YARP đặt X-Forwarded-For) nên ưu tiên IP đầu tiên trong header đó, không có thì dùng IP kết nối.
+/// IP client là IP kết nối sau forwarded headers (<see cref="PartnerApplicationRateLimit"/>: chỉ tin X-Forwarded-For do proxy
+/// loopback – Gateway – đặt). Không đọc header trực tiếp: người gọi tự đổi header là né được giới hạn.
 /// </summary>
 public static class PartnerRegistrationRateLimit
 {
@@ -27,14 +28,8 @@ public static class PartnerRegistrationRateLimit
                     detail = "Bạn đã gửi hồ sơ quá nhiều lần. Vui lòng thử lại sau 10 phút.",
                 }, cancellationToken);
             };
-            options.AddPolicy(PolicyName, context => RateLimitPartition.GetFixedWindowLimiter(ClientKey(context),
+            options.AddPolicy(PolicyName, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = PermitLimit, Window = Window, QueueLimit = 0 }));
         });
-
-    private static string ClientKey(HttpContext context)
-    {
-        var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();
-        var first = forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
-        return first ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-    }
 }

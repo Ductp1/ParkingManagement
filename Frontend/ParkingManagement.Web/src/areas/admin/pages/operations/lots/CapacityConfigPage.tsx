@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { tr } from '@/i18n';
 import { capacityApi, type LotCapacityConfigDto } from '@/api/capacityApi';
 import { AdminApiError } from '@/api/adminClientApi';
 import { useParkingHub, type CapacityChangedEvent } from '@/realtime/useParkingHub';
@@ -146,7 +147,7 @@ const LotCapacityEditor: React.FC<{ lotId: number; lotName: string }> = ({ lotId
     try {
       const result = await capacityApi.put(lotId, { ...check.parsed, version: baseVersion });
       applySnapshot(result.snapshot);
-      toast.show({ type: 'success', title: 'Capacity saved', message: `${lotName} · ${formatNumber(result.snapshot.capacity)} spots` });
+      toast.show({ type: 'success', title: tr('Capacity saved'), message: tr('{0} · {1} spots', lotName, formatNumber(result.snapshot.capacity)) });
     } catch (err: unknown) {
       const f = toCapacityFailure(err);
       if (f.status === 409) {
@@ -177,14 +178,14 @@ const LotCapacityEditor: React.FC<{ lotId: number; lotName: string }> = ({ lotId
     setSaveError(null);
   };
 
-  if (query.status === 'forbidden') return <StateBlock type="noPermission" message="Only administrators can change lot capacity." />;
+  if (query.status === 'forbidden') return <StateBlock type="noPermission" message={tr('Only administrators can change lot capacity.')} />;
   if (isQueryIssue(query.status)) return <QueryIssueState status={query.status} error={query.error} onRetry={query.refetch} />;
   if (query.status === 'error' || query.status === 'unavailable') {
     return (
       <StateBlock
         type="error"
-        title="Could not load capacity"
-        message={query.error?.problem ? query.error.message : 'Capacity for this lot could not be loaded. Try again.'}
+        title={tr('Could not load capacity')}
+        message={query.error?.problem ? query.error.message : tr('Capacity for this lot could not be loaded. Try again.')}
         onRetry={query.refetch}
       />
     );
@@ -192,10 +193,10 @@ const LotCapacityEditor: React.FC<{ lotId: number; lotName: string }> = ({ lotId
   if (!live) {
     return (
       <TwoColumns>
-        <Panel title="Live usage">
+        <Panel title={tr('Live usage')}>
           <StateBlock type="loading" bare />
         </Panel>
-        <Panel title="Configuration">
+        <Panel title={tr('Configuration')}>
           <StateBlock type="loading" bare />
         </Panel>
       </TwoColumns>
@@ -207,11 +208,11 @@ const LotCapacityEditor: React.FC<{ lotId: number; lotName: string }> = ({ lotId
       tone="danger"
       action={
         <AdminButton variant="secondary" icon="refresh" onClick={query.refetch}>
-          Reload
+          {tr('Reload')}
         </AdminButton>
       }
     >
-      This configuration was changed by someone else. Reload to see the latest values.
+      {tr('This configuration was changed by someone else. Reload to see the latest values.')}
     </Banner>
   ) : saveError ? (
     <Banner tone="danger">{saveError}</Banner>
@@ -241,14 +242,14 @@ const LotCapacityEditor: React.FC<{ lotId: number; lotName: string }> = ({ lotId
       </TwoColumns>
       <ActionDialog
         open={confirmOpen}
-        title="Reduce total spots?"
+        title={tr('Reduce total spots?')}
         description={
           check.parsed
-            ? `Total spots for ${lotName} go from ${formatNumber(live.capacity)} to ${formatNumber(check.parsed.capacity)}. ` +
-              'Fewer vehicles will be admitted at the gate once this is saved.'
+            ? tr('Total spots for {0} go from {1} to {2}. ', lotName, formatNumber(live.capacity), formatNumber(check.parsed.capacity)) +
+              tr('Fewer vehicles will be admitted at the gate once this is saved.')
             : undefined
         }
-        confirmLabel="Save changes"
+        confirmLabel={tr('Save changes')}
         onClose={() => setConfirmOpen(false)}
         onSubmit={save}
       />
@@ -272,8 +273,8 @@ export const CapacityConfigPage: React.FC = () => {
   return (
     <>
       <AdminTitleBar
-        title="Capacity"
-        subtitle="How many vehicles each lot takes at the gate, split between walk-ins and monthly passes."
+        title={tr('Capacity')}
+        subtitle={tr('How many vehicles each lot takes at the gate, split between walk-ins and monthly passes.')}
         actions={
           <LotPicker
             value={lotParam}
@@ -284,16 +285,16 @@ export const CapacityConfigPage: React.FC = () => {
         }
       />
       {hasLot ? (
-        <LotCapacityEditor key={lotId} lotId={lotId} lotName={lots.byId(lotId)?.name ?? `Lot #${lotId}`} />
+        <LotCapacityEditor key={lotId} lotId={lotId} lotName={lots.byId(lotId)?.name ?? tr('Lot {0}', lotId)} />
       ) : lotsFailed ? (
         <StateBlock
           type="error"
-          title="Could not load parking lots"
-          message={lots.query.error?.problem ? lots.query.error.message : 'The lot list could not be loaded. Try again.'}
+          title={tr('Could not load parking lots')}
+          message={lots.query.error?.problem ? lots.query.error.message : tr('The lot list could not be loaded. Try again.')}
           onRetry={lots.query.refetch}
         />
       ) : (
-        <StateBlock type="empty" title="Choose a lot" message="Pick a parking lot above to see and change its capacity." />
+        <StateBlock type="empty" title={tr('Choose a lot')} message={tr('Pick a parking lot above to see and change its capacity.')} />
       )}
     </>
   );

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { lang, tr } from '@/i18n';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { setToken } from '@/store/slices/authSlice';
@@ -34,6 +35,15 @@ export const AdminLayout: React.FC = () => {
   usePageEnter(mainRef, pathname);
 
   useAdminSessionExpiry();
+
+  // Trình đọc màn hình đọc đúng ngôn ngữ đang chọn; rời cổng admin thì trả lại giá trị cũ.
+  useEffect(() => {
+    const previous = document.documentElement.lang;
+    document.documentElement.lang = lang;
+    return () => {
+      document.documentElement.lang = previous;
+    };
+  }, []);
 
   const me = useAdminQuery(() => adminUsersApi.getCurrentUser(), []);
   const userId = me.data?.id ?? storeUser?.id ?? null;
@@ -89,16 +99,16 @@ export const AdminLayout: React.FC = () => {
       </div>
       <AdminDialog
         open={signOutOpen}
-        title="Sign out?"
-        description="Your session token is removed from this browser and you return to the signed-out page."
+        title={tr('Sign out?')}
+        description={tr('Your session token is removed from this browser and you return to the signed-out page.')}
         onClose={() => setSignOutOpen(false)}
         onConfirm={() => {
           dispatch(setToken(null));
           navigate('/admin/signed-out', { replace: true });
         }}
-        confirmLabel="Sign out"
+        confirmLabel={tr('Sign out')}
         destructive
-        footerNote="Unsaved changes in open dialogs will be lost."
+        footerNote={tr('Unsaved changes in open dialogs will be lost.')}
       />
     </AdminToastProvider>
   );
