@@ -1,5 +1,6 @@
 import { request } from '@playwright/test';
-import { login } from './lib/api';
+import { Api, login } from './lib/api';
+import { ensureStaffOnShift } from './lib/flows';
 import { runsProject } from './lib/cli';
 import { DISPUTE_AWAITING_OWNER } from './lib/demo';
 import { GATEWAY_URL } from './lib/env';
@@ -18,9 +19,13 @@ export default async function globalSetup() {
     } catch {
       throw new Error(`Không gọi được Gateway ${GATEWAY_URL}. ${RESTART}`);
     }
+    const owner = await login(ctx, 'owner', true);
+    const staff = await login(ctx, 'staff', true);
+    // Cả test API lẫn UI ở cổng đều cần nhân viên đang trong ca (US-076).
+    await ensureStaffOnShift(new Api(ctx, owner.accessToken), new Api(ctx, staff.accessToken));
+
     if (!runsProject('api')) return;
 
-    const owner = await login(ctx, 'owner', true);
     const res = await ctx.get(`/api/v1/complaints/${DISPUTE_AWAITING_OWNER}/owner-view`, {
       headers: { Authorization: `Bearer ${owner.accessToken}` },
     });

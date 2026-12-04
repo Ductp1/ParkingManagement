@@ -92,6 +92,18 @@ try {
     $env:Database__SeedDemoData = 'true'
     $env:Captcha__Enabled = 'false'          # Development cho phép tắt CAPTCHA; UI test giả lập widget Turnstile
     $env:EventBus__Enabled = 'false'         # E2E không phụ thuộc RabbitMQ
+    $env:BookingAbuse__MaxBookingActionsPerHour = '1000000'   # US-103: bộ test đặt nhiều booking liên tiếp bằng cùng tài khoản
+    $env:Security__AuthRequestsPerMinute = '1000'   # mức trần UserService cho phép; mặc định 20 lần/phút → test UI đăng nhập liên tục bị 429
+
+    # Khóa nội bộ service-to-service (T-802, US-076) – cùng cách ghép như run-all.ps1, nhưng luôn sinh mới cho mỗi lần chạy.
+    $newKey = { [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N') }
+    foreach ($caller in 'GateService', 'SupportService', 'AdminService', 'NotificationService') {
+        Set-Item "env:InternalEvents__ApiKeys__$caller" (& $newKey)
+    }
+    foreach ($target in 'BookingService', 'PaymentService', 'ParkingService') { Set-Item "env:Services__${target}__ApiKey" $env:InternalEvents__ApiKeys__GateService }
+    $env:Services__GateService__ApiKey = $env:InternalEvents__ApiKeys__SupportService
+    $env:Services__NotificationService__ApiKey = $env:InternalEvents__ApiKeys__AdminService
+    $env:Services__UserService__ApiKey = $env:InternalEvents__ApiKeys__NotificationService
 
     $services = 'UserService', 'VehicleService', 'ParkingService', 'BookingService', 'PaymentService',
         'NotificationService', 'GateService', 'AdminService', 'SupportService'

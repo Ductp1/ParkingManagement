@@ -27,6 +27,11 @@ export class Api {
   async post<T = any>(url: string, data?: unknown): Promise<ApiResult<T>> {
     return Api.wrap(await this.ctx.post(url, { headers: this.headers(), data: data ?? {} }));
   }
+
+  /** multipart/form-data (nộp hồ sơ kèm giấy tờ). */
+  async postMultipart<T = any>(url: string, multipart: FormData): Promise<ApiResult<T>> {
+    return Api.wrap(await this.ctx.post(url, { headers: this.headers(), multipart }));
+  }
 }
 
 const tokenCache = new Map<Role, Tokens>();

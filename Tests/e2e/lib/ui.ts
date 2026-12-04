@@ -1,5 +1,5 @@
-import { test as base, request, type Page } from '@playwright/test';
-import { login } from './api';
+import { request, type Page } from '@playwright/test';
+import { login, test as apiTest } from './api';
 import type { Role } from './demo';
 import { GATEWAY_URL } from './env';
 
@@ -21,7 +21,8 @@ export async function stubTurnstile(page: Page) {
  * UI test kín: chặn mọi request ra ngoài localhost (Google Fonts, cdnjs, ảnh Unsplash…). index.html tải
  * stylesheet chặn hiển thị từ các CDN này – mạng chậm làm trang trắng hàng chục giây. Turnstile được giả lập.
  */
-export const test = base.extend({
+// Kế thừa fixture `api` của lib/api.ts: test UI chuẩn bị dữ liệu bằng API rồi kiểm tra trên màn hình.
+export const test = apiTest.extend({
   page: async ({ page }, use) => {
     await page.route('**/*', route => {
       const host = new URL(route.request().url()).hostname;

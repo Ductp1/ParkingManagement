@@ -1,7 +1,7 @@
 import { expect, test } from '../../lib/api';
 import { ACCOUNTS, LOT_TSN_ID, LOT_VINCOM } from '../../lib/demo';
 import {
-  bookingStatus, confirmedBooking, createBooking, gateCheckInByQr, gateCheckOut, KNOWN_BUGS, knownBug, randomPlate,
+  bookingStatus, confirmedBooking, createBooking, gateCheckInByQr, gateCheckOut, randomPlate,
   type BookingInfo,
 } from '../../lib/flows';
 
@@ -16,8 +16,7 @@ test.describe.serial('Luồng 2 – Cổng', () => {
   test('QR hợp lệ → tạo lượt gửi xe (US-043, T-704)', async ({ api }) => {
     const staff = await api.as('staff');
     const res = await gateCheckInByQr(staff, booking);
-    if (res.status === 503) knownBug(KNOWN_BUGS.gateBookingSync);
-    else expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
 
     // Lượt gửi xe phải tồn tại dù đồng bộ booking lỗi.
     const quote = await staff.get(`/api/v1/gate/exit-quote?parkingLotId=${LOT_VINCOM.id}&plate=${booking.plate}`);
@@ -33,7 +32,8 @@ test.describe.serial('Luồng 2 – Cổng', () => {
   test('QR giả hoặc của bãi khác bị từ chối (T-704)', async ({ api }) => {
     const staff = await api.as('staff');
     expect((await gateCheckInByQr(staff, { plate: randomPlate(), qrToken: 'forged.e2e.token' })).status).toBe(400);
-    expect((await gateCheckInByQr(staff, booking, LOT_TSN_ID)).status).toBe(400);
+    // US-076: staff.vincom không trực ở bãi TSN → bị chặn 403 trước cả bước kiểm tra QR.
+    expect((await gateCheckInByQr(staff, booking, LOT_TSN_ID)).status).toBe(403);
   });
 
   test('booking chưa xác nhận không được vào cổng (UC-21)', async ({ api }) => {
@@ -78,8 +78,7 @@ test.describe.serial('Luồng 2 – Cổng', () => {
     expect(out.body.session.status).toBe('Completed');
   });
 
-  test('BUG-E2E-01: booking phải tự sang CheckedIn/Completed khi xe qua cổng', async ({ api }) => {
-    test.fail(true, KNOWN_BUGS.gateBookingSync);
+  test('booking tự sang CheckedIn rồi Completed khi xe qua cổng (hồi quy BUG-E2E-01)', async ({ api }) => {
     const driver = await api.as('driver');
     const staff = await api.as('staff');
     const fresh = await confirmedBooking(driver, await api.as('owner'));
